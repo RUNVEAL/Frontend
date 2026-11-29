@@ -255,7 +255,7 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
     }
 
     /**
-     * 동네 단위 진입 — **보던 자리를 그대로 두고 줌만** [MapConfig.DONG_SCALE_ENTRY_ZOOM](14.5)으로
+     * 동네 단위 진입 — **보던 자리를 그대로 두고 줌만** [MapConfig.DONG_SCALE_ENTRY_ZOOM]으로
      * 바꾼다. 사용자 결정으로 사양서 A3-2의 "동 전체 + 주변 동 일부에 맞추기"를 덮었다.
      *
      * 그래서 동 경계를 찾을 필요도, 중심을 옮길 필요도 없다 — `mapState.mainDongCode` 조회에
