@@ -159,7 +159,7 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
             BaseStyleLabels.hide(style: style)
             // 숨긴 라벨 대신, 줌인에서만 보이는 역·터미널 이름을 얹는다 — 베이스 스타일에
             // 정의가 없어서 타일 소스(`poi`)로 레이어를 직접 만든다.
-            BaseStylePoiLabels.show(style: style, colors: colors)
+            PlaceLabelLayers.show(style: style, colors: colors)
             mapView.showsUserLocation = true
 
             apply(state: state, overlay: currentOverlay)
