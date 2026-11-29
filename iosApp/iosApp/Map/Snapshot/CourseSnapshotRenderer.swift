@@ -40,6 +40,10 @@ final class CourseSnapshotRenderer {
     /// 같은 캐시 키에 요청이 겹치면 하나만 렌더링하고 나머지는 그 결과를 같이 기다린다.
     private var inFlight: [String: Task<URL?, Never>] = [:]
 
+    /// 캐시를 비울 때마다 올라가는 번호. **렌더링 도중 비워졌는지**를 가리는 데 쓴다 —
+    /// [invalidateCourseThumbnails] 참고.
+    private var generation = 0
+
     private init() {}
 
     /// 캐시가 있으면 바로 반환하고, 없으면 렌더링해서 저장한 뒤 파일 URL을 반환한다. 실패하면 nil.
@@ -54,12 +58,17 @@ final class CourseSnapshotRenderer {
         )
         if let running = inFlight[key] { return await running.value }
 
+        let startGeneration = generation
         let task = Task<URL?, Never> { [weak self] in
             guard let self else { return nil }
             defer { self.inFlight.removeValue(forKey: key) }
             guard let image = await self.snapshot(request: request, widthPx: widthPx, heightPx: heightPx) else {
                 return nil
             }
+            // **렌더링 도중 캐시가 비워졌으면 쓰지 않는다.** 파일 이름에 내용이 안 들어가므로,
+            // 옛 분할로 구운 그림을 쓰면 **새 요청이 그 파일을 캐시로 읽는다**. 버리고 nil을 돌려주면
+            // 다음 표시 때 새 분할로 다시 굽는다.
+            guard self.generation == startGeneration else { return nil }
             return CourseSnapshotDiskCache.write(
                 request: request,
                 image: image,
@@ -85,6 +94,21 @@ final class CourseSnapshotRenderer {
     /// 기록이나 코스가 삭제됐을 때 호출 — 그 소유자의 모든 variant/크기 캐시를 지운다.
     func delete(ownerId: String) {
         CourseSnapshotDiskCache.deleteAll(ownerId: ownerId)
+    }
+
+    /**
+     "가본 길"이 바뀌어 코스 썸네일을 다시 그려야 할 때 호출한다.
+
+     **디스크 캐시 키에 가본 길 상태가 안 들어가서**(variant + ownerId뿐) 그냥 두면 옛 그림이 계속
+     나온다. 그래서 명시적으로 지운다.
+
+     [generation]을 같이 올려 **이미 돌고 있는 렌더링의 결과를 버린다** — 그게 없으면 비운 직후에
+     끝난 옛 렌더링이 같은 파일 이름으로 써서, 새 요청이 다시 옛 그림을 읽는다.
+     */
+    func invalidateCourseThumbnails(ownerIds: [String]) {
+        guard !ownerIds.isEmpty else { return }
+        generation += 1
+        CourseSnapshotDiskCache.deleteThumbnails(ownerIds: ownerIds)
     }
 
     private static var pixelRatio: CGFloat { UIScreen.main.scale }
