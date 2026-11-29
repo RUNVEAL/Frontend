@@ -452,8 +452,7 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
                         points: points,
                         horizontalPadding: state.boundsFocusHorizontalPadding,
                         topPadding: state.boundsFocusTopPadding,
-                        bottomPadding: state.boundsFocusBottomPadding,
-                        zoomClamp: state.boundsFocusZoomClamp
+                        bottomPadding: state.boundsFocusBottomPadding
                     )
                 }
             }
@@ -491,8 +490,7 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
             points: [LatLon],
             horizontalPadding: CGFloat,
             topPadding: CGFloat,
-            bottomPadding: CGFloat,
-            zoomClamp: ClosedRange<Double>? = nil
+            bottomPadding: CGFloat
         ) {
             var minLat = points[0].lat
             var maxLat = points[0].lat
@@ -515,18 +513,7 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
                 right: horizontalPadding
             )
 
-            guard let zoomClamp else {
-                mapView.setVisibleCoordinateBounds(bounds, edgePadding: insets, animated: true, completionHandler: nil)
-                return
-            }
-
-            // 줌을 잘라야 하면 **애니메이션 없이** 맞춘 뒤 바로 자른다 — 애니메이션 중에 `zoomLevel`을
-            // 읽으면 중간 배율이 잡힌다. 둘 다 같은 프레임에서 끝나므로 자르기 전 모습은 안 보인다.
-            mapView.setVisibleCoordinateBounds(bounds, edgePadding: insets, animated: false, completionHandler: nil)
-            let fitted = mapView.zoomLevel
-            let clamped = min(max(fitted, zoomClamp.lowerBound), zoomClamp.upperBound)
-            guard abs(clamped - fitted) > 0.0001 else { return }
-            mapView.setCenter(mapView.centerCoordinate, zoomLevel: clamped, animated: false)
+            mapView.setVisibleCoordinateBounds(bounds, edgePadding: insets, animated: true, completionHandler: nil)
         }
 
         // MARK: 마커

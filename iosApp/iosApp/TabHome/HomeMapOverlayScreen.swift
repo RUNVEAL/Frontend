@@ -223,13 +223,6 @@ struct HomeMapOverlayScreen: View {
         )
     }
 
-    /**
-     동 경계 바깥으로 비워 두던 여백.
-
-     **지금은 쓰이지 않는다** — 진입이 "보던 자리 + 줌만"으로 바뀌면서 경계에 맞출 일이 없어졌다.
-     지우지 않고 두는 건 "동 전체가 보이게"가 되살아날 여지가 남아서다.
-     */
-    private static let dongScaleEntryPadding: CGFloat = 56
 
     private var ratePercent: Int {
         guard let code = centerDong?.code else { return 0 }

@@ -86,10 +86,6 @@ final class RunvealMapState: ObservableObject {
     /// [focusOnBounds]가 마지막으로 넘긴 좌표 — 이 좌표가 전부 보이게 카메라를 맞춘다.
     @Published private(set) var boundsFocusPoints: [LatLon]?
 
-    /// 범위에 맞춘 결과 줌을 이 안으로 자른다 — nil이면 안 자른다(경로 포커싱은 그대로).
-    /// 동네 단위 진입이 "동 하나가 너무 크거나 작아도 13.0~15.9 안에 들어오게" 하는 데 쓴다.
-    @Published private(set) var boundsFocusZoomClamp: ClosedRange<Double>?
-
     /// `focusOnBounds`가 쓸 네 방향 여백. 경로가 가장자리에 딱 붙지 않게 하는 기본 여백에 더해,
     /// **화면 위아래를 덮는 UI(앱바·칩 줄·하단 카드)만큼 더 비워 두는** 데 쓴다 — 안 비우면 경로가
     /// 그 UI 뒤로 숨어서 일부만 보인다.
@@ -307,15 +303,13 @@ final class RunvealMapState: ObservableObject {
         points: [LatLon],
         horizontalPadding: CGFloat = RunvealMapState.boundsFocusPadding,
         topPadding: CGFloat = RunvealMapState.boundsFocusPadding,
-        bottomPadding: CGFloat = RunvealMapState.boundsFocusPadding,
-        zoomClamp: ClosedRange<Double>? = nil
+        bottomPadding: CGFloat = RunvealMapState.boundsFocusPadding
     ) {
         guard points.count >= 2 else { return }
         boundsFocusPoints = points
         boundsFocusHorizontalPadding = horizontalPadding
         boundsFocusTopPadding = topPadding
         boundsFocusBottomPadding = bottomPadding
-        boundsFocusZoomClamp = zoomClamp
         boundsFocusRequestId += 1
     }
 }
