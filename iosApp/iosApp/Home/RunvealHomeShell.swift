@@ -8,6 +8,14 @@ struct RunvealHomeShell: View {
     /// 홈 하단 패널이 탭바를 바깥에서 6만큼 감싼다(너비 = 탭바 + 좌우 6).
     private static let panelInnerInset: CGFloat = 6
 
+    /// 하단 패널 상자의 좌우 여백 — **화면 마진(16)의 예외로, 시안이 10을 정해 뒀다.**
+    ///
+    /// 패널이 탭바를 좌우 [panelInnerInset](6)씩 감싸는 구조라, **10이어야 그 안의 탭바가 다른
+    /// 탭의 단독 탭바와 같은 16에 선다**(10 + 6 = 16). 임의로 고른 값이 아니라 그 역산값이다 —
+    /// 16으로 되돌리면 배너가 떴다 사라질 때 탭바가 좌우로 6씩 움직인다.
+    /// Android `HOME_PANEL_SIDE_MARGIN`과 같은 값이다.
+    private static let panelSideMargin: CGFloat = RunvealLayout.marginScreen - panelInnerInset
+
     /// 토스트가 떠 있는 시간 — 디자인시스템 토스트 주석의 "3초"를 그대로 따른다.
 
     /// 줌인 오버레이의 하단 액션 줄이 위치 안내 배너 때문에 더 높아진 패널과 안 겹치게 추가로 띄워야
@@ -24,9 +32,6 @@ struct RunvealHomeShell: View {
 
     /// 서버에서 동 이름을 못 받았는지 — 조회는 홈 지도 오버레이가 하고 그 결과만 올려 준다.
     @State private var isDongLoadFailed = false
-
-    /// 줌아웃 요약 카드가 그릴 값 — 같은 이유로 오버레이가 올려 준다.
-    @State private var dongSummary: DongSummary?
 
     /// 앱을 열고 지도를 한 번만 맞췄는지.
     @State private var didInitialFocus = false
@@ -116,10 +121,14 @@ struct RunvealHomeShell: View {
         ZStack {
             RunvealMap(
                 state: mapState,
-                overlay: mapData.visibleOverlay(hideRegionOverlays: isCourseRecommendFlow)
+                // 동·시군구·시도 경계는 홈 토글이 "동네 단위"일 때만 — 코스 추천 흐름에서는 그대로 숨긴다.
+                overlay: mapData.visibleOverlay(
+                    hideRegionOverlays: isCourseRecommendFlow || mapState.homeMapScale == .road
+                )
             )
             .ignoresSafeArea()
-            .runvealMapLayers(mapState, mapData.layers)
+            // 누적 "가본 길"은 반대로 "길 단위"일 때만 — 둘 중 하나만 보이는 게 토글의 뜻이다.
+            .runvealMapLayers(mapState, mapData.visibleLayers(hideVisitedRoad: mapState.homeMapScale == .dong))
 
             content
 
@@ -192,7 +201,6 @@ struct RunvealHomeShell: View {
                 onCreateCourseClick: { navigator.push(.courseRecommend) },
                 onRunStartClick: { requireLocationForRun { navigator.push(.recording) } },
                 onDongLoadFailedChange: { isDongLoadFailed = $0 },
-                onSummaryChange: { dongSummary = $0 },
                 retryToken: serverDataRetryToken
             )
         case .course:
@@ -277,35 +285,31 @@ struct RunvealHomeShell: View {
 
     // MARK: - 하단 패널/탭바
 
+    /// 하단 패널 — **줌과 무관하게 줌인 모양 하나로 통일했다**(v2).
+    ///
+    /// 예전에는 줌아웃일 때 요약 카드가 들어간 패널 전체를 띄웠지만, 이제 그 분기는 없다. 남는 건
+    /// 위치 배너가 있느냐뿐이다 — 있으면 배너를 탭바 위에 얹고, 없으면 탭바만 홀로 띄운다.
     @ViewBuilder
     private var bottomBar: some View {
         let banner = locationOffBanner
-        let isZoomedIn = mapState.isZoomedIn
 
-        if navigator.selectedTab == .home && !isZoomedIn {
-            // 홈 탭 · 줌아웃: 패널 전체(배너? + 요약 카드 + 탭바).
-            RunvealHomeBottomPanel(
-                banner: banner,
-                summary: AnyView(summaryCard),
-                onMyLocationClick: { mapState.recenterToCurrentLocation() }
-            ) {
-                tabBar(container: .embedded)
-            }
-            .padding(.horizontal, RunvealLayout.marginScreen)
-            .padding(.top, RunvealSpacing.space8)
-            .padding(.bottom, RunvealSpacing.space8 - Self.panelInnerInset)
-        } else if navigator.selectedTab == .home && isZoomedIn && banner != nil {
-            // 홈 탭 · 줌인 + 위치 꺼짐: 요약 카드는 생략하고 배너만 탭바 위에 얹는다.
+        if navigator.selectedTab == .home && banner != nil {
+            // 홈 탭 · 위치 꺼짐: 배너만 탭바 위에 얹는다.
             RunvealHomeBottomPanel(banner: banner) {
                 tabBar(container: .embedded)
             }
-            .padding(.horizontal, RunvealLayout.marginScreen)
+            .padding(.horizontal, Self.panelSideMargin)
             .padding(.top, RunvealSpacing.space8)
             .padding(.bottom, RunvealSpacing.space8 - Self.panelInnerInset)
         } else {
-            // 그 외(줌인 + 위치 정상, 다른 탭): 탭바만 홀로 띄운다.
+            // 그 외(위치 정상, 다른 탭): 탭바만 홀로 띄운다.
+            //
+            // **좌우는 화면 마진 16 그대로다 — `panelInnerInset`을 더하지 않는다.**
+            // 예전에는 패널 바깥 여백이 16(시안은 10)이라 그 안의 탭바가 22에 섰고, 단독 탭바도
+            // 거기 맞추느라 22였다. 패널을 시안값 10으로 되돌린 지금은 양쪽 모두 16이다
+            // ([panelSideMargin]) — 배너가 떴다 사라져도 탭바가 움직이지 않는다.
             tabBar(container: .floating)
-                .padding(.horizontal, RunvealLayout.marginScreen + Self.panelInnerInset)
+                .padding(.horizontal, RunvealLayout.marginScreen)
                 .padding(.vertical, RunvealSpacing.space8)
         }
     }
@@ -317,6 +321,16 @@ struct RunvealHomeShell: View {
             container: container
         ) { index in
             guard let tab = RunvealHomeTab(rawValue: index) else { return }
+            // "홈"은 **이미 홈에 있어도** 보기 단위를 길 단위로 되돌리고 지도를 진입 위치로
+            // 옮긴다 — 멀리 끌어 두거나 동네 단위로 바꿔 둔 채 홈을 다시 누르면 처음 모습으로
+            // 돌아오는 게 이 버튼의 뜻이다.
+            //
+            // **순서가 중요하다**: 단위를 먼저 길 단위로 바꿔 줌 범위가 12.0~19.0이 된 뒤에 옮긴다.
+            // 반대로 하면 동네 단위 상한(15.9)에 진입 줌 16이 잘린다.
+            if tab == .home {
+                mapState.resetHomeScaleToRoad()
+                HomeCamera.moveToEntry(mapState)
+            }
             navigator.select(tab: tab)
         }
     }
@@ -359,36 +373,11 @@ struct RunvealHomeShell: View {
      나중에 덮어쓴다 — 둘 다 "한 번만" 돌아서 서로 싸우지 않는다.
      */
     private func focusInitiallyIfNeeded() {
-        guard !didInitialFocus, let overlay = mapData.overlay else { return }
+        guard !didInitialFocus else { return }
         didInitialFocus = true
-        guard let topCode = overlay.query.topDongCode(),
-              let center = overlay.query.centerOf(admCd2: topCode)
-        else {
-            mapState.recenterToCurrentLocation()
-            return
-        }
-        mapState.moveTo(center: center)
-    }
-
-    @ViewBuilder
-    private var summaryCard: some View {
-        let summary = dongSummary
-        // `>`는 **카드가 가리키는 동**을 가운데 두고 줌인한다 — 지도를 어디로 끌어 뒀든 상관없다
-        // (카드는 지도를 따라가지 않으므로, 지금 화면 중심으로 줌인하면 엉뚱한 동네로 간다).
-        // 경계를 못 받은 동이면 좌표가 없어 아이콘을 그리지 않는다.
-        let chevronTarget: LatLon? = summary.flatMap { card in
-            mapData.overlay?.query.centerOf(admCd2: card.dongCode)
-        }
-        let onChevronClick: (() -> Void)? = chevronTarget.map { target in
-            { mapState.moveTo(center: target, zoom: RunvealMapConfig.homeZoomIn) }
-        }
-        RunvealSummaryCard(
-            dongName: summary?.dongName ?? HomeStrings.summaryMyDong,
-            ratePercent: summary?.ratePercent ?? 0,
-            tagLabel: summary?.tagLabel,
-            onClick: {},
-            onChevronClick: onChevronClick
-        )
+        // 동 오버레이를 기다리지 않는다 — 진입 기준이 "내 동네"에서 **현재 위치**로 바뀌면서
+        // 탐험률 집계가 필요 없어졌다.
+        HomeCamera.moveToEntry(mapState)
     }
 
     private var locationOffBanner: AnyView? {

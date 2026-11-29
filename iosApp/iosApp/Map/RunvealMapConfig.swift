@@ -21,6 +21,17 @@ enum RunvealMapConfig {
     static var sigunguSwitchZoom: Double { config.SIGUNGU_SWITCH_ZOOM }
     static var sidoSwitchZoom: Double { config.SIDO_SWITCH_ZOOM }
     static var minZoomPreference: Double { config.MIN_ZOOM_PREFERENCE }
+    /// A3-1 "길 단위" 홈 지도의 줌 범위 — 동네 단위에는 걸지 않는다(시도·시군구가 그 아래에서 나온다).
+    static var roadScaleMinZoom: Double { config.ROAD_SCALE_MIN_ZOOM }
+    static var roadScaleMaxZoom: Double { config.ROAD_SCALE_MAX_ZOOM }
+    /// A3-1 진입 줌 — "내 동네" 중심으로 이만큼 당겨서 연다(반경 약 400m).
+    static var roadScaleEntryZoom: Double { config.ROAD_SCALE_ENTRY_ZOOM }
+    /// A3-2 "동네 단위"의 줌 상한 — 길 단위 진입 줌(16) 바로 아래다. 하한은 안 둔다.
+    static var dongScaleMaxZoom: Double { config.DONG_SCALE_MAX_ZOOM }
+    static var dongScaleEntryZoom: Double { config.DONG_SCALE_ENTRY_ZOOM }
+    /// 읍·면·동 ↔ 시·군·구 히스테리시스 — 지금 단계에 따라 이 둘 중 하나가 임계값이 된다.
+    static var sigunguShowZoom: Double { config.SIGUNGU_SHOW_ZOOM }
+    static var dongRestoreZoom: Double { config.DONG_RESTORE_ZOOM }
     static var koreaBoundsNorthWest: LatLon { config.KOREA_BOUNDS_NORTH_WEST }
     static var koreaBoundsSouthEast: LatLon { config.KOREA_BOUNDS_SOUTH_EAST }
 

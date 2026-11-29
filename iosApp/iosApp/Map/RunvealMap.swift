@@ -78,6 +78,8 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
         mapView.compassView.isHidden = true
         mapView.tintColor = RunvealMapColors.default.currentLocation
         mapView.minimumZoomLevel = RunvealMapConfig.minZoomPreference
+        // SDK가 정해 둔 최대 줌 — 범위를 풀 때 여기로 되돌린다.
+        context.coordinator.defaultMaximumZoomLevel = mapView.maximumZoomLevel
         mapView.setCenter(state.initialCenter.coordinate, zoomLevel: state.initialZoom, animated: false)
 
         let tap = UITapGestureRecognizer(
@@ -116,6 +118,8 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
         private var style: MLNStyle?
 
         /// 이미 반영한 one-shot 커맨드 번호 — 같은 요청을 두 번 처리하지 않게.
+        /// 뷰를 만들 때 SDK가 갖고 있던 최대 줌 — [applyZoomRange]가 범위를 풀 때 되돌릴 값.
+        var defaultMaximumZoomLevel: Double = 22
         private var appliedRecenterRequestId = 0
         private var appliedBoundsFocusRequestId = 0
         private var appliedMoveToRequestId = 0
@@ -133,7 +137,6 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
         private var lastOverlayBoundarySourceKey: String?
         private var glowRefreshTask: Task<Void, Never>?
         private var currentOverlay: RunvealDongOverlayBundle?
-        private var appliedUnexploredRoadFocus = false
 
         init(state: RunvealMapState, markerPositions: MapMarkerPositions) {
             self.state = state
@@ -178,6 +181,7 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
 
         func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
             state.updateZoom(mapView.zoomLevel)
+            state.updateRegionLevel(forZoom: mapView.zoomLevel)
             // 멈춘 자리의 중심 — 홈이 이 값으로 "지금 지도 가운데 보이는 행정동"을 묻는다.
             let center = mapView.centerCoordinate
             state.updateCenter(LatLon(lat: center.latitude, lon: center.longitude))
@@ -206,9 +210,50 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
             scheduleGlowRefresh()
         }
 
-        func mapViewRegionIsChanging(_ mapView: MLNMapView) {
+        /**
+         카메라가 움직이는 **동안** — 마커 좌표를 따라 옮기고, **사용자 제스처일 때만** 경계 단계를
+         갱신한다.
+
+         **앱이 옮기는 카메라는 이동 중 단계를 건드리지 않는다**(Android와 같은 규칙 — 거긴
+         `REASON_API_GESTURE`일 때만 갱신한다). 건드리면 들어오면서 해 둔 리셋이 무효가 된다:
+         앱이 옮기는 애니메이션의 첫 프레임은 아직 **옛 줌**이라, 방금 `.dong`으로 되돌려 둔
+         단계(`RunvealMapState.resetRegionLevelToDong`)가 그 자리에서 다시 `.sigungu`로 넘어가고,
+         목표 줌에 닿기까지 내내 시·군·구가 비친다. 멈출 때(`regionDidChangeAnimated`) 한 번
+         확정하므로 최종 상태는 어차피 맞는다 — 어긋나는 건 이동 중 화면이다.
+
+         사용자 핀치는 그대로 실시간이다 — 손을 떼야 바뀌면 Android와 체감이 갈린다.
+
+         **이 메서드를 구현하면 `mapViewRegionIsChanging(_:)`은 더 이상 불리지 않는다**(MapLibre
+         헤더 명시). 그래서 거기서 하던 마커 좌표 갱신도 같이 옮겨 왔다 — 안 옮기면 핀치 중에 마커가
+         안 따라오고, 그건 컴파일로 안 잡힌다. `regionDidChangeAnimated:`는 reason 버전을 구현하지
+         않았으므로 그대로 불린다.
+         */
+        func mapView(_ mapView: MLNMapView, regionIsChangingWith reason: MLNCameraChangeReason) {
+            if !reason.isDisjoint(with: Self.zoomChangingGestures) {
+                // `currentZoom`은 그대로 멈춤 기준으로 둔다 — 중심 동 조회처럼 "멈추면 한 번" 도는
+                // 쪽이 그 값을 쓴다. 여기서 실시간으로 바꾸면 핀치 내내 서버 요청이 나간다.
+                state.updateRegionLevel(forZoom: mapView.zoomLevel)
+            }
             refreshMarkerPositions()
         }
+
+        /**
+         줌이 바뀔 수 있는 **사용자 제스처** 비트 — 이 중 하나라도 켜졌으면 제스처로 본다.
+
+         `programmatic`만 빼는 방식(= 나머지는 전부 제스처)으로 하지 않는다. `MLNCameraChangeReason`은
+         비트 조합이라 앱 이동과 제스처 비트가 **같이 켜질 수 있고**, 그때 앱 이동이 제스처로 둔갑한다.
+         "제스처 비트가 켜졌으면 제스처"가 안전하다.
+
+         회전·기울기는 줌을 안 바꾸므로 넣지 않는다. 팬은 줌을 안 바꾸지만 핀치와 같이 켜지는 일이
+         잦아 넣어 둔다 — 줌이 그대로면 `updateRegionLevel`이 아무 일도 안 하므로 넣어서 손해가 없다.
+         */
+        private static let zoomChangingGestures: MLNCameraChangeReason = [
+            .gesturePan,
+            .gesturePinch,
+            .gestureZoomIn,
+            .gestureZoomOut,
+            .gestureOneFingerZoom,
+        ]
 
         /// [clampToKoreaBoundsIfNeeded]가 부른 `setCenter` 안인가 — 재진입을 막는다.
         private var isClampingToKorea = false
@@ -257,20 +302,62 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
             // 우리 마커가 정한다([RunvealUserLocationAnnotationView.showsBearing]).
             mapView?.showsUserHeadingIndicator = state.showsHeadingIndicator
             userLocationView?.showsBearing = state.showsHeadingIndicator
+            applyZoomRange(state.zoomRange)
             guard let style else { return }
 
-            applyRoadFocus(style: style, enabled: state.unexploredRoadFocus)
             applyLineLayers(style: style, layers: state.layers)
             applyRegionOverlays(style: style, overlay: overlay)
+            applyRegionSwitchZoom(style: style, switchZoom: state.regionSwitchZoom)
             applyCommands(state: state)
             refreshMarkerPositions()
             scheduleGlowRefresh()
         }
 
-        private func applyRoadFocus(style: MLNStyle, enabled: Bool) {
-            guard enabled != appliedUnexploredRoadFocus else { return }
-            appliedUnexploredRoadFocus = enabled
-            roadFocus.apply(style: style, focusColor: enabled ? colors.roadUnexploredFocus : nil)
+        /**
+         줌 범위를 건다 — **스타일이 아니라 지도 뷰의 설정**이라 `makeUIView`에서 한 번 거는 게
+         아니라 바뀔 때마다 다시 건다(홈 토글이 길/동네를 오가며 바꾼다).
+
+         nil이면 기본값으로 되돌린다 — 홈 밖(러닝·코스 추천)은 범위를 안 걸어야 해서, 홈을 떠날 때
+         여기로 돌아온다. 최대 줌 기본값은 뷰를 만들 때 SDK가 준 값을 그대로 기억해 두고 쓴다.
+
+         **이미 범위 밖에 있던 카메라는 MapLibre가 그 자리에서 잘라 준다** — 동네 단위(줌 8)에서
+         길 단위로 토글하면 하한 12로 튄 뒤, 호출부가 이어서 "마지막 길 단위 자리"로 옮긴다.
+         */
+        private func applyZoomRange(_ range: ClosedRange<Double>?) {
+            guard let mapView else { return }
+            let minZoom = range?.lowerBound ?? RunvealMapConfig.minZoomPreference
+            let maxZoom = range?.upperBound ?? defaultMaximumZoomLevel
+            // **값이 같으면 다시 걸지 않는다** — 하한을 거는 순간 MapLibre가 카메라를 그 자리에서
+            // 자르는데, `updateUIView`마다 또 걸면 사용자가 줌을 만지는 중에도 계속 잘린다.
+            if mapView.minimumZoomLevel != minZoom { mapView.minimumZoomLevel = minZoom }
+            if mapView.maximumZoomLevel != maxZoom { mapView.maximumZoomLevel = maxZoom }
+        }
+
+        /**
+         읍·면·동 ↔ 시·군·구 경계를 **지금 단계가 정한 임계값**으로 옮긴다(A3-2 히스테리시스).
+
+         동 레이어는 이 값 **위에서**, 시·군·구 레이어는 **아래에서** 보인다. 단계가 바뀌면 임계값이
+         `sigunguShowZoom` ↔ `dongRestoreZoom`으로 옮겨 가므로, 같은 줌이라도 어느 쪽에서 왔느냐에
+         따라 보이는 게 달라진다 — 그게 죽은 띠 0.3을 만든다.
+
+         동 빛 이미지는 **동마다 레이어가 따로** 생기므로 `DongGlowImageLayer`가 올려 둔 동 집합만
+         돌며 같이 옮긴다 — 경계만 바뀌고 빛은 남으면 단계가 섞여 보인다. 레이어 생성은 비동기지만
+         이 숫자 대입은 에셋과 무관해서 **여기서 동기로** 끝난다.
+         */
+        private func applyRegionSwitchZoom(style: MLNStyle, switchZoom: Double) {
+            let zoom = Float(switchZoom)
+            for id in [
+                RunvealMapConfig.layerDongFill,
+                RunvealMapConfig.layerDongLine,
+                RunvealMapConfig.layerDongLabel,
+            ] {
+                style.layer(withIdentifier: id)?.minimumZoomLevel = zoom
+            }
+            // 동 빛은 **올라가 있는 동만** 돈다(`activeAdmCd2`) — 스타일 레이어 전체를 훑지 않는다.
+            glowLayer.applySwitchZoom(style: style, switchZoom: switchZoom)
+            for id in [RunvealMapConfig.layerSigunguLine, RunvealMapConfig.layerSigunguLabel] {
+                style.layer(withIdentifier: id)?.maximumZoomLevel = zoom
+            }
         }
 
         private func applyLineLayers(style: MLNStyle, layers: [String: String]) {
@@ -279,7 +366,9 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
                 sourceId: RunvealMapConfig.sourceVisitedRoad,
                 geoJson: layers[RunvealMapConfig.sourceVisitedRoad],
                 coreColor: colors.visitedRoadCore,
-                glowColor: colors.visitedRoadGlow
+                glowColor: colors.visitedRoadGlow,
+                // 줌으로 가리지 않는다 — 홈 토글("길 단위")만이 이 선을 켜고 끈다(v2).
+                minimumZoom: nil
             )
             VisitedRoadLayer.apply(
                 style: style,
@@ -417,17 +506,14 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
                 sw: CLLocationCoordinate2D(latitude: minLat, longitude: minLon),
                 ne: CLLocationCoordinate2D(latitude: maxLat, longitude: maxLon)
             )
-            mapView.setVisibleCoordinateBounds(
-                bounds,
-                edgePadding: UIEdgeInsets(
-                    top: topPadding,
-                    left: horizontalPadding,
-                    bottom: bottomPadding,
-                    right: horizontalPadding
-                ),
-                animated: true,
-                completionHandler: nil
+            let insets = UIEdgeInsets(
+                top: topPadding,
+                left: horizontalPadding,
+                bottom: bottomPadding,
+                right: horizontalPadding
             )
+
+            mapView.setVisibleCoordinateBounds(bounds, edgePadding: insets, animated: true, completionHandler: nil)
         }
 
         // MARK: 마커
@@ -471,7 +557,9 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
                     style: style,
                     mapView: mapView,
                     query: overlay?.query,
-                    boundarySourceKey: overlay?.boundarySourceKey ?? ""
+                    boundarySourceKey: overlay?.boundarySourceKey ?? "",
+                    // 새로 올라가는 레이어도 지금 단계의 임계값으로 시작해야 한 프레임도 안 어긋난다.
+                    switchZoom: self.state.regionSwitchZoom
                 )
             }
         }
