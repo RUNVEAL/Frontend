@@ -99,15 +99,6 @@ class MapState(
     var pinMarkers: List<MapPin> by mutableStateOf(emptyList())
 
     /**
-     * 켜면 베이스 지도의 도로를 `map.roadUnexploredFocus` 색으로 덮어 아직 안 가본 길이 어디로
-     * 이어지는지 보이게 한다([BaseStyleRoadFocus]). 가본 길(금색 선)은 그대로 둔다.
-     *
-     * **지금 이걸 켜는 곳은 없다.** 홈 토글이 "탐험한 길 / 안 가본 길"에서 "길 단위 / 동네 단위"로
-     * 바뀌면서(v2) 켤 자리가 없어졌다 — 다른 자리에서 되살릴 수 있게 플래그와 레이어 코드를 남겨 뒀다.
-     */
-    var unexploredRoadFocus: Boolean by mutableStateOf(false)
-
-    /**
      * 오버레이 보기 단위([MapOverlayLevel]) — 홈 토글이 넣고, 홈을 벗어나면 null로 되돌린다.
      *
      * null이면 각 레이어가 예전처럼 [MapConfig.ZOOM_IN_THRESHOLD]를 기준으로 스스로 보이거나

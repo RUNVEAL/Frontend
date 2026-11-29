@@ -70,10 +70,6 @@ internal fun HomeMapOverlayScreen(
 
     // 토글이 지도 보기 단위를 정한다 — 줌은 더 이상 관여하지 않는다. 이 화면을 벗어나면 null로
     // 되돌려서 다른 지도 화면(러닝·코스 추천)이 예전처럼 줌으로 판단하게 둔다.
-    //
-    // 예전 "안 가본 길" 강조(mapState.unexploredRoadFocus)는 토글이 교체되면서 켤 자리가 없어졌다 —
-    // MapState의 플래그와 그걸 쓰는 BaseStyleRoadFocus는 **남겨 두고 연결만 끊는다**(다른 자리에서
-    // 되살릴 수 있다).
     val overlayLevel = if (selectedToggleIndex == TOGGLE_INDEX_ROAD) MapOverlayLevel.Road else MapOverlayLevel.Dong
     DisposableEffect(overlayLevel) {
         mapState.overlayLevel = overlayLevel

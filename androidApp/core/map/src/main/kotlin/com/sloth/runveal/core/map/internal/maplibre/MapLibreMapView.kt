@@ -74,7 +74,6 @@ internal fun MapLibreMapView(
     var glowAssetReadyTick by remember { mutableIntStateOf(0) }
     val dongGlowProvider = remember { DongGlowProvider(context) { glowAssetReadyTick++ } }
     val dongGlowImageLayer = remember { DongGlowImageLayer(dongGlowProvider) }
-    val baseStyleRoadFocus = remember { BaseStyleRoadFocus() }
     val baseMapDimmer = remember { BaseMapDimmer() }
     DisposableEffect(Unit) { onDispose { dongGlowProvider.dispose() } }
     val colors = RunvealTheme.colors
@@ -94,7 +93,6 @@ internal fun MapLibreMapView(
             liveRunOld = colors.map.roadToday.toArgb(),
             liveRunNew = colors.map.roadNew.toArgb(),
             liveRunNewGlow = colors.map.roadNewHalo.toArgb(),
-            roadUnexploredFocus = colors.map.roadUnexploredFocus.toArgb(),
         )
     }
 
@@ -172,8 +170,6 @@ internal fun MapLibreMapView(
                         // 베이스 스타일 레이어 스냅샷이 필요해서 다른 레이어를 추가하기 전에 가장 먼저
                         // 기억해 둔다 — 실제 딤·색 보정은 아래 LaunchedEffect가 화면에 맞춰 적용한다.
                         baseMapDimmer.rememberBaseLayers(loadedStyle)
-                        // 도로 색을 바꾸기 전의 원래 색을 기억해 둬야 "안 가본 길" 토글을 끌 때 되돌릴 수 있다.
-                        baseStyleRoadFocus.rememberOriginalColors(loadedStyle)
                         // 현재 위치 점은 여기서 켜지 않는다 — 이 블록은 스타일 로드 때 한 번만 도는데
                         // 그 시점엔 아직 위치 권한이 없는 게 정상이라(아래 LaunchedEffect 주석) 한 번만
                         // 시도하면 그 세션 내내 내 위치가 안 뜬다.
@@ -238,12 +234,6 @@ internal fun MapLibreMapView(
         val currentStyle = style ?: return@LaunchedEffect
         baseMapDimmer.apply(currentStyle, keepZoomedInStyle)
         BaseStyleDarkCorrection.apply(currentStyle, keepZoomedInStyle)
-    }
-    // "안 가본 길" 보기를 켠 동안만 베이스 지도 도로를 그 색으로 덮고, 끄면 원래 색으로 되돌린다.
-    val unexploredRoadFocus = state.unexploredRoadFocus
-    LaunchedEffect(style, unexploredRoadFocus, mapColors) {
-        val focusColor = if (unexploredRoadFocus) mapColors.roadUnexploredFocus else null
-        style?.let { baseStyleRoadFocus.apply(it, focusColor) }
     }
     // 홈 토글이 정한 보기 단위 — 길/동네 전용 레이어의 가시성이 여기에 달려 있다. 홈이 아닌
     // 화면에서는 null이라 각 레이어가 예전처럼 줌으로 판단한다.
