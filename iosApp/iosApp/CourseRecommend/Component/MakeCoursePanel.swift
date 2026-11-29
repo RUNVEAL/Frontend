@@ -27,6 +27,12 @@ struct MakeCoursePanel: View {
         VStack(spacing: 0) {
             VStack(spacing: 0) {
                 RouteSettingRow(
+                    // **금색으로 채운 원.** tint를 주지 않아 SVG의 색(`#F2E096`)이 그대로 쓰인다 —
+                    // 그 값(`gold200`)을 가진 **의미가 맞는 시맨틱 토큰이 없다.** 쓸 수 있는 건
+                    // `accent.glow`("빛 번짐 색")와 지도용 둘뿐이고, `accent.default`는 `gold100`으로
+                    // 값이 다르다. 의미가 다른 토큰에 매달면 그쪽을 조정할 때 이 점이 따라 움직인다.
+                    icon: RunvealIcons.dot,
+                    iconTint: nil,
                     label: CourseRecommendStrings.startLabel,
                     location: startLocation,
                     locationColor: colors.text.primary,
@@ -36,6 +42,10 @@ struct MakeCoursePanel: View {
                     .fill(colors.border.default)
                     .frame(height: 1)
                 RouteSettingRow(
+                    // **테두리만 있는 원.** 값이 `icon.primary`와 정확히 같으니(둘 다 `neutral50`)
+                    // 토큰을 건다 — 디자인이 아이콘 색을 조정하면 이쪽도 같이 따라간다.
+                    icon: RunvealIcons.emptyDot,
+                    iconTint: colors.icon.primary,
                     label: CourseRecommendStrings.endLabel,
                     location: endLocation,
                     locationColor: endLocationIsDefault ? colors.text.secondary : colors.text.primary,
@@ -110,15 +120,28 @@ struct MakeCoursePanel: View {
 }
 
 private struct RouteSettingRow: View {
+    /// 라벨 앞에 붙는 점 — 출발은 채운 원, 도착은 테두리 원이다.
+    let icon: RunvealIconSpec
+    /// `nil`이면 아이콘 **원본 색**을 쓴다(`RunvealIcon`의 기본 동작).
+    let iconTint: Color?
     let label: String
     let location: String
     let locationColor: Color
     let onClick: () -> Void
 
+    /// 점은 **8pt**로 그린다. 원본 SVG는 8x8이었는데 iOS 생성기가 viewBox를 읽지 않고 24를
+    /// 가정해서(`RunvealIconSpec.viewBox`) 24x24로 정규화해 뒀다 — 그래서 크기를 여기서 준다.
+    /// 정규화 수치가 정확히 8로 떨어진다: 채운 원은 r12 → r4(지름 8), 테두리 원은 r10.5 → r3.5에
+    /// 선 1pt가 붙어 외경 8이다.
+    private static let dotSize: CGFloat = 8
+
     var body: some View {
         let colors = RunvealTheme.colors
         return Button(action: onClick) {
+            // 간격은 이 `HStack`의 `spacing: space8`이 그대로 맡는다 — 점과 라벨 사이 8을 따로
+            // 줄 필요가 없다.
             HStack(spacing: RunvealSpacing.space8) {
+                RunvealIcon(icon, tint: iconTint, size: Self.dotSize)
                 Text(label)
                     .runvealTextStyle(RunvealTheme.typography.bodyMRegular)
                     .foregroundStyle(colors.text.tertiary)
