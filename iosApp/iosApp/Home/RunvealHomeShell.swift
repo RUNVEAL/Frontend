@@ -8,6 +8,14 @@ struct RunvealHomeShell: View {
     /// 홈 하단 패널이 탭바를 바깥에서 6만큼 감싼다(너비 = 탭바 + 좌우 6).
     private static let panelInnerInset: CGFloat = 6
 
+    /// 하단 패널 상자의 좌우 여백 — **화면 마진(16)의 예외로, 시안이 10을 정해 뒀다.**
+    ///
+    /// 패널이 탭바를 좌우 [panelInnerInset](6)씩 감싸는 구조라, **10이어야 그 안의 탭바가 다른
+    /// 탭의 단독 탭바와 같은 16에 선다**(10 + 6 = 16). 임의로 고른 값이 아니라 그 역산값이다 —
+    /// 16으로 되돌리면 배너가 떴다 사라질 때 탭바가 좌우로 6씩 움직인다.
+    /// Android `HOME_PANEL_SIDE_MARGIN`과 같은 값이다.
+    private static let panelSideMargin: CGFloat = RunvealLayout.marginScreen - panelInnerInset
+
     /// 토스트가 떠 있는 시간 — 디자인시스템 토스트 주석의 "3초"를 그대로 따른다.
 
     /// 줌인 오버레이의 하단 액션 줄이 위치 안내 배너 때문에 더 높아진 패널과 안 겹치게 추가로 띄워야
@@ -294,16 +302,16 @@ struct RunvealHomeShell: View {
             RunvealHomeBottomPanel(banner: banner) {
                 tabBar(container: .embedded)
             }
-            .padding(.horizontal, RunvealLayout.marginScreen)
+            .padding(.horizontal, Self.panelSideMargin)
             .padding(.top, RunvealSpacing.space8)
             .padding(.bottom, RunvealSpacing.space8 - Self.panelInnerInset)
         } else {
             // 그 외(위치 정상, 다른 탭): 탭바만 홀로 띄운다.
             //
             // **좌우는 화면 마진 16 그대로다 — `panelInnerInset`을 더하지 않는다.**
-            // 예전에는 줌아웃이면 요약 카드가 든 패널이 기본이었고, 그 패널 **안쪽**에 탭바가
-            // 앉아서(패널 16 + 안쪽 6 = 22) 단독 탭바도 같은 22에 맞춰 줬다. v2에서 그 패널이
-            // 사라져 **단독 탭바가 기본**이 됐으니, 기준은 패널이 아니라 화면 끝이다.
+            // 예전에는 패널 바깥 여백이 16(시안은 10)이라 그 안의 탭바가 22에 섰고, 단독 탭바도
+            // 거기 맞추느라 22였다. 패널을 시안값 10으로 되돌린 지금은 양쪽 모두 16이다
+            // ([panelSideMargin]) — 배너가 떴다 사라져도 탭바가 움직이지 않는다.
             tabBar(container: .floating)
                 .padding(.horizontal, RunvealLayout.marginScreen)
                 .padding(.vertical, RunvealSpacing.space8)
