@@ -203,6 +203,18 @@ final class RunvealMapState: ObservableObject {
     }
 
     /**
+     보기 단위를 길 단위로 되돌린다 — 하단 GNB "홈"을 눌렀을 때.
+
+     **카메라를 옮기기 전에 불러야 한다.** 동네 단위 상한(15.9)이 걸린 채로 옮기면 진입 줌 16이
+     거기서 잘려 "15.9에서 멈추고 토글은 동네 단위"인 어중간한 자리가 된다 — 동네 단위 진입에서
+     "범위 먼저, 이동 나중"을 지킨 것과 같은 이유다.
+     */
+    func resetHomeScaleToRoad() {
+        homeMapScale = .road
+        zoomRange = RunvealMapConfig.roadScaleMinZoom...RunvealMapConfig.roadScaleMaxZoom
+    }
+
+    /**
      단계를 읍·면·동으로 되돌린다 — **동네 단위로 들어오는 순간**에만 쓴다.
 
      길 단위는 줌 범위가 12.0~19.0이라 12.0~12.7 구간이 있고, 거기서는 [regionLevel]이 이미

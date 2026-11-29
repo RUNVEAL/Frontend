@@ -179,6 +179,11 @@ struct HomeMapOverlayScreen: View {
         .onChange(of: selectedToggleIndex, initial: true) { _, index in
             applyScale(isRoad: index == toggleIndexRoad)
         }
+        // 셸이 보기 단위를 바꾸면(GNB "홈" → 길 단위) 토글 UI도 따라간다. 지도는 셸이 이미
+        // 맞췄으므로 `applyScale`이 또 건드리지 않게 거기서 거른다.
+        .onChange(of: mapState.homeMapScale) { _, scale in
+            selectedToggleIndex = scale == .road ? toggleIndexRoad : toggleIndexDong
+        }
         // 홈을 떠나면 줌 범위를 푼다 — 러닝·코스 추천은 자기 줌으로 움직여야 한다.
         .onDisappear { mapState.zoomRange = nil }
     }
@@ -199,6 +204,10 @@ struct HomeMapOverlayScreen: View {
      MapLibre가 하한 12로 한 번 자르는데, 이어지는 이동이 그 자리를 덮으므로 최종 위치는 늘 같다.
      */
     private func applyScale(isRoad: Bool) {
+        // **셸이 먼저 바꿔 둔 걸 토글 UI가 따라온 경우에는 아무것도 안 한다**(GNB "홈") — 줌 범위도
+        // 카메라도 셸이 이미 맞췄다. 사용자가 토글을 누른 경우에는 아직 안 바뀌어 있어 통과한다.
+        guard mapState.homeMapScale != (isRoad ? HomeMapScale.road : HomeMapScale.dong) else { return }
+
         guard isRoad else {
             // 길 단위를 떠나는 순간에만 기억한다 — 동네 단위에서 또 불려도 덮어쓰지 않는다.
             let cameFromRoad = mapState.homeMapScale == .road
@@ -223,10 +232,12 @@ struct HomeMapOverlayScreen: View {
 
         mapState.homeMapScale = .road
         mapState.zoomRange = RunvealMapConfig.roadScaleMinZoom...RunvealMapConfig.roadScaleMaxZoom
+        // 마지막으로 보던 길 단위 자리로 돌아간다. **기억해 둔 자리가 없으면 카메라를 안 건드린다** —
+        // 그 경우는 화면에 처음 들어온 순간뿐이고(동네 단위에 갔다 오면 반드시 기억된다), 그때 진입
+        // 위치는 셸(`focusInitiallyIfNeeded`)이 맞춘다. 여기서 또 옮기면 현위치를 두 번 받아 와
+        // 카메라가 두 번 움직인다.
         if let camera = mapState.lastRoadScaleCamera {
             mapState.moveTo(center: camera.center, zoom: camera.zoom)
-        } else {
-            HomeCamera.moveToEntry(mapState)
         }
     }
 
