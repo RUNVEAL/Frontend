@@ -242,36 +242,34 @@ struct HomeMapOverlayScreen: View {
     }
 
     /**
-     동네 단위 진입 카메라 — **직전 길 단위 중심이 속한 동**이 전부 보이고 주변 동도 조금 걸치게(A3-2).
+     동네 단위 진입 카메라 — **보던 자리는 그대로 두고 줌만 바꾼다.**
 
-     그 동의 경계 상자에 여백을 두고 맞춘 뒤 결과 줌을 13.0~15.9로 자른다 — 동이 아주 크거나 작아도
-     "그 동이 가운데고 이웃이 띠처럼 보이는" 범위에 들어온다.
+     사양서(A3-2)는 "직전 길 단위 중심이 속한 동 전체 + 주변 동 일부가 보이도록"이었지만 사용자
+     결정으로 덮었다 — "내가 보고 있던 곳 기준으로 줌 레벨이랑 UI만 바뀌게". 그래서 중심은 안
+     건드리고 줌만 옮긴다. 동을 조회할 필요도, 경계를 받을 필요도 없어졌다.
 
-     중심 동을 모르거나(서비스 지역 밖·조회 실패) 경계를 못 받았으면 자리는 그대로 두고 줌만
-     기본값(14.5)으로 맞춘다 — 엉뚱한 데로 옮기는 것보다 보던 자리에서 당기는 쪽이 덜 놀랍다.
+     중심이 그대로라 "메인 동" 강조도 보던 동에 그대로 남는다.
+
+     **애니메이션으로 옮긴다**(`moveTo`). 비애니메이션 경로는 원래 "범위에 맞춘 뒤 결과 줌을
+     잘라야 해서" 만든 것이라, 자를 일이 없어진 지금은 쓸 이유가 없다. 보이는 변화가 줌뿐이라
+     미끄러지듯 바뀌는 쪽이 자연스럽고, 이동 중 단계가 흔들릴 걱정은 제스처 가드가 막아 준다
+     (`RunvealMap`의 `regionIsChangingWith:`).
+
+     줌 범위는 부르는 쪽([applyScale])이 **먼저** 바꿔 둔다 — 순서가 뒤집히면 상한에 잘린다.
      */
     private func moveToDongScaleEntry() {
-        let corners = centerDong?.code
-            .flatMap { code in overlayHolder.bundle?.query.boundsPointsOf(admCd2: code) } ?? []
-        guard corners.count >= 2 else {
-            mapState.moveTo(
-                center: mapState.currentCenter,
-                zoom: RunvealMapConfig.dongScaleEntryFallbackZoom
-            )
-            return
-        }
-        mapState.focusOnBounds(
-            points: corners,
-            horizontalPadding: Self.dongScaleEntryPadding,
-            topPadding: Self.dongScaleEntryPadding,
-            bottomPadding: Self.dongScaleEntryPadding,
-            zoomClamp: RunvealMapConfig.dongScaleEntryMinZoom...RunvealMapConfig.dongScaleMaxZoom
+        mapState.moveTo(
+            center: mapState.currentCenter,
+            zoom: RunvealMapConfig.dongScaleEntryFallbackZoom
         )
     }
 
-    /// 동 경계 바깥으로 비워 두는 여백 — **주변 동이 띠처럼 걸쳐 보이게** 하는 값이다(사양 "주변 동
-    /// 일부가 보이도록"). 화면 너비의 1/7쯤이라 이웃 동이 한 겹 들어온다. 더 키우면 가운데 동이
-    /// 작아져 "이 동을 보고 있다"는 느낌이 흐려진다.
+    /**
+     동 경계 바깥으로 비워 두던 여백.
+
+     **지금은 쓰이지 않는다** — 진입이 "보던 자리 + 줌만"으로 바뀌면서 경계에 맞출 일이 없어졌다.
+     지우지 않고 두는 건 "동 전체가 보이게"가 되살아날 여지가 남아서다.
+     */
     private static let dongScaleEntryPadding: CGFloat = 56
 
     private var ratePercent: Int {
