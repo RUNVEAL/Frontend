@@ -122,8 +122,13 @@ internal fun MapLibreMapView(
                 liveMap = map
                 if (style == null) {
                     setUpInitialCamera(map, state)
+                    // 행정 단계(읍·면·동 ↔ 시·군·구)는 히스테리시스라 **움직이는 동안에도** 봐야 한다 —
+                    // 멈출 때만 보면 핀치하는 내내 단계가 그대로다. 값이 바뀔 때만 상태에 쓰이므로
+                    // 매 프레임 호출돼도 recomposition은 전환 순간 한 번이다.
+                    map.addOnCameraMoveListener { state.updateRegionTier(map.cameraPosition.zoom) }
                     map.addOnCameraIdleListener {
                         state.currentZoom = map.cameraPosition.zoom
+                        state.updateRegionTier(map.cameraPosition.zoom)
                         // 멈춘 자리의 중심 — 홈이 이 값으로 "지금 지도 가운데 보이는 행정동"을 묻는다.
                         map.cameraPosition.target?.let {
                             state.currentCenter = LatLon(lat = it.latitude, lon = it.longitude)
@@ -231,12 +236,23 @@ internal fun MapLibreMapView(
     // 단위에서 길 단위로 토글하면 그 직후 "마지막 길 단위 자리" 복원이 따라오므로 최종 위치는 맞다.
     LaunchedEffect(liveMap, overlayLevel) {
         val map = liveMap ?: return@LaunchedEffect
-        if (overlayLevel == MapOverlayLevel.Road) {
-            map.setMinZoomPreference(MapConfig.ROAD_SCALE_MIN_ZOOM)
-            map.setMaxZoomPreference(MapConfig.ROAD_SCALE_MAX_ZOOM)
-        } else {
-            map.setMinZoomPreference(MapConfig.MIN_ZOOM_PREFERENCE)
-            map.setMaxZoomPreference(MAX_ZOOM_UNLIMITED)
+        when (overlayLevel) {
+            // A3-1 길 단위 — 12~19.
+            MapOverlayLevel.Road -> {
+                map.setMinZoomPreference(MapConfig.ROAD_SCALE_MIN_ZOOM)
+                map.setMaxZoomPreference(MapConfig.ROAD_SCALE_MAX_ZOOM)
+            }
+            // A3-2 동네 단위 — 상한만 15.9로 조인다(확대해도 길 단위로 넘어가지 않게). 하한은 두지
+            // 않는다: 축소하면 시·군·구/시·도로 가야 하고, 그 경계는 12보다 아래에 있다.
+            MapOverlayLevel.Dong -> {
+                map.setMinZoomPreference(MapConfig.MIN_ZOOM_PREFERENCE)
+                map.setMaxZoomPreference(MapConfig.DONG_SCALE_MAX_ZOOM)
+            }
+            // 홈 밖(러닝·코스 추천) — 범위를 걸지 않는다.
+            null -> {
+                map.setMinZoomPreference(MapConfig.MIN_ZOOM_PREFERENCE)
+                map.setMaxZoomPreference(MAX_ZOOM_UNLIMITED)
+            }
         }
     }
     // 베이스 POI 라벨은 스타일이 로드될 때 한 번 올리지만, 보기 단위가 바뀌면 줌 범위를 다시 맞춰야 한다.
@@ -279,8 +295,11 @@ internal fun MapLibreMapView(
         style?.let { CourseGuideLayer.apply(it, MapConfig.SOURCE_RECORDING_COURSE_GUIDE, courseGuideGeoJson, mapColors) }
     }
     // 메인 동이 바뀌면 라벨 크기가 옮겨가야 하므로 key에 넣는다.
-    LaunchedEffect(style, dongOverlay, mapColors, state.mainDongCode, overlayLevel) {
-        style?.let { DongOverlayLayer.apply(it, dongOverlay, mapColors, state.mainDongCode, overlayLevel) }
+    val regionTier = state.regionTier
+    LaunchedEffect(style, dongOverlay, mapColors, state.mainDongCode, overlayLevel, regionTier) {
+        style?.let {
+            DongOverlayLayer.apply(it, dongOverlay, mapColors, state.mainDongCode, overlayLevel, regionTier)
+        }
     }
     // 동 빛 이미지. dongOverlay(단계 변경)·카메라 멈춤(화면 범위 변경)·생성 완료 중 하나라도 바뀌면
     // 다시 계산한다(docs/DONG_GLOW_ON_DEVICE.md Step 4).
@@ -293,6 +312,7 @@ internal fun MapLibreMapView(
         cameraIdleTick,
         glowAssetReadyTick,
         overlayLevel,
+        regionTier,
     ) {
         val currentStyle = style ?: return@LaunchedEffect
         val currentMap = liveMap ?: return@LaunchedEffect
@@ -303,10 +323,11 @@ internal fun MapLibreMapView(
             dongGlowPolygonParts,
             dongBoundarySourceKey,
             overlayLevel = overlayLevel,
+            regionTier = regionTier,
         )
     }
-    LaunchedEffect(style, sigunguOverlay, mapColors) {
-        style?.let { SigunguOverlayLayer.apply(it, sigunguOverlay, mapColors) }
+    LaunchedEffect(style, sigunguOverlay, mapColors, overlayLevel, regionTier) {
+        style?.let { SigunguOverlayLayer.apply(it, sigunguOverlay, mapColors, overlayLevel, regionTier) }
     }
     LaunchedEffect(style, sidoOverlay, mapColors) {
         style?.let { SidoOverlayLayer.apply(it, sidoOverlay, mapColors) }
@@ -382,8 +403,27 @@ internal fun MapLibreMapView(
         val horizontalPx = with(density) { state.boundsFocusHorizontalPadding.toPx() }.roundToInt()
         val topPx = with(density) { state.boundsFocusTopPadding.toPx() }.roundToInt()
         val bottomPx = with(density) { state.boundsFocusBottomPadding.toPx() }.roundToInt()
+        val bounds = boundsBuilder.build()
+        val zoomRange = state.boundsFocusZoomRange
+        // 줌 구간이 없으면 경계에 그대로 맞춘다(기존 동작 — 코스 경로 포커싱 등).
+        if (zoomRange == null) {
+            map.animateCamera(
+                CameraUpdateFactory.newLatLngBounds(bounds, horizontalPx, topPx, horizontalPx, bottomPx),
+            )
+            return@LaunchedEffect
+        }
+        // 구간이 있으면(A3-2 동네 단위 진입) 경계에 맞춘 카메라를 **먼저 계산**해서 줌만 자르고
+        // 중심은 그대로 쓴다 — animateCamera로 맞춘 뒤 줌을 고치면 두 번 움직인다.
+        val fitted = map.getCameraForLatLngBounds(bounds, intArrayOf(horizontalPx, topPx, horizontalPx, bottomPx))
+        val fittedTarget = fitted?.target
+        if (fittedTarget == null) {
+            map.animateCamera(
+                CameraUpdateFactory.newLatLngBounds(bounds, horizontalPx, topPx, horizontalPx, bottomPx),
+            )
+            return@LaunchedEffect
+        }
         map.animateCamera(
-            CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), horizontalPx, topPx, horizontalPx, bottomPx),
+            CameraUpdateFactory.newLatLngZoom(fittedTarget, fitted.zoom.coerceIn(zoomRange)),
         )
     }
 }

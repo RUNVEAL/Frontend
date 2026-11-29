@@ -27,6 +27,16 @@ import com.sloth.runveal.map.MapConfig
  */
 enum class MapOverlayLevel { Road, Dong }
 
+/**
+ * 동네 단위에서 지금 보여주는 행정 단계. 읍·면·동과 시·군·구 사이는 **히스테리시스**로 오간다 —
+ * 내려갈 때와 올라갈 때 기준 줌이 달라서([MapConfig.SIGUNGU_SHOW_ZOOM] / [MapConfig.DONG_RESTORE_ZOOM])
+ * 레이어의 min/maxZoom으로는 표현할 수 없고, 이렇게 상태로 들고 있어야 한다.
+ *
+ * 시·도 단계는 아직 사양이 비어 있어 [MapConfig.SIDO_SWITCH_ZOOM] 기준의 레이어 줌 범위를 그대로 쓴다 —
+ * 그래서 여기에 단계가 없다.
+ */
+enum class RegionTier { Dong, Sigungu }
+
 /** 지도 위에 떠 있는 마커 하나(출발/도착 등 위치 + 종류). */
 data class MapPin(val location: LatLon, val type: RunvealMapMarkerType)
 
@@ -106,6 +116,25 @@ class MapState(
     var overlayLevel: MapOverlayLevel? by mutableStateOf(null)
 
     /**
+     * 동네 단위에서 지금 보여주는 행정 단계([RegionTier]). 카메라가 **움직이는 동안에도**
+     * [updateRegionTier]로 갱신한다 — 멈출 때만 보면 핀치하는 내내 단계가 그대로여서 어색하다.
+     */
+    var regionTier: RegionTier by mutableStateOf(RegionTier.Dong)
+
+    /**
+     * 현재 줌으로 [regionTier]를 다시 정한다. 히스테리시스라 **지금 단계가 무엇인지에 따라 기준이
+     * 다르다** — 읍·면·동일 때는 [MapConfig.SIGUNGU_SHOW_ZOOM] 이하로 축소해야 시·군·구로 내려가고,
+     * 시·군·구일 때는 [MapConfig.DONG_RESTORE_ZOOM] 이상으로 확대해야 읍·면·동으로 돌아온다.
+     * 그 사이 구간에서는 아무 일도 하지 않는다(값이 그대로라 recomposition도 없다).
+     */
+    fun updateRegionTier(zoom: Double) {
+        regionTier = when (regionTier) {
+            RegionTier.Dong -> if (zoom <= MapConfig.SIGUNGU_SHOW_ZOOM) RegionTier.Sigungu else RegionTier.Dong
+            RegionTier.Sigungu -> if (zoom >= MapConfig.DONG_RESTORE_ZOOM) RegionTier.Dong else RegionTier.Sigungu
+        }
+    }
+
+    /**
      * 현재 위치 마커에 "지금 바라보는 방향" 화살표를 띄울지(러닝 중). 기기 나침반(지자기 센서)을
      * 따라 도는 삼각형이 마커 둘레에 붙는다 — 달리는 방향(GPS 진행 방향)이 아니라 **기기가 향한
      * 쪽**이다. 홈 지도처럼 둘러보기만 하는 화면에서는 꺼 둔다(가만히 서 있어도 계속 떨린다).
@@ -146,6 +175,12 @@ class MapState(
 
     /** 0부터 시작 — [recenterRequestId]와 같은 one-shot 커맨드 패턴. */
     var boundsFocusRequestId: Int by mutableIntStateOf(0)
+
+    /**
+     * [focusOnBounds]가 맞춘 줌을 자를 구간 — null이면 자르지 않는다. 동네 단위 진입처럼 "경계에
+     * 맞추되 줌은 이 안"이어야 할 때 쓴다.
+     */
+    var boundsFocusZoomRange: ClosedFloatingPointRange<Double>? by mutableStateOf(null)
         internal set
 
     /** [moveTo]가 마지막으로 넘긴 목표 자리와 줌. */
@@ -250,12 +285,15 @@ class MapState(
         horizontalPadding: Dp = BOUNDS_FOCUS_PADDING,
         topPadding: Dp = BOUNDS_FOCUS_PADDING,
         bottomPadding: Dp = BOUNDS_FOCUS_PADDING,
+        /** 맞춘 줌을 이 구간으로 자른다 — null이면 경계에 맞춘 줌을 그대로 쓴다. */
+        zoomRange: ClosedFloatingPointRange<Double>? = null,
     ) {
         if (points.size < 2) return
         boundsFocusPoints = points
         boundsFocusHorizontalPadding = horizontalPadding
         boundsFocusTopPadding = topPadding
         boundsFocusBottomPadding = bottomPadding
+        boundsFocusZoomRange = zoomRange
         boundsFocusRequestId++
     }
 }

@@ -107,6 +107,15 @@ import kotlinx.coroutines.withContext
 
 private val HOME_BOTTOM_PANEL_INNER_INSET = 6.dp
 
+/**
+ * 동네 단위로 들어올 때 동 경계 밖으로 두는 여백(A3-2의 "주변 동 일부가 보이도록").
+ *
+ * 64를 쓴 근거: 폭 360 화면에서 좌우 64씩이면 동이 가운데 232 안에 들어오고 양옆에 64씩 이웃 동이
+ * 걸친다 — 동 하나가 화면을 꽉 채우지 않으면서 "이 동과 그 주변"으로 읽히는 정도다. 화면 여백(16)을
+ * 쓰면 동이 가장자리까지 붙어 주변이 안 보이고, 더 키우면 동 자체가 작아져 경계가 잘 안 보인다.
+ */
+private val DONG_SCALE_ENTRY_MARGIN = 64.dp
+
 /** 토스트가 떠 있는 시간 — 디자인시스템 토스트 주석의 "3초"를 그대로 따른다. */
 
 /**
@@ -275,6 +284,35 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
     }
 
     /**
+     * A3-2 진입 — **직전 길 단위 중심이 속한 동**이 전체가 들어오고 주변 동도 조금 걸치게 맞춘다.
+     * 줌은 13.0~15.9로 자르고([MapConfig.DONG_SCALE_ENTRY_MIN_ZOOM]~[MapConfig.DONG_SCALE_MAX_ZOOM]),
+     * 동을 못 찾으면(경계 밖 등) 그 자리에서 줌만 기본값으로 바꾼다.
+     *
+     * "지금 중심이 속한 동"은 [MapState.mainDongCode]로 읽는다 — 카메라가 멈출 때마다
+     * `feature:tab-home`이 `/api/v1/dong` 응답으로 채워 두는 값이라, 토글을 누르는 시점에는 직전
+     * 길 단위 중심의 동이 들어 있다.
+     */
+    fun focusDongScaleEntry() {
+        val code = mapState.mainDongCode
+        val bounds = code?.let { DongThumbnailGeometry.bounds(overlayBundle?.glowPolygonParts?.get(it).orEmpty()) }
+        if (bounds == null) {
+            mapState.moveTo(mapState.currentCenter, MapConfig.DONG_SCALE_ENTRY_FALLBACK_ZOOM)
+            return
+        }
+        mapState.focusOnBounds(
+            // 경계의 대각 두 점이면 bounds가 그대로 복원된다.
+            points = listOf(
+                LatLon(lat = bounds.south, lon = bounds.west),
+                LatLon(lat = bounds.north, lon = bounds.east),
+            ),
+            horizontalPadding = DONG_SCALE_ENTRY_MARGIN,
+            topPadding = DONG_SCALE_ENTRY_MARGIN,
+            bottomPadding = DONG_SCALE_ENTRY_MARGIN,
+            zoomRange = MapConfig.DONG_SCALE_ENTRY_MIN_ZOOM..MapConfig.DONG_SCALE_MAX_ZOOM,
+        )
+    }
+
+    /**
      * 앱을 열고 **한 번만** 지도를 맞춘다. 오버레이 묶음을 기다리는 이유는 탐험률과 동 경계가 거기
      * 들어 있어서다 — 스플래시가 미리 만들어 두므로 보통 홈에 들어오는 순간 이미 있다.
      */
@@ -299,9 +337,11 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
         val current = mapState.overlayLevel
         previousOverlayLevel = current
         when {
-            // 길 단위를 떠난다 — 지금 보던 자리를 기억해 둔다.
-            previous == MapOverlayLevel.Road && current == MapOverlayLevel.Dong ->
+            // 길 단위를 떠난다 — 지금 보던 자리를 기억해 두고, 동네 단위 진입 카메라로 맞춘다.
+            previous == MapOverlayLevel.Road && current == MapOverlayLevel.Dong -> {
                 roadScaleCamera = mapState.currentCenter to mapState.currentZoom
+                focusDongScaleEntry()
+            }
             // 길 단위로 돌아왔다 — 기억한 자리로, 없으면 진입과 같은 자리로.
             previous == MapOverlayLevel.Dong && current == MapOverlayLevel.Road -> {
                 val saved = roadScaleCamera

@@ -3,6 +3,7 @@ package com.sloth.runveal.core.map.internal.maplibre
 import androidx.compose.ui.graphics.toArgb
 import com.sloth.runveal.core.map.DongOverlayGeoJson
 import com.sloth.runveal.core.map.MapOverlayLevel
+import com.sloth.runveal.core.map.RegionTier
 import com.sloth.runveal.designsystem.map.RunvealDong
 import com.sloth.runveal.map.MapConfig
 import org.maplibre.android.maps.Style
@@ -62,24 +63,36 @@ internal object DongOverlayLayer {
         mainDongCode: String?,
         /** null이면 줌이 가시성을 정한다(홈 밖 화면) — [MapOverlayLevel] 참고. */
         overlayLevel: MapOverlayLevel? = null,
+        /** 동네 단위에서 지금 보여줄 행정 단계 — 읍·면·동일 때만 이 레이어가 보인다. */
+        regionTier: RegionTier = RegionTier.Dong,
     ) {
         ensureSource(style, MapConfig.SOURCE_DONG_FILL, overlay?.fillGeoJson)
         ensureSource(style, MapConfig.SOURCE_DONG_LINE, overlay?.lineGeoJson)
         ensureSource(style, MapConfig.SOURCE_DONG_LABEL, overlay?.labelGeoJson)
         ensureLayers(style, colors)
         applyMainDong(style, mainDongCode)
-        updateZoomRange(style, overlayLevel)
+        updateZoomRange(style, overlayLevel, regionTier)
     }
 
-    /** 레이어는 처음 한 번만 만들어지므로(ensureLayers), 보기 단위가 바뀔 때는 줌 상한만 다시 맞춘다. */
-    private fun updateZoomRange(style: Style, overlayLevel: MapOverlayLevel?) {
+    /**
+     * 레이어는 처음 한 번만 만들어지므로(ensureLayers), 보기 단위·행정 단계가 바뀔 때는 줌 범위만
+     * 다시 맞춘다. 상한은 보기 단위가, 하한은 행정 단계가 정한다(히스테리시스 때문에 단계는 줌
+     * 하나로 못 가른다 — [dongLayerMinZoom] 참고).
+     */
+    private fun updateZoomRange(style: Style, overlayLevel: MapOverlayLevel?, regionTier: RegionTier) {
         val maxZoom = dongLayerMaxZoom(overlayLevel)
+        val minZoom = dongLayerMinZoom(overlayLevel, regionTier)
         listOf(
             MapConfig.LAYER_DONG_FILL,
             MapConfig.LAYER_DONG_LINE,
             MapConfig.LAYER_DONG_LABEL,
             MapConfig.LAYER_DONG_LABEL_MAIN,
-        ).forEach { layerId -> style.getLayer(layerId)?.maxZoom = maxZoom }
+        ).forEach { layerId ->
+            style.getLayer(layerId)?.let { layer ->
+                layer.maxZoom = maxZoom
+                layer.minZoom = minZoom
+            }
+        }
     }
 
     /**
