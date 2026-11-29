@@ -299,8 +299,13 @@ struct RunvealHomeShell: View {
             .padding(.bottom, RunvealSpacing.space8 - Self.panelInnerInset)
         } else {
             // 그 외(위치 정상, 다른 탭): 탭바만 홀로 띄운다.
+            //
+            // **좌우는 화면 마진 16 그대로다 — `panelInnerInset`을 더하지 않는다.**
+            // 예전에는 줌아웃이면 요약 카드가 든 패널이 기본이었고, 그 패널 **안쪽**에 탭바가
+            // 앉아서(패널 16 + 안쪽 6 = 22) 단독 탭바도 같은 22에 맞춰 줬다. v2에서 그 패널이
+            // 사라져 **단독 탭바가 기본**이 됐으니, 기준은 패널이 아니라 화면 끝이다.
             tabBar(container: .floating)
-                .padding(.horizontal, RunvealLayout.marginScreen + Self.panelInnerInset)
+                .padding(.horizontal, RunvealLayout.marginScreen)
                 .padding(.vertical, RunvealSpacing.space8)
         }
     }
