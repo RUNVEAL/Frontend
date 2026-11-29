@@ -31,6 +31,19 @@ object MapConfig {
     val KOREA_BOUNDS_SOUTH_EAST: LatLon = LatLon(lat = 33.0, lon = 131.0)
     const val MIN_ZOOM_PREFERENCE: Double = 6.0
 
+    /**
+     * A3-1(홈 · 길 단위)의 줌 범위. 최소 12.0은 시·군·구가 보이는 수준이고, 여기까지 축소해도
+     * 동네 단위(A3-2)로 바뀌지 않는다 — 보기 단위 전환은 토글로만 한다.
+     *
+     * 동네 단위일 때는 이 범위를 걸지 않는다. 시도(8.0)·시군구(9.6) 레이어를 보려면 더 축소해야
+     * 해서, 그때는 [MIN_ZOOM_PREFERENCE]를 쓰고 상한도 두지 않는다.
+     */
+    const val ROAD_SCALE_MIN_ZOOM: Double = 12.0
+    const val ROAD_SCALE_MAX_ZOOM: Double = 19.0
+
+    /** 홈(길 단위)에 들어올 때 맞추는 줌 — 반경 약 400m. */
+    const val ROAD_SCALE_ENTRY_ZOOM: Double = 16.0
+
     const val SOURCE_VISITED_ROAD: String = "visited"
     const val LAYER_VISITED_ROAD_GLOW_OUTER: String = "visited-glow-outer"
     const val LAYER_VISITED_ROAD_GLOW_MID: String = "visited-glow-mid"

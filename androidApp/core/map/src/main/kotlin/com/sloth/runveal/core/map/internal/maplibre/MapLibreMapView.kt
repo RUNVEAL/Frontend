@@ -28,6 +28,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.sloth.runveal.core.map.DongOverlayGeoJson
 import com.sloth.runveal.core.map.FollowCurrentLocationCommand
+import com.sloth.runveal.core.map.MapOverlayLevel
 import com.sloth.runveal.core.map.MapState
 import com.sloth.runveal.core.map.SidoOverlayGeoJson
 import com.sloth.runveal.core.map.SigunguOverlayGeoJson
@@ -223,6 +224,21 @@ internal fun MapLibreMapView(
     // 홈 토글이 정한 보기 단위 — 길/동네 전용 레이어의 가시성이 여기에 달려 있다. 홈이 아닌
     // 화면에서는 null이라 각 레이어가 예전처럼 줌으로 판단한다.
     val overlayLevel = state.overlayLevel
+    // A3-1 — 길 단위에서는 줌을 12~19로 조인다. 동네 단위(또는 홈 밖 화면)는 시도(8.0)·시군구(9.6)
+    // 레이어를 봐야 하므로 기존 하한만 두고 상한은 풀어 둔다.
+    //
+    // 하한을 거는 순간 그보다 축소돼 있던 카메라는 MapLibre가 즉시 하한으로 끌어올린다 — 동네
+    // 단위에서 길 단위로 토글하면 그 직후 "마지막 길 단위 자리" 복원이 따라오므로 최종 위치는 맞다.
+    LaunchedEffect(liveMap, overlayLevel) {
+        val map = liveMap ?: return@LaunchedEffect
+        if (overlayLevel == MapOverlayLevel.Road) {
+            map.setMinZoomPreference(MapConfig.ROAD_SCALE_MIN_ZOOM)
+            map.setMaxZoomPreference(MapConfig.ROAD_SCALE_MAX_ZOOM)
+        } else {
+            map.setMinZoomPreference(MapConfig.MIN_ZOOM_PREFERENCE)
+            map.setMaxZoomPreference(MAX_ZOOM_UNLIMITED)
+        }
+    }
     // 베이스 POI 라벨은 스타일이 로드될 때 한 번 올리지만, 보기 단위가 바뀌면 줌 범위를 다시 맞춰야 한다.
     LaunchedEffect(style, overlayLevel, mapColors) {
         style?.let { BaseStylePoiLabels.show(it, mapColors, overlayLevel) }
@@ -371,6 +387,9 @@ internal fun MapLibreMapView(
         )
     }
 }
+
+/** MapLibre 기본 최대 줌 — 길 단위에서 걸었던 상한을 되돌릴 때 쓴다(라이브러리 기본값과 같은 수). */
+private const val MAX_ZOOM_UNLIMITED = 25.5
 
 private fun setUpInitialCamera(map: MapLibreMap, state: MapState) {
     map.uiSettings.isLogoEnabled = false

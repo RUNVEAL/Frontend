@@ -253,28 +253,64 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
      */
     val topExploredDongCode = overlayBundle?.dongPercents?.let(DongExploreRate::topDongCode)
 
+    /** 내 동네(탐험률이 가장 높은 동) 중심 — 오버레이 묶음의 경계에서 뽑는다. 기록이 없으면 null. */
+    val myDongCenter = remember(overlayBundle, topExploredDongCode) {
+        val bundle = overlayBundle ?: return@remember null
+        val code = topExploredDongCode ?: return@remember null
+        DongThumbnailGeometry.bounds(bundle.glowPolygonParts[code].orEmpty())?.center
+    }
+
     /**
-     * 앱을 열고 **한 번만** 지도를 맞춘다.
+     * A3-1 진입 — **내 동네 중심에 줌 16**([MapConfig.ROAD_SCALE_ENTRY_ZOOM]). 앱 실행과 하단 GNB
+     * "홈"이 같은 동작이라 한 곳에 모아 둔다.
      *
-     *  - 기록이 있으면 탐험률이 가장 높은 동으로 — 줌은 그대로 둬서 줌아웃 상태를 유지한다.
-     *  - 기록이 없으면 현재 위치로.
-     *  - 둘 다 없으면 아무것도 하지 않는다 — `recenterToCurrentLocation`은 위치를 못 받으면 조용히
-     *    무시되므로 지도가 초기 좌표([MapConfig.SEOUL_CITY_HALL])에 그대로 남는다.
-     *
-     * 오버레이 묶음을 기다리는 이유는 탐험률과 동 경계가 거기 들어 있어서다 — 스플래시가 미리
-     * 만들어 두므로 보통 홈에 들어오는 순간 이미 있다.
+     *  - 기록이 없어 내 동네를 모르면 현위치로.
+     *  - 위치도 못 받으면 아무 일도 없다 — `recenterToCurrentLocation`이 조용히 무시되므로 지도가
+     *    초기 좌표([MapConfig.SEOUL_CITY_HALL])에 그대로 남는다.
+     */
+    fun focusHomeEntry() {
+        val center = myDongCenter
+        if (center != null) mapState.moveTo(center, MapConfig.ROAD_SCALE_ENTRY_ZOOM)
+        else mapState.recenterToCurrentLocation(zoom = MapConfig.ROAD_SCALE_ENTRY_ZOOM)
+    }
+
+    /**
+     * 앱을 열고 **한 번만** 지도를 맞춘다. 오버레이 묶음을 기다리는 이유는 탐험률과 동 경계가 거기
+     * 들어 있어서다 — 스플래시가 미리 만들어 두므로 보통 홈에 들어오는 순간 이미 있다.
      */
     var didInitialFocus by remember { mutableStateOf(false) }
     LaunchedEffect(overlayBundle, didInitialFocus) {
         if (didInitialFocus) return@LaunchedEffect
-        val bundle = overlayBundle ?: return@LaunchedEffect
-        val topCode = topExploredDongCode
-        val center = topCode?.let { code ->
-            DongThumbnailGeometry.bounds(bundle.glowPolygonParts[code].orEmpty())?.center
-        }
-        if (center != null) mapState.moveTo(center) else mapState.recenterToCurrentLocation()
+        overlayBundle ?: return@LaunchedEffect
+        focusHomeEntry()
         didInitialFocus = true
     }
+
+    /**
+     * 길 단위로 보던 마지막 카메라(A3-1) — 동네 단위로 갔다가 [길 단위]로 돌아오면 그 자리로
+     * 되돌리고, 기억이 없으면 진입과 같은 자리로 간다. 영구 저장은 사양에 없어 앱 실행 중에만 기억한다.
+     *
+     * 토글 자체는 다른 모듈(`feature:tab-home`)에 있어서 `mapState.overlayLevel`의 변화로 읽는다.
+     */
+    var roadScaleCamera by remember { mutableStateOf<Pair<LatLon, Double>?>(null) }
+    var previousOverlayLevel by remember { mutableStateOf<MapOverlayLevel?>(null) }
+    LaunchedEffect(mapState.overlayLevel) {
+        val previous = previousOverlayLevel
+        val current = mapState.overlayLevel
+        previousOverlayLevel = current
+        when {
+            // 길 단위를 떠난다 — 지금 보던 자리를 기억해 둔다.
+            previous == MapOverlayLevel.Road && current == MapOverlayLevel.Dong ->
+                roadScaleCamera = mapState.currentCenter to mapState.currentZoom
+            // 길 단위로 돌아왔다 — 기억한 자리로, 없으면 진입과 같은 자리로.
+            previous == MapOverlayLevel.Dong && current == MapOverlayLevel.Road -> {
+                val saved = roadScaleCamera
+                if (saved != null) mapState.moveTo(saved.first, saved.second) else focusHomeEntry()
+            }
+            else -> Unit
+        }
+    }
+
 
     // 요약 카드 썸네일에 쓰는 "가본 길" — 지도 레이어(HomeMapLayer)가 들고 있는 것과 같은 값이지만,
     // 그쪽은 러닝 중 실시간 선으로 바꿔치기해서 밖으로 빼면 얽힌다. 썸네일은 쌓인 길만 필요하므로
@@ -388,6 +424,17 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
             launchSingleTop = true
             restoreState = true
         }
+    }
+
+    /**
+     * 하단 GNB에서 탭을 누를 때 쓰는 람다 — 홈이면 앱 실행과 같은 자리로 카메라를 되돌린다(A3-1).
+     *
+     * [onSelectTab]에 직접 넣지 않는 이유: 그걸 코드에서 부르는 다른 흐름(러닝 시작, 코스 만들기)은
+     * 각자 원하는 자리로 이미 카메라를 움직인다 — 거기에 끼어들면 두 번 움직여 튄다.
+     */
+    val onSelectTabFromGnb: (Int) -> Unit = { index ->
+        onSelectTab(index)
+        if (index == 0) focusHomeEntry()
     }
 
     CompositionLocalProvider(
@@ -585,7 +632,7 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
                                 RunvealTabBar(
                                     items = tabItems,
                                     selectedIndex = selectedIndex,
-                                    onSelect = onSelectTab,
+                                    onSelect = onSelectTabFromGnb,
                                     container = RunvealTabBarContainer.Embedded,
                                 )
                             },
@@ -597,7 +644,7 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
                         RunvealTabBar(
                             items = tabItems,
                             selectedIndex = selectedIndex,
-                            onSelect = onSelectTab,
+                            onSelect = onSelectTabFromGnb,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
