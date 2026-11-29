@@ -65,9 +65,13 @@ internal object CurrentLocationLayer {
      *
      * [zoom]을 주면 옮기면서 그 줌으로 맞춘다(기록 탭에서 홈 줌인 뷰로 보낼 때 등). null이면 지금
      * 줌을 그대로 둔다 — "내 위치" 버튼은 보고 있던 배율을 유지해야 한다. */
-    fun recenter(map: MapLibreMap, zoom: Double? = null) {
-        if (!map.locationComponent.isLocationComponentActivated) return
+    fun recenter(map: MapLibreMap, zoom: Double? = null): Boolean {
+        if (!map.locationComponent.isLocationComponentActivated) return false
+        // 아직 위치 fix가 없으면 추적을 켜도 카메라가 움직이지 않는다 — 첫 실행에서 권한 창이 떠
+        // 있는 동안이 그렇다. 부르는 쪽이 대신 어디로 갈지 정할 수 있게 **옮겼는지**를 돌려준다.
+        if (map.locationComponent.lastKnownLocation == null) return false
         trackOnce(map.locationComponent, zoom)
+        return true
     }
 
     /**

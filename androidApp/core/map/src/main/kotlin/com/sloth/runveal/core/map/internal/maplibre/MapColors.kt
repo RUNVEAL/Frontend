@@ -25,5 +25,4 @@ internal data class MapColors(
     val liveRunNew: Int,
     val liveRunNewGlow: Int,
     /** "안 가본 길" 보기에서 베이스 지도 도로를 덮는 색. */
-    val roadUnexploredFocus: Int,
 )
