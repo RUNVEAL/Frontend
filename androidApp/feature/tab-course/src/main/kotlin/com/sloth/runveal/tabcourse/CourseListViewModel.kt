@@ -145,7 +145,13 @@ class CourseListViewModel : MviViewModel<CourseListIntent, CourseListState, Noth
                 "ONE_WAY" -> "편도"
                 else -> ""
             },
-            newRoadLabel = new_road_m?.let { "새 길 %.1fkm".format(it / 1000.0) } ?: "",
+            // 그림과 **같은 근거**로 낸다 — `new_road_m`은 추천 시점에 서버가 준 값이라 그 코스를
+            // 달려도 줄지 않아서, 썸네일은 흰색인데 라벨엔 새 길이 남아 있었다. 추천 코스에만 있던
+            // 값이라 승격 코스는 라벨이 비어 있기도 했다(이제 모든 코스에 나온다).
+            // 전부 가본 코스는 줄 자체를 뺀다 — "새 길 0.0km"는 알려주는 게 없다.
+            newRoadLabel = "새 길 %.1fkm".format(visited.newRoadMeters / 1000.0)
+                .takeIf { visited.newRoadMeters > 0.0 }
+                ?: "",
             notRunLabel = if (last_run_at_epoch_ms == null) "아직 안 달림" else "",
             hasRun = last_run_at_epoch_ms != null,
             path = path,
