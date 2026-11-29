@@ -78,6 +78,8 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
         mapView.compassView.isHidden = true
         mapView.tintColor = RunvealMapColors.default.currentLocation
         mapView.minimumZoomLevel = RunvealMapConfig.minZoomPreference
+        // SDK가 정해 둔 최대 줌 — 범위를 풀 때 여기로 되돌린다.
+        context.coordinator.defaultMaximumZoomLevel = mapView.maximumZoomLevel
         mapView.setCenter(state.initialCenter.coordinate, zoomLevel: state.initialZoom, animated: false)
 
         let tap = UITapGestureRecognizer(
@@ -116,6 +118,8 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
         private var style: MLNStyle?
 
         /// 이미 반영한 one-shot 커맨드 번호 — 같은 요청을 두 번 처리하지 않게.
+        /// 뷰를 만들 때 SDK가 갖고 있던 최대 줌 — [applyZoomRange]가 범위를 풀 때 되돌릴 값.
+        var defaultMaximumZoomLevel: Double = 22
         private var appliedRecenterRequestId = 0
         private var appliedBoundsFocusRequestId = 0
         private var appliedMoveToRequestId = 0
@@ -257,6 +261,7 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
             // 우리 마커가 정한다([RunvealUserLocationAnnotationView.showsBearing]).
             mapView?.showsUserHeadingIndicator = state.showsHeadingIndicator
             userLocationView?.showsBearing = state.showsHeadingIndicator
+            applyZoomRange(state.zoomRange)
             guard let style else { return }
 
             applyRoadFocus(style: style, enabled: state.unexploredRoadFocus)
@@ -265,6 +270,26 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
             applyCommands(state: state)
             refreshMarkerPositions()
             scheduleGlowRefresh()
+        }
+
+        /**
+         줌 범위를 건다 — **스타일이 아니라 지도 뷰의 설정**이라 `makeUIView`에서 한 번 거는 게
+         아니라 바뀔 때마다 다시 건다(홈 토글이 길/동네를 오가며 바꾼다).
+
+         nil이면 기본값으로 되돌린다 — 홈 밖(러닝·코스 추천)은 범위를 안 걸어야 해서, 홈을 떠날 때
+         여기로 돌아온다. 최대 줌 기본값은 뷰를 만들 때 SDK가 준 값을 그대로 기억해 두고 쓴다.
+
+         **이미 범위 밖에 있던 카메라는 MapLibre가 그 자리에서 잘라 준다** — 동네 단위(줌 8)에서
+         길 단위로 토글하면 하한 12로 튄 뒤, 호출부가 이어서 "마지막 길 단위 자리"로 옮긴다.
+         */
+        private func applyZoomRange(_ range: ClosedRange<Double>?) {
+            guard let mapView else { return }
+            let minZoom = range?.lowerBound ?? RunvealMapConfig.minZoomPreference
+            let maxZoom = range?.upperBound ?? defaultMaximumZoomLevel
+            // **값이 같으면 다시 걸지 않는다** — 하한을 거는 순간 MapLibre가 카메라를 그 자리에서
+            // 자르는데, `updateUIView`마다 또 걸면 사용자가 줌을 만지는 중에도 계속 잘린다.
+            if mapView.minimumZoomLevel != minZoom { mapView.minimumZoomLevel = minZoom }
+            if mapView.maximumZoomLevel != maxZoom { mapView.maximumZoomLevel = maxZoom }
         }
 
         private func applyRoadFocus(style: MLNStyle, enabled: Bool) {

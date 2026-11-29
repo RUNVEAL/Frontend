@@ -27,6 +27,20 @@ object MapConfig {
      */
     const val HOME_ZOOM_IN: Double = 15.0
 
+    /**
+     * A3-1 홈 "길 단위" 지도의 줌 범위와 진입 줌.
+     *
+     * 하한 12는 **시·군·구가 보이는 수준**이다 — 길 단위에서 더 축소하면 길 하나하나가 겹쳐 지저분해
+     * 지고, 축소로는 동네 단위(A3-2)로 넘어가지 않으므로(토글 전용) 그 아래로 갈 이유가 없다.
+     * 진입 줌 16은 반경 약 400m가 보이는 정도다.
+     *
+     * **동네 단위에는 걸지 않는다** — 시도/시군구 경계가 [SIDO_SWITCH_ZOOM]·[SIGUNGU_SWITCH_ZOOM]
+     * (8.0/9.6)에서 나와서, 12에 묶이면 볼 수가 없다. 그쪽은 [MIN_ZOOM_PREFERENCE]를 그대로 쓴다.
+     */
+    const val ROAD_SCALE_MIN_ZOOM: Double = 12.0
+    const val ROAD_SCALE_MAX_ZOOM: Double = 19.0
+    const val ROAD_SCALE_ENTRY_ZOOM: Double = 16.0
+
     val KOREA_BOUNDS_NORTH_WEST: LatLon = LatLon(lat = 38.7, lon = 124.5)
     val KOREA_BOUNDS_SOUTH_EAST: LatLon = LatLon(lat = 33.0, lon = 131.0)
     const val MIN_ZOOM_PREFERENCE: Double = 6.0

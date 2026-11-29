@@ -174,17 +174,53 @@ struct HomeMapOverlayScreen: View {
         // 빈 채로 남는다.
         .onChange(of: summary, initial: true) { _, new in onSummaryChange(new) }
         .onDisappear { mapState.mainDongCode = nil }
-        // 토글이 정한 보기 단위를 지도에 알린다 — 줌은 더 이상 이걸 정하지 않는다(v2).
+        // 토글이 정한 보기 단위를 지도에 알린다 — 줌 **레벨**은 더 이상 이걸 정하지 않는다(v2).
         // 셸이 이 값으로 동 경계 묶음과 가본 길 소스를 가른다.
         .onChange(of: selectedToggleIndex, initial: true) { _, index in
-            mapState.homeMapScale = index == toggleIndexRoad ? .road : .dong
+            applyScale(isRoad: index == toggleIndexRoad)
         }
+        // 홈을 떠나면 줌 범위를 푼다 — 러닝·코스 추천은 자기 줌으로 움직여야 한다.
+        .onDisappear { mapState.zoomRange = nil }
     }
 
     // 탐험률·거리는 지도 빛과 **같은 집계**에서 꺼낸다 — 다른 데서 계산하면 헤더는 8%인데 지도는
     // 안 빛나는 상태가 된다. 동 코드를 아직 못 받았거나 그 동이 집계에 없으면 0으로 둔다.
     //
     // 기준은 **지도 가운데 동**이다 — 이름은 가운데 동인데 퍼센트가 내가 선 동이면 둘이 어긋난다.
+    /**
+     보기 단위가 정해질 때 지도에 거는 것 셋 — 레이어 가시성, 줌 범위, 카메라(A3-1).
+
+     - **길 단위**: 줌을 12~19로 묶고, 동네 단위에 갔다 돌아온 거면 그때 보던 자리를 복원한다.
+       처음이면 진입 위치(내 동네 · 줌 16)로 간다.
+     - **동네 단위**: 줌 범위를 푼다 — 시도·시군구 경계가 줌 8~9.6에서 나와서 하한 12에 묶이면
+       볼 수가 없다. 떠나기 전에 길 단위에서 보던 자리를 기억해 둔다.
+
+     **순서가 중요하다**: 범위를 먼저 걸고 카메라를 옮긴다. 동네 단위(예: 줌 8)에서 넘어오면
+     MapLibre가 하한 12로 한 번 자르는데, 이어지는 이동이 그 자리를 덮으므로 최종 위치는 늘 같다.
+     */
+    private func applyScale(isRoad: Bool) {
+        guard isRoad else {
+            // 길 단위를 떠나는 순간에만 기억한다 — 동네 단위에서 또 불려도 덮어쓰지 않는다.
+            if mapState.homeMapScale == .road {
+                mapState.lastRoadScaleCamera = MapCamera(
+                    center: mapState.currentCenter,
+                    zoom: mapState.currentZoom
+                )
+            }
+            mapState.homeMapScale = .dong
+            mapState.zoomRange = nil
+            return
+        }
+
+        mapState.homeMapScale = .road
+        mapState.zoomRange = RunvealMapConfig.roadScaleMinZoom...RunvealMapConfig.roadScaleMaxZoom
+        if let camera = mapState.lastRoadScaleCamera {
+            mapState.moveTo(center: camera.center, zoom: camera.zoom)
+        } else {
+            HomeCamera.moveToEntry(mapState)
+        }
+    }
+
     private var ratePercent: Int {
         guard let code = centerDong?.code else { return 0 }
         // Kotlin `Int`는 Swift에 `Int32`로 넘어온다.

@@ -325,6 +325,9 @@ struct RunvealHomeShell: View {
             container: container
         ) { index in
             guard let tab = RunvealHomeTab(rawValue: index) else { return }
+            // "홈"은 **이미 홈에 있어도** 지도를 진입 위치로 되돌린다(A3-1) — 지도를 멀리 끌어 둔 채
+            // 홈을 다시 누르면 내 동네로 돌아오는 게 이 버튼의 뜻이다.
+            if tab == .home { HomeCamera.moveToEntry(mapState) }
             navigator.select(tab: tab)
         }
     }
@@ -367,15 +370,10 @@ struct RunvealHomeShell: View {
      나중에 덮어쓴다 — 둘 다 "한 번만" 돌아서 서로 싸우지 않는다.
      */
     private func focusInitiallyIfNeeded() {
-        guard !didInitialFocus, let overlay = mapData.overlay else { return }
+        guard !didInitialFocus, mapData.overlay != nil else { return }
         didInitialFocus = true
-        guard let topCode = overlay.query.topDongCode(),
-              let center = overlay.query.centerOf(admCd2: topCode)
-        else {
-            mapState.recenterToCurrentLocation()
-            return
-        }
-        mapState.moveTo(center: center)
+        // 진입 줌까지 같이 맞춘다(A3-1) — 예전에는 중심만 옮기고 줌은 그대로였다.
+        HomeCamera.moveToEntry(mapState)
     }
 
     @ViewBuilder

@@ -145,6 +145,24 @@ final class RunvealMapState: ObservableObject {
      */
     @Published var homeMapScale: HomeMapScale = .dong
 
+    /**
+     지도에 걸 줌 범위 — nil이면 제한 없음(기본값으로 되돌린다).
+
+     홈 "길 단위"에서만 [RunvealMapConfig.roadScaleMinZoom]~[RunvealMapConfig.roadScaleMaxZoom]을
+     건다(A3-1). **동네 단위에는 걸지 않는다** — 시도·시군구 경계가 줌 8~9.6에서 나와서 하한 12에
+     묶이면 볼 수가 없다. 홈 밖(러닝·코스 추천)도 건드리지 않으려고, 거는 쪽이 화면을 떠날 때
+     nil로 되돌린다.
+     */
+    @Published var zoomRange: ClosedRange<Double>?
+
+    /**
+     "길 단위"에서 마지막으로 보던 카메라 — 동네 단위에 갔다 돌아올 때 그 자리를 복원한다(A3-1).
+
+     **메모리에만 둔다**(앱을 다시 켜면 진입 위치로). 발행하지 않는다 — 복원할 때 한 번 읽을 뿐이라
+     이 값이 바뀌었다고 화면을 다시 그릴 이유가 없다.
+     */
+    var lastRoadScaleCamera: MapCamera?
+
     func setLayer(id: String, geoJson: String) {
         layers[id] = geoJson
     }
@@ -238,6 +256,16 @@ final class RunvealMapState: ObservableObject {
         boundsFocusTopPadding = topPadding
         boundsFocusBottomPadding = bottomPadding
         boundsFocusRequestId += 1
+    }
+}
+
+/// 지도 카메라 한 벌(중심 + 줌) — "보던 자리로 되돌리기"에 쓴다.
+struct MapCamera: Equatable {
+    let center: LatLon
+    let zoom: Double
+
+    static func == (lhs: MapCamera, rhs: MapCamera) -> Bool {
+        lhs.center.lat == rhs.center.lat && lhs.center.lon == rhs.center.lon && lhs.zoom == rhs.zoom
     }
 }
 
