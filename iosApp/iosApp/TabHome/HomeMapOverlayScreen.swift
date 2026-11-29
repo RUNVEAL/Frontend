@@ -49,12 +49,18 @@ struct HomeMapOverlayScreen: View {
 
     @State private var selectedToggleIndex = toggleIndexRoad
 
-    /// 동네 단위에 **한 번이라도 들어갔는지** — 길 단위로 되돌아갈 때 카메라를 옮길지 가른다.
-    ///
-    /// 화면에 처음 들어온 순간에도 [applyScale]이 길 단위로 불린다(`.onChange(initial: true)`).
-    /// 그때는 "돌아온" 게 아니라 **처음 여는** 것이라 카메라를 건드려선 안 된다 —
-    /// [moveToRoadScaleEntry]에 그 이유를 적어 뒀다.
-    @State private var hasEnteredDongScale = false
+    /**
+     **직전** 보기 단위 — 전환 카메라를 옮길지 이 값과 지금 값의 **쌍**으로 판정한다.
+
+     규칙은 하나다: 카메라는 **단위가 실제로 한쪽에서 다른 쪽으로 바뀐 경우에만** 옮긴다. 화면에 처음
+     들어온 순간·탭에서 돌아온 순간은 이 값이 nil이라 어느 쌍에도 안 걸린다 — 그때 카메라를 건드리면
+     셸이 맞추는 진입 위치와 겹쳐 두 번 움직인다.
+
+     **"동네를 거친 적이 있는가" 같은 플래그로는 안 된다** — 그건 한 번 참이 되면 계속 참이라, 화면이
+     다시 등장할 때 "돌아왔다"로 오판한다. 직전 값을 들고 쌍으로 보면 그 창이 없다. Android도 같은
+     모델이다(`previousOverlayLevel`).
+     */
+    @State private var previousScale: HomeMapScale?
 
     /// 현재 위치의 행정동 — 서버에 한 번 물어 둔다(`IosCurrentDong`). 못 받으면 nil이고 화면은
     /// 대체 문구를 쓴다.
@@ -159,51 +165,55 @@ struct HomeMapOverlayScreen: View {
     //
     // 기준은 **지도 가운데 동**이다 — 이름은 가운데 동인데 퍼센트가 내가 선 동이면 둘이 어긋난다.
     /**
-     보기 단위가 정해질 때 지도에 거는 것 셋 — 레이어 가시성, 줌 범위, 카메라(A3-1).
+     보기 단위가 정해질 때 지도에 거는 것 — 레이어 가시성, 줌 범위, 카메라(A3-1).
 
      **두 방향이 대칭이다**: 어느 쪽으로 토글해도 **보던 중심은 그대로 두고 줌만** 그 단위의 진입
      줌으로 바꾼다. 길 단위로 돌아올 때만 "떠나기 전 자리"를 복원하던 걸 버렸다 — 이유는
      [moveToRoadScaleEntry]에 적어 뒀다.
 
-     - **길 단위**: 줌을 12~19로 묶고 [moveToRoadScaleEntry].
-     - **동네 단위**: 줌 범위를 푼다 — 시도·시군구 경계가 줌 8~9.6에서 나와서 하한 12에 묶이면
-       볼 수가 없다. 그다음 [moveToDongScaleEntry].
+     **줌 범위와 카메라를 따로 판정한다**:
+     - **줌 범위**는 지금 보기 단위만 보고 **늘** 적용한다. 홈을 떠날 때 범위를 풀어 두므로
+       (`onDisappear`), 돌아왔을 때 카메라를 안 옮기더라도 범위는 다시 걸려 있어야 한다.
+     - **카메라**는 단위가 **실제로 바뀐 경우에만** 옮긴다([previousScale]와 쌍으로 판정).
 
-     **순서가 중요하다**: 범위를 먼저 걸고 카메라를 옮긴다. 동네 단위(예: 줌 8)에서 넘어오면
-     MapLibre가 하한 12로 한 번 자르는데, 이어지는 이동이 그 자리를 덮으므로 최종 위치는 늘 같다.
-
-     **화면에 처음 들어온 순간에는 카메라를 건드리지 않는다** — `.onChange(initial: true)`로 길
-     단위로 한 번 불리지만, 그때 진입 위치는 셸이 맞춘다([hasEnteredDongScale]).
+     **순서가 중요하다**: 범위를 먼저 걸고 카메라를 옮긴다. 동네 단위(예: 줌 8)에서 길 단위로
+     넘어올 때 범위가 아직 동네 단위면 진입 줌 16이 상한 15.9에 잘린다. 반대 방향도 같다.
      */
     private func applyScale(isRoad: Bool) {
-        // **셸이 먼저 바꿔 둔 걸 토글 UI가 따라온 경우에는 아무것도 안 한다**(GNB "홈") — 줌 범위도
-        // 카메라도 셸이 이미 맞췄다. 사용자가 토글을 누른 경우에는 아직 안 바뀌어 있어 통과한다.
-        guard mapState.homeMapScale != (isRoad ? HomeMapScale.road : HomeMapScale.dong) else { return }
+        let next: HomeMapScale = isRoad ? .road : .dong
+        // **셸이 먼저 바꿔 둔 걸 토글 UI가 따라온 경우**(GNB "홈") — 카메라는 셸이 이미 맞췄으니
+        // 여기서 또 옮기면 두 번 움직인다. 범위는 아래에서 그대로 다시 건다(같은 값이면 지도 쪽에서
+        // 걸러진다). 사용자가 토글을 누른 경우에는 아직 안 바뀌어 있어 false다.
+        let shellAlreadyMoved = mapState.homeMapScale == next
 
-        guard isRoad else {
-            // `homeMapScale`을 바꾸기 **전에** 읽어 둔다 — 아래에서 쓸 "길 단위에서 넘어왔는지"다.
-            let cameFromRoad = mapState.homeMapScale == .road
-            mapState.homeMapScale = .dong
-            // 되돌아갈 때 카메라를 옮겨도 되는지 가른다 — [hasEnteredDongScale] 참고.
-            hasEnteredDongScale = true
+        let previous = previousScale
+        previousScale = next
+        mapState.homeMapScale = next
+
+        switch next {
+        case .road:
+            mapState.zoomRange = RunvealMapConfig.roadScaleMinZoom...RunvealMapConfig.roadScaleMaxZoom
+        case .dong:
             // 상한만 건다(A3-2) — 확대해도 길 단위로 넘어가지 않으므로 16 위로 갈 이유가 없다.
             // **하한은 두지 않는다**: 축소하면 시·군·구/시·도로 가야 한다(사양의 읍·면·동 구간은
             // 동네 단위 전체가 아니다 — 그 구간의 하한도 사용자 결정으로 내려갔다).
             mapState.zoomRange = RunvealMapConfig.minZoomPreference...RunvealMapConfig.dongScaleMaxZoom
+        }
+
+        guard !shellAlreadyMoved else { return }
+
+        // **쌍 판정** — 첫 진입·탭 복귀는 `previous`가 nil이라 어느 쪽도 아니다(카메라 그대로).
+        switch (previous, next) {
+        case (.some(.road), .dong):
             // **카메라를 옮기기 전에** 단계를 읍·면·동으로 되돌린다 — 동네 단위에서 시·군·구가
             // 나올 만큼 축소해 둔 적이 있으면 단계가 남아, 진입 줌에 닿기 전 한 순간 비칠 수 있다.
             mapState.resetRegionLevelToDong()
-            // 길 단위에서 넘어온 경우에만 카메라를 맞춘다 — 동네 단위에서 또 불릴 때 자리가 튀면 안 된다.
-            if cameFromRoad { moveToDongScaleEntry() }
-            return
+            moveToDongScaleEntry()
+        case (.some(.dong), .road):
+            moveToRoadScaleEntry()
+        default:
+            break
         }
-
-        mapState.homeMapScale = .road
-        // **범위를 먼저 걸고 카메라를 옮긴다** — 동네 단위 상한(15.9)이 남아 있으면 진입 줌 16이
-        // 거기서 잘린다. 동네 단위로 갈 때와 같은 순서다.
-        mapState.zoomRange = RunvealMapConfig.roadScaleMinZoom...RunvealMapConfig.roadScaleMaxZoom
-        // 동네 단위에서 돌아온 경우에만 옮긴다 — [hasEnteredDongScale].
-        if hasEnteredDongScale { moveToRoadScaleEntry() }
     }
 
     /**
@@ -244,10 +254,10 @@ struct HomeMapOverlayScreen: View {
      줌은 홈 진입과 **같은 상수**([RunvealMapConfig.roadScaleEntryZoom], 16)를 쓴다. "길 단위 진입 줌"
      이라는 뜻이 같아서 상수를 따로 두지 않는다.
 
-     **처음 화면에 들어온 순간에는 부르지 않는다**([hasEnteredDongScale]). 그때도 [applyScale]이 길
-     단위로 불리지만, 진입 위치는 셸(`focusInitiallyIfNeeded`)이 현위치를 받아 맞춘다. 여기서 또
-     옮기면 현위치를 두 번 받아 카메라가 두 번 움직이고, 그 순간 중심은 아직 지도 기본 좌표라
-     눈에 보이게 튄다.
+     **처음 화면에 들어온 순간에는 부르지 않는다**([previousScale]가 nil이라 쌍에 안 걸린다). 그때도
+     [applyScale]이 길 단위로 불리지만, 진입 위치는 셸(`focusInitiallyIfNeeded`)이 현위치를 받아
+     맞춘다. 여기서 또 옮기면 현위치를 두 번 받아 카메라가 두 번 움직이고, 그 순간 중심은 아직 지도
+     기본 좌표라 눈에 보이게 튄다.
 
      줌 범위는 부르는 쪽([applyScale])이 **먼저** 바꿔 둔다 — 순서가 뒤집히면 동네 단위 상한에 잘린다.
      */
