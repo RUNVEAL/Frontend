@@ -145,14 +145,6 @@ final class RunvealMapState: ObservableObject {
     @Published var zoomRange: ClosedRange<Double>?
 
     /**
-     "길 단위"에서 마지막으로 보던 카메라 — 동네 단위에 갔다 돌아올 때 그 자리를 복원한다(A3-1).
-
-     **메모리에만 둔다**(앱을 다시 켜면 진입 위치로). 발행하지 않는다 — 복원할 때 한 번 읽을 뿐이라
-     이 값이 바뀌었다고 화면을 다시 그릴 이유가 없다.
-     */
-    var lastRoadScaleCamera: MapCamera?
-
-    /**
      지금 보여 주는 행정 경계 단계 — 읍·면·동이냐 시·군·구냐(A3-2).
 
      **히스테리시스라 "지금 단계"가 다음 기준을 정한다**: 읍·면·동을 보는 중이면
@@ -333,16 +325,6 @@ final class RunvealMapState: ObservableObject {
 enum RegionLevel {
     case dong
     case sigungu
-}
-
-/// 지도 카메라 한 벌(중심 + 줌) — "보던 자리로 되돌리기"에 쓴다.
-struct MapCamera: Equatable {
-    let center: LatLon
-    let zoom: Double
-
-    static func == (lhs: MapCamera, rhs: MapCamera) -> Bool {
-        lhs.center.lat == rhs.center.lat && lhs.center.lon == rhs.center.lon && lhs.zoom == rhs.zoom
-    }
 }
 
 /// 홈 지도가 보여줄 단위 — 홈 상단 토글이 고른다([RunvealMapState.homeMapScale]).

@@ -11,8 +11,9 @@ import SwiftUI
  위치를 못 받으면(권한 없음·위치 꺼짐·시간 초과) **지도 기본 좌표**(`MapConfig.SEOUL_CITY_HALL`)로
  간다 — 내 동네로 떨어지지 않는다. 줌은 폴백에서도 그대로 16이다(자리만 바뀐다).
 
- **토글 [길 단위] 복원은 여기 안 온다** — 그쪽은 "마지막으로 보던 길 단위 자리"로 돌아가는 게
- 의도다(`HomeMapOverlayScreen.applyScale`). GNB 홈만 현위치로 되돌린다.
+ **토글 [길 단위]는 여기 안 온다** — 그쪽은 보던 중심을 그대로 두고 줌만 바꾼다
+ (`HomeMapOverlayScreen.moveToRoadScaleEntry`). **줌은 같아도 중심이 다르다**: GNB 홈만 현위치로
+ 되돌린다.
  */
 enum HomeCamera {
     /**
