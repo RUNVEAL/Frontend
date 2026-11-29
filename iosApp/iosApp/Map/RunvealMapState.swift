@@ -183,10 +183,14 @@ final class RunvealMapState: ObservableObject {
     @Published private(set) var regionLevel: RegionLevel = .dong
 
     /**
-     줌이 바뀔 때마다 단계를 다시 본다 — **카메라가 움직이는 동안에도** 부른다.
+     줌이 바뀔 때마다 단계를 다시 본다 — **사용자 제스처로 움직이는 동안에도** 부른다.
 
      멈춤(`regionDidChangeAnimated`)만 보면 핀치하는 내내 경계가 안 바뀌고 손을 떼야 넘어간다.
-     Android도 같은 이유로 `OnCameraMove`를 따로 듣는다.
+     Android도 같은 이유로 카메라 이동을 따로 듣는다.
+
+     **앱이 옮기는 카메라는 이동 중에 부르지 않는다** — 진입 애니메이션의 첫 프레임이 아직 옛 줌이라
+     들어오면서 해 둔 리셋([resetRegionLevelToDong])을 무효로 만든다. 거르는 건 부르는 쪽
+     (`RunvealMap`의 `regionIsChangingWith:`)이 맡고, 멈춤에서 한 번 확정한다.
 
      **바뀔 때만 발행한다** — 움직이는 내내 발행하면 그때마다 지도 상태 반영이 돈다.
      */

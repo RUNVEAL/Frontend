@@ -211,13 +211,50 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
             scheduleGlowRefresh()
         }
 
-        func mapViewRegionIsChanging(_ mapView: MLNMapView) {
-            // **움직이는 동안에도** 경계 단계를 따라간다 — 멈춤만 보면 핀치하는 내내 안 바뀌고 손을
-            // 떼야 넘어간다(Android도 `OnCameraMove`로 같은 처리를 한다). `currentZoom`은 그대로
-            // 멈춤 기준으로 둔다 — 중심 동 조회처럼 "멈추면 한 번" 도는 쪽이 그 값을 쓴다.
-            state.updateRegionLevel(forZoom: mapView.zoomLevel)
+        /**
+         카메라가 움직이는 **동안** — 마커 좌표를 따라 옮기고, **사용자 제스처일 때만** 경계 단계를
+         갱신한다.
+
+         **앱이 옮기는 카메라는 이동 중 단계를 건드리지 않는다**(Android와 같은 규칙 — 거긴
+         `REASON_API_GESTURE`일 때만 갱신한다). 건드리면 들어오면서 해 둔 리셋이 무효가 된다:
+         길 단위 12.5에서 동네 단위로 토글하면 단계를 `.dong`으로 되돌려 놓는데, 뒤이은 진입
+         애니메이션의 첫 프레임은 아직 12.5라 그 자리에서 `.sigungu`로 되돌아간다 — 12.5~13.0을
+         지나는 내내 시·군·구가 비친다. 멈출 때(`regionDidChangeAnimated`) 한 번 확정하므로 최종
+         상태는 어차피 맞는다.
+
+         사용자 핀치는 그대로 실시간이다 — 손을 떼야 바뀌면 Android와 체감이 갈린다.
+
+         **이 메서드를 구현하면 `mapViewRegionIsChanging(_:)`은 더 이상 불리지 않는다**(MapLibre
+         헤더 명시). 그래서 거기서 하던 마커 좌표 갱신도 같이 옮겨 왔다 — 안 옮기면 핀치 중에 마커가
+         안 따라오고, 그건 컴파일로 안 잡힌다. `regionDidChangeAnimated:`는 reason 버전을 구현하지
+         않았으므로 그대로 불린다.
+         */
+        func mapView(_ mapView: MLNMapView, regionIsChangingWith reason: MLNCameraChangeReason) {
+            if !reason.isDisjoint(with: Self.zoomChangingGestures) {
+                // `currentZoom`은 그대로 멈춤 기준으로 둔다 — 중심 동 조회처럼 "멈추면 한 번" 도는
+                // 쪽이 그 값을 쓴다. 여기서 실시간으로 바꾸면 핀치 내내 서버 요청이 나간다.
+                state.updateRegionLevel(forZoom: mapView.zoomLevel)
+            }
             refreshMarkerPositions()
         }
+
+        /**
+         줌이 바뀔 수 있는 **사용자 제스처** 비트 — 이 중 하나라도 켜졌으면 제스처로 본다.
+
+         `programmatic`만 빼는 방식(= 나머지는 전부 제스처)으로 하지 않는다. `MLNCameraChangeReason`은
+         비트 조합이라 앱 이동과 제스처 비트가 **같이 켜질 수 있고**, 그때 앱 이동이 제스처로 둔갑한다.
+         "제스처 비트가 켜졌으면 제스처"가 안전하다.
+
+         회전·기울기는 줌을 안 바꾸므로 넣지 않는다. 팬은 줌을 안 바꾸지만 핀치와 같이 켜지는 일이
+         잦아 넣어 둔다 — 줌이 그대로면 `updateRegionLevel`이 아무 일도 안 하므로 넣어서 손해가 없다.
+         */
+        private static let zoomChangingGestures: MLNCameraChangeReason = [
+            .gesturePan,
+            .gesturePinch,
+            .gestureZoomIn,
+            .gestureZoomOut,
+            .gestureOneFingerZoom,
+        ]
 
         /// [clampToKoreaBoundsIfNeeded]가 부른 `setCenter` 안인가 — 재진입을 막는다.
         private var isClampingToKorea = false
