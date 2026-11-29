@@ -179,14 +179,6 @@ class MapState(
 
     /** 0부터 시작 — [recenterRequestId]와 같은 one-shot 커맨드 패턴. */
     var boundsFocusRequestId: Int by mutableIntStateOf(0)
-
-    /**
-     * [focusOnBounds]가 맞춘 줌을 자를 구간 — null이면 자르지 않는다.
-     *
-     * **지금 넘기는 호출부가 없다.** 동네 단위 진입이 쓰던 인자인데 그쪽이 "보던 자리 + 줌만"으로
-     * 바뀌었다 — "경계에 맞추되 줌은 이 안"이 필요한 다른 화면이 생길 수 있어 남겨 뒀다.
-     */
-    var boundsFocusZoomRange: ClosedFloatingPointRange<Double>? by mutableStateOf(null)
         internal set
 
     /** [moveTo]가 마지막으로 넘긴 목표 자리와 줌. */
@@ -323,15 +315,12 @@ class MapState(
         horizontalPadding: Dp = BOUNDS_FOCUS_PADDING,
         topPadding: Dp = BOUNDS_FOCUS_PADDING,
         bottomPadding: Dp = BOUNDS_FOCUS_PADDING,
-        /** 맞춘 줌을 이 구간으로 자른다 — null이면 경계에 맞춘 줌을 그대로 쓴다. */
-        zoomRange: ClosedFloatingPointRange<Double>? = null,
     ) {
         if (points.size < 2) return
         boundsFocusPoints = points
         boundsFocusHorizontalPadding = horizontalPadding
         boundsFocusTopPadding = topPadding
         boundsFocusBottomPadding = bottomPadding
-        boundsFocusZoomRange = zoomRange
         boundsFocusRequestId++
     }
 }

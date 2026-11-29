@@ -418,27 +418,8 @@ internal fun MapLibreMapView(
         val horizontalPx = with(density) { state.boundsFocusHorizontalPadding.toPx() }.roundToInt()
         val topPx = with(density) { state.boundsFocusTopPadding.toPx() }.roundToInt()
         val bottomPx = with(density) { state.boundsFocusBottomPadding.toPx() }.roundToInt()
-        val bounds = boundsBuilder.build()
-        val zoomRange = state.boundsFocusZoomRange
-        // 줌 구간이 없으면 경계에 그대로 맞춘다(기존 동작 — 코스 경로 포커싱 등).
-        if (zoomRange == null) {
-            map.animateCamera(
-                CameraUpdateFactory.newLatLngBounds(bounds, horizontalPx, topPx, horizontalPx, bottomPx),
-            )
-            return@LaunchedEffect
-        }
-        // 구간이 있으면(A3-2 동네 단위 진입) 경계에 맞춘 카메라를 **먼저 계산**해서 줌만 자르고
-        // 중심은 그대로 쓴다 — animateCamera로 맞춘 뒤 줌을 고치면 두 번 움직인다.
-        val fitted = map.getCameraForLatLngBounds(bounds, intArrayOf(horizontalPx, topPx, horizontalPx, bottomPx))
-        val fittedTarget = fitted?.target
-        if (fittedTarget == null) {
-            map.animateCamera(
-                CameraUpdateFactory.newLatLngBounds(bounds, horizontalPx, topPx, horizontalPx, bottomPx),
-            )
-            return@LaunchedEffect
-        }
         map.animateCamera(
-            CameraUpdateFactory.newLatLngZoom(fittedTarget, fitted.zoom.coerceIn(zoomRange)),
+            CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), horizontalPx, topPx, horizontalPx, bottomPx),
         )
     }
 }

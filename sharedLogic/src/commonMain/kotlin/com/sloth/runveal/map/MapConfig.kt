@@ -61,14 +61,6 @@ object MapConfig {
     const val DONG_SCALE_ENTRY_ZOOM: Double = 14.5
 
     /**
-     * 읍·면·동 구간의 하한(사양 "13.0~15.9"의 아래쪽).
-     *
-     * **지금 읽는 곳이 없다.** 진입 줌을 이 값으로 자르던 코드가 위 [DONG_SCALE_ENTRY_ZOOM] 고정으로
-     * 바뀌었다 — 구간의 뜻 자체는 남아 있어서(13.0 아래는 시·군·구로 가는 쪽) 지우지 않고 둔다.
-     */
-    const val DONG_SCALE_ENTRY_MIN_ZOOM: Double = 13.0
-
-    /**
      * 읍·면·동 ↔ 시·군·구 전환 **히스테리시스**. 축소하다 [SIGUNGU_SHOW_ZOOM] 이하가 되면 시·군·구로
      * 내려가고, 확대하다 [DONG_RESTORE_ZOOM] 이상이 되면 읍·면·동으로 돌아온다 — 그 사이 0.3은 어느
      * 쪽도 아닌 띠여서 경계에서 레이어가 깜빡이지 않는다.
