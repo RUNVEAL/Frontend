@@ -15,11 +15,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.sloth.runveal.designsystem.component.button.RunvealButtonGroup
 import com.sloth.runveal.designsystem.component.button.RunvealButtonGroupSingle
 import com.sloth.runveal.designsystem.theme.RunvealTheme
+
+/** 보이는 손잡이 막대 — 시안 수치다. */
+private val HANDLE_WIDTH = 36.dp
+private val HANDLE_HEIGHT = 4.dp
 
 /**
  * 하단 시트 내용(손잡이 → 머리 → 내용 → 버튼). 뒤 bg/scrim과 보이기/숨기기, 드래그 닫기는
@@ -32,6 +37,14 @@ fun RunvealBottomSheet(
     modifier: Modifier = Modifier,
     header: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
+    /**
+     * [content]가 **남는 높이를 모두 차지**하게 할지. 시트에 높이를 고정해 두고 내용이 넘치면 안에서
+     * 스크롤되게 하려면 true로 둔다 — 그러지 않으면 content가 자기 크기를 요구해서 [footer]가 밀려
+     * 찌그러진다(Column이 weight 없이 순서대로 공간을 나눠 가지기 때문).
+     *
+     * 기본값 false면 예전처럼 header와 content가 내용 크기만큼만 차지한다.
+     */
+    contentFillsHeight: Boolean = false,
 ) {
     val colors = RunvealTheme.colors
     val shape = RoundedCornerShape(topStart = RunvealTheme.radius.radius24, topEnd = RunvealTheme.radius.radius24)
@@ -41,21 +54,55 @@ fun RunvealBottomSheet(
             .fillMaxWidth()
             .clip(shape)
             .background(colors.surface.raised, shape)
+            // 시트 표면에서 **아무도 처리하지 않은 터치를 여기서 삼킨다.** 배경을 칠하는 것만으로는
+            // 터치가 막히지 않아서, 시트가 지도처럼 조작 가능한 화면 위에 얹히면 통계·그래프·여백을
+            // 눌러 끌 때 그 아래가 따라 움직인다(지도가 팬됐다).
+            //
+            // 바텀시트는 뒤에 있는 걸 못 만지게 막는 UI라 모든 시트에 맞는 동작이다. 자식이 히트
+            // 테스트에서 **먼저** 잡히므로(깊은 쪽 우선) 손잡이 드래그·목록 스크롤·버튼 클릭은 그대로
+            // 동하고 남은 터치만 이 백스톱이 받는다. `clickable`로는 탭만 막혀 드래그가 새어 나간다.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                }
+            }
             .padding(top = RunvealTheme.spacing.space12),
     ) {
+        // 손잡이는 **모양만** 그린다. 끌어서 높이를 조절하는 시트는 이 줄 위에 투명한 띠를 직접
+        // 얹는다 — 그 띠는 레이아웃 크기에 영향이 없어서 시트가 높아지지 않고, 막대도 제자리에
+        // 남는다(위쪽 끝에서 12dp 아래, 중심 14dp). 그래서 이 컴포저블은 제스처를 전혀 모른다.
         Box(
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
-                .size(width = 36.dp, height = 4.dp)
+                .size(width = HANDLE_WIDTH, height = HANDLE_HEIGHT)
                 .clip(RunvealTheme.shapes.full)
                 .background(colors.border.default, RunvealTheme.shapes.full),
         )
-        Column(
-            modifier = Modifier.padding(horizontal = RunvealTheme.layout.marginScreen).padding(top = RunvealTheme.spacing.space20),
-            verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space20),
-        ) {
-            if (header != null) header()
-            content()
+        if (contentFillsHeight) {
+            // header는 내용 크기만, content가 남는 높이를 받는다 — 그래야 footer가 자기 높이를
+            // 지키고 content 안에서 스크롤이 생긴다.
+            val innerHorizontal = Modifier.padding(horizontal = RunvealTheme.layout.marginScreen)
+            if (header != null) {
+                Box(modifier = innerHorizontal.padding(top = RunvealTheme.spacing.space20)) { header() }
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .then(innerHorizontal)
+                    .padding(top = RunvealTheme.spacing.space20),
+            ) {
+                content()
+            }
+        } else {
+            Column(
+                modifier = Modifier.padding(horizontal = RunvealTheme.layout.marginScreen).padding(top = RunvealTheme.spacing.space20),
+                verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space20),
+            ) {
+                if (header != null) header()
+                content()
+            }
         }
         if (footer != null) {
             Spacer(Modifier.height(RunvealTheme.spacing.space20))

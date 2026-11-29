@@ -1,5 +1,9 @@
 package com.sloth.runveal.courserecommend
 
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -8,8 +12,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -23,14 +29,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -64,9 +76,21 @@ import com.sloth.runveal.designsystem.theme.RunvealTheme
 import com.sloth.runveal.feature.courserecommend.R
 import com.sloth.runveal.map.MapConfig
 import com.sloth.runveal.result.SelectedCourseHolder
+import kotlin.math.roundToInt
 
 /** 공용 로딩 모션 크기(시안 Z0의 80). */
 private val LOADING_SIZE = 80.dp
+
+/** 손잡이로 시트를 최대로 늘렸을 때 위에 남기는 띠 — 지도가 살짝 보여야 "시트"로 읽힌다. */
+private val SHEET_TOP_GAP = 24.dp
+
+/**
+ * 손잡이를 끌 수 있는 줄의 높이 — 시트 위쪽 끝에서 이만큼이다(가로는 시트 전체).
+ *
+ * 36은 "머리글 글자 바로 앞까지"다 — 시트 안쪽 여백 12 + 막대 4 + 머리글 위 여백 20. 그 구간엔
+ * 누를 게 없어서 통째로 드래그에 줘도 부딪히지 않는다. iOS와 같은 값이다.
+ */
+private val SHEET_HANDLE_ROW_HEIGHT = 36.dp
 
 /** B2 — 코스 상세. 지도(Map Shell)는 그대로 보이고 이 위에 뒤로가기와 바텀시트만 얹는다 — 배경을
  * 깔지 않는다. 추천 결과에서 들어온 코스와 "내 코스"에서 들어온 코스가 같은 화면을 쓰고, 어느 쪽을
@@ -85,7 +109,11 @@ fun CourseDetailScreen(
     // 바텀시트가 화면 아래쪽을 덮는 만큼, 그 실제 높이를 측정해서 카메라 포커싱 때 아래 여백으로 더
     // 줘야 코스가 안 덮이는 위쪽(보이는 영역)에 맞춰진다. 처음엔 아직 못 재서 0 — 측정되면 한 번 더
     // 포커싱을 다시 맞춘다.
-    var bottomSheetHeightPx by remember { mutableIntStateOf(0) }
+    //
+    // **기본 높이만** 기억한다(최초 측정 한 번). 손잡이로 늘린 높이가 여기로 흘러들면 끌 때마다
+    // 카메라가 다시 맞춰져 지도가 출렁이고, 최대 높이에서는 보이는 지도가 24dp 띠뿐이라 맞출 의미도
+    // 없다. 늘렸다 줄이면 처음 맞춘 그대로 남는다.
+    var baseSheetHeightPx by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(source) { viewModel.onIntent(CourseDetailIntent.Load(source)) }
 
@@ -106,10 +134,10 @@ fun CourseDetailScreen(
         )
     }
     MapDotMarkers(courseMarkers)
-    LaunchedEffect(readyState?.path, bottomSheetHeightPx) {
+    LaunchedEffect(readyState?.path, baseSheetHeightPx) {
         val detail = readyState ?: return@LaunchedEffect
-        // 바텀시트가 덮는 만큼 아래를 더 비운다 — 기본 여백은 그대로 두고 시트 높이만 더한다.
-        val sheetHeight = with(density) { bottomSheetHeightPx.toDp() }
+        // 바텀시트가 덮는 만큼 아래를 더 비운다 — 기본 여백은 그대로 두고 **기본** 시트 높이만 더한다.
+        val sheetHeight = with(density) { baseSheetHeightPx.toDp() }
         mapState.focusOnBounds(detail.path, bottomPadding = BOUNDS_FOCUS_PADDING + sheetHeight)
     }
 
@@ -135,22 +163,161 @@ fun CourseDetailScreen(
             )
             is CourseDetailState.Ready -> {
                 BoxWithConstraints(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                    val sheetMaxHeight = maxHeight
-                    val overallSheetCap = sheetMaxHeight * 0.85f
                     val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                    // "경로 정보" 목록을 뺀 나머지(드래그 핸들·헤더·통계·그래프·버튼과 그 사이 여백들,
-                    // 버튼 아래 제스처 바 inset까지)의 대략적인 높이 — 시트 전체 한도에서 이만큼 뺀
-                    // 나머지만 목록에 줘야 버튼이 밀려서 찌그러지지 않는다. Column이 비중(weight) 없이
-                    // 순서대로 공간을 나눠 가지는 구조라, 다른 요소가 다 차지하면 뒤에 오는 버튼이
-                    // 남은 자투리 공간에 맞춰 눌려 찌그러진다 — 그래서 직접 역산해 줘야 한다.
-                    val otherContentEstimate = 360.dp + navBarInset
-                    val routeStepsMaxHeight = (overallSheetCap - otherContentEstimate).coerceIn(80.dp, 280.dp)
+                    val statusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                    // 손잡이로 늘릴 수 있는 한계 — 위로 [SHEET_TOP_GAP]만 남긴다. 화면을 꽉 채우면
+                    // 시트인지 알 수 없어서 지도가 살짝 보이는 지점에서 멈춘다.
+                    val maxSheetHeight = maxHeight - statusBarInset - SHEET_TOP_GAP
+                    val maxSheetHeightPx = with(density) { maxSheetHeight.roundToPx() }
+                    // 기본 높이에서 "경로 정보" 목록에 줄 최대 높이 — 이 상한이 **기본 높이를 지금과
+                    // 같게** 유지한다(손잡이를 끌기 전에는 화면이 달라지지 않아야 한다).
+                    //
+                    // 늘린 뒤에는 쓰이지 않는다 — 그때는 목록이 늘어난 높이를 전부 흡수하므로
+                    // ([RouteStepsSection]의 fillAvailableHeight) 시트를 키운 만큼 경유지가 더 보인다.
+                    // 버튼이 찌그러지지 않는 건 content가 남는 높이만 받기 때문이다(contentFillsHeight).
+                    val defaultRouteStepsMaxHeight =
+                        (maxHeight * 0.85f - (360.dp + navBarInset)).coerceIn(80.dp, 280.dp)
+
+                    // 손잡이로 정한 높이(px). null이면 기본 높이(= 내용 크기)다.
+                    var resizedHeightPx by remember { mutableStateOf<Int?>(null) }
+                    val isResized = resizedHeightPx != null
+
+                    /** 지금 시트 높이(px) — 손잡이를 안 끌었으면 기본 높이다. */
+                    fun currentSheetHeightPx() = resizedHeightPx ?: baseSheetHeightPx
+
+                    /**
+                     * 높이를 [targetPx]로 바꾼다. 기본 높이로 돌아가면 null로 되돌려 다시 **내용 크기**를
+                     * 따르게 한다 — 그래야 기본 높이에서 목록 상한이 다시 유효해진다.
+                     */
+                    fun setSheetHeightPx(targetPx: Int) {
+                        resizedHeightPx = targetPx.takeIf { it > baseSheetHeightPx }
+                    }
+
+                    /** 가까운 쪽(기본/최대)으로 미끄러진다 — 즉시 바꾸면 툭 끊긴다. */
+                    suspend fun snapSheetTo(targetPx: Int) {
+                        val start = currentSheetHeightPx()
+                        // 이 애니메이션 중에도 높이가 매 프레임 바뀌어 측정 콜백이 들어오는데, 아래
+                        // onSizeChanged가 `baseSheetHeightPx == 0`일 때만 기록하므로 중간 높이가 기본
+                        // 높이로 새어 들어가지 않는다 — 그게 새면 카메라가 따라 출렁인다.
+                        animate(initialValue = start.toFloat(), targetValue = targetPx.toFloat()) { value, _ ->
+                            setSheetHeightPx(value.roundToInt())
+                        }
+                        setSheetHeightPx(targetPx)
+                    }
+
+                    /** 손을 뗐을 때 붙을 자리 — 던진 방향이 있으면 그쪽, 없으면 가까운 쪽. */
+                    fun snapTargetPx(velocityY: Float): Int {
+                        val middle = (baseSheetHeightPx + maxSheetHeightPx) / 2
+                        return when {
+                            velocityY < 0f -> maxSheetHeightPx
+                            velocityY > 0f -> baseSheetHeightPx
+                            currentSheetHeightPx() >= middle -> maxSheetHeightPx
+                            else -> baseSheetHeightPx
+                        }
+                    }
+
+                    /**
+                     * 본문을 끌어도 크기가 조절되게 하는 연결 — **시트가 다 커진 뒤에 스크롤**이다.
+                     *
+                     *  - 위로 끌 때(delta < 0): [onPreScroll]에서 **스크롤보다 먼저** 가로채 시트를 키운다.
+                     *    최대 높이에 닿으면 가로채지 않아서 그 뒤부터 목록이 스크롤된다 — 손을 떼지 않고
+                     *    이어서 넘어간다.
+                     *  - 아래로 끌 때(delta > 0): 스크롤이 먼저 쓰고, **다 못 쓴 만큼**이 [onPostScroll]로
+                     *    넘어온다. 즉 목록이 맨 위에 닿은 뒤부터 시트가 줄어든다. 기본 높이에서 멈춘다.
+                     *
+                     * 소비한 만큼만 돌려줘서 같은 손가락 이동이 시트와 스크롤에 **두 번 먹히지 않는다.**
+                     */
+                    /**
+                     * 끌어서 시트 높이를 바꾸는 제스처 — **손잡이 띠**와 **목록 밖 본문**이 같이 쓴다.
+                     *
+                     * 본문에도 붙이는 이유: [sheetNestedScroll]은 **스크롤 가능한 자식이 만든 델타만**
+                     * 받는다. 스크롤 컨테이너가 아닌 통계·고도 그래프·여백에서는 델타 자체가 생기지
+                     * 않아서 연결이 호출되지 않는다 — 거기선 이 드래그가 받는다.
+                     *
+                     * 목록과 겹치지 않는 이유: 히트 테스트는 **깊은 쪽이 먼저**라, 목록 위에서는 목록의
+                     * 스크롤이 제스처를 잡고 이 드래그로 내려오지 않는다. 그래서 같은 손가락 이동이 두
+                     * 경로로 들어가지 않는다(목록 위는 "시트 먼저, 그다음 스크롤" 순서가 연결 쪽에서
+                     * 이미 처리된다).
+                     */
+                    val sheetResizeDrag = Modifier.draggable(
+                        orientation = Orientation.Vertical,
+                        state = rememberDraggableState { delta ->
+                            if (baseSheetHeightPx == 0) return@rememberDraggableState
+                            // 위로 끌면 delta가 음수 — 그만큼 높이가 늘어난다. 아래로는 기본 높이까지만
+                            // 줄어든다(손잡이로도 본문으로도 닫히지 않는다).
+                            setSheetHeightPx(
+                                (currentSheetHeightPx() - delta.roundToInt())
+                                    .coerceIn(baseSheetHeightPx, maxSheetHeightPx),
+                            )
+                        },
+                        onDragStopped = { velocity ->
+                            if (baseSheetHeightPx == 0) return@draggable
+                            snapSheetTo(snapTargetPx(velocity))
+                        },
+                    )
+
+                    val sheetNestedScroll = remember(baseSheetHeightPx, maxSheetHeightPx) {
+                        object : NestedScrollConnection {
+                            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                                if (baseSheetHeightPx == 0 || available.y >= 0f) return Offset.Zero
+                                val current = currentSheetHeightPx()
+                                if (current >= maxSheetHeightPx) return Offset.Zero
+                                val target = (current - available.y.roundToInt())
+                                    .coerceIn(baseSheetHeightPx, maxSheetHeightPx)
+                                setSheetHeightPx(target)
+                                return Offset(0f, (current - target).toFloat())
+                            }
+
+                            override fun onPostScroll(
+                                consumed: Offset,
+                                available: Offset,
+                                source: NestedScrollSource,
+                            ): Offset {
+                                if (baseSheetHeightPx == 0 || available.y <= 0f) return Offset.Zero
+                                val current = currentSheetHeightPx()
+                                if (current <= baseSheetHeightPx) return Offset.Zero
+                                val target = (current - available.y.roundToInt())
+                                    .coerceAtLeast(baseSheetHeightPx)
+                                setSheetHeightPx(target)
+                                return Offset(0f, (current - target).toFloat())
+                            }
+
+                            override suspend fun onPreFling(available: Velocity): Velocity {
+                                // 시트가 아직 안 커졌으면 던진 힘을 시트가 쓴다 — 최대면 목록 플링에 넘긴다.
+                                if (baseSheetHeightPx == 0) return Velocity.Zero
+                                if (currentSheetHeightPx() >= maxSheetHeightPx) return Velocity.Zero
+                                snapSheetTo(snapTargetPx(available.y))
+                                return available
+                            }
+
+                            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                                // 목록이 다 쓰지 못한 힘으로 시트를 되돌린다(아래로 던졌을 때).
+                                if (baseSheetHeightPx == 0 || currentSheetHeightPx() <= baseSheetHeightPx) {
+                                    return Velocity.Zero
+                                }
+                                snapSheetTo(snapTargetPx(available.y))
+                                return available
+                            }
+                        }
+                    }
                     RunvealBottomSheet(
                         // 배경은 OS NavigationBar 뒤까지 그대로 채운다(MakeCoursePanel/LocationConfirmPanel과
                         // 같은 컨벤션) — 그래야 제스처 바 영역도 시트와 같은 색으로 보인다. inset은 버튼에만 준다.
                         modifier = Modifier
-                            .heightIn(max = overallSheetCap)
-                            .onSizeChanged { bottomSheetHeightPx = it.height },
+                            .then(
+                                resizedHeightPx
+                                    ?.let { Modifier.height(with(density) { it.toDp() }) }
+                                    ?: Modifier.heightIn(max = maxSheetHeight),
+                            )
+                            .onSizeChanged {
+                                // 기본 높이는 **한 번만** 기억한다 — 늘린 높이로 덮어쓰면 하한과 카메라가
+                                // 같이 끌려간다.
+                                if (baseSheetHeightPx == 0) baseSheetHeightPx = it.height
+                            }
+                            // 본문(목록) 스크롤과 시트 높이를 잇는다 — 자세한 규칙은 위 연결 주석 참고.
+                            .nestedScroll(sheetNestedScroll),
+                        // 늘린 상태에서는 content가 남는 높이를 받아야 버튼이 안 밀린다.
+                        contentFillsHeight = isResized,
                         header = {
                             Text(
                                 // 저장된 코스는 저장해 둔 이름을 그대로 쓴다 — "코스 {이름}"으로
@@ -162,13 +329,24 @@ fun CourseDetailScreen(
                             )
                         },
                         content = {
-                            Column(verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space16)) {
+                            Column(
+                                modifier = Modifier
+                                    // 늘린 상태에서는 받은 높이를 꽉 채워야 아래 목록의 weight가 먹는다.
+                                    .then(if (isResized) Modifier.fillMaxHeight() else Modifier)
+                                    // 목록 밖(통계·고도 그래프·여백)에서 끌어도 시트가 움직인다 —
+                                    // 이유는 sheetResizeDrag 주석 참고.
+                                    .then(sheetResizeDrag),
+                                verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space16),
+                            ) {
                                 StatsRow(current)
                                 ElevationChart(points = current.elevationProfile, modifier = Modifier.fillMaxWidth())
-                                // 경로 정보만 자체 높이로 스크롤 — 통계·그래프는 항상 고정으로 보이고,
-                                // 경유지가 많아져도 그 목록만 안에서 스크롤돼서 시트 전체 높이와 버튼
-                                // 크기가 밀려서 찌그러지지 않는다.
-                                RouteStepsSection(current.routeSteps, maxListHeight = routeStepsMaxHeight)
+                                // 경로 정보만 스크롤한다 — 통계·그래프는 어느 높이에서든 고정으로 보인다.
+                                RouteStepsSection(
+                                    steps = current.routeSteps,
+                                    fillAvailableHeight = isResized,
+                                    maxListHeight = defaultRouteStepsMaxHeight,
+                                    modifier = if (isResized) Modifier.weight(1f) else Modifier,
+                                )
                             }
                         },
                         footer = {
@@ -199,6 +377,21 @@ fun CourseDetailScreen(
                                 )
                             }
                         },
+                    )
+                    // 손잡이 줄 — 시트 위쪽 끝에서 [SHEET_HANDLE_ROW_HEIGHT]까지를 덮는 **투명한 띠**다.
+                    // 끌면 시트 높이가 따라오고, 놓으면 기본/최대 중 가까운 쪽으로 붙는다. 아래로는 기본
+                    // 높이까지만 줄어든다 — 손잡이로는 닫히지 않는다(닫기는 기존 수단 그대로).
+                    //
+                    // 시트의 **형제**로 얹는 이유: 시트 안에 넣으면 그만큼 시트가 높아지고 막대가 밀린다.
+                    // 이 Box는 BoxWithConstraints의 크기를 늘리지 않으므로(시트가 더 크다) 레이아웃이
+                    // 그대로다 — 디자인시스템도 제스처를 모른 채 막대만 그린다.
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(SHEET_HANDLE_ROW_HEIGHT)
+                            // 손잡이는 목록 스크롤 위치와 무관하게 바로 시트를 움직인다.
+                            .then(sheetResizeDrag),
                     )
                 }
             }
@@ -242,7 +435,16 @@ private fun StatsRow(state: CourseDetailState.Ready, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun RouteStepsSection(steps: List<RouteStepUiModel>, maxListHeight: Dp, modifier: Modifier = Modifier) {
+private fun RouteStepsSection(
+    steps: List<RouteStepUiModel>,
+    /**
+     * true면 목록이 **남는 높이를 전부 흡수**한다(손잡이로 시트를 늘린 상태) — 늘린 만큼 경유지가 더
+     * 보인다. false면 [maxListHeight]까지만 차지하고 그 안에서 스크롤한다(기본 높이).
+     */
+    fillAvailableHeight: Boolean,
+    maxListHeight: Dp,
+    modifier: Modifier = Modifier,
+) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space8)) {
         Text(
             stringResource(R.string.course_detail_route_info_title),
@@ -252,7 +454,8 @@ private fun RouteStepsSection(steps: List<RouteStepUiModel>, maxListHeight: Dp, 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = maxListHeight)
+                .then(if (fillAvailableHeight) Modifier.weight(1f) else Modifier.heightIn(max = maxListHeight))
+                // 어느 높이에서든 넘치면 목록 안에서 스크롤된다.
                 .verticalScroll(rememberScrollState()),
         ) {
             steps.forEachIndexed { index, step ->
