@@ -34,7 +34,8 @@ struct CourseRecommendResultScreen: View {
     /// `RunvealCourseCard`의 고정 너비(240)와 맞춰야 캐러셀 가운데 정렬 계산이 들어맞는다.
     private static let cardWidth: CGFloat = 240
 
-    /// 결과 없음 안내가 시작하는 자리 — 앱바 아래 24(시안 B1-1의 Contents y=188).
+    /// 결과 없음 안내가 비켜야 하는 윗자리 — 앱바 아래 24. 안내는 **그 아래 남는 자리의 가운데**에
+    /// 놓이므로(`EmptyResult`) 이 값은 시작 y가 아니라 앱바와 겹치지 않게 하는 여백이다.
     /// 결과가 없을 땐 조건 칩 행을 숨기므로 앱바 높이만 비키면 된다.
     private static let emptyResultTopInset: CGFloat = RunvealLayout.sizeTopAppBar + RunvealSpacing.space24
 
@@ -65,7 +66,7 @@ struct CourseRecommendResultScreen: View {
             case .ready(let ready):
                 if let message = ready.emptyMessage {
                     // 결과가 없을 때는 캐러셀과 달리 **화면 전체**를 쓴다 — 안내와 조건 변경 줄은
-                    // 앱바 아래에서 시작하고, 버튼은 아래에 붙는다(시안 B1-1, Android와 같은 배치).
+                    // 앱바 아래 남는 자리의 가운데에 놓고, 버튼은 아래에 붙는다(Android와 같은 배치).
                     EmptyResult(
                         message: message,
                         settings: ready.settings,
@@ -395,17 +396,23 @@ private struct EmptyResult: View {
     let onRetry: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: RunvealSpacing.space24) {
-            RunvealEmptyState(
-                title: CourseRecommendStrings.resultEmptyTitle,
-                // 왜 못 찾았는지는 서버·필터 상황마다 달라서 그대로 받아 설명 줄에 쓴다.
-                description: message
-            ) {
-                RunvealImages.emptyCourse
-                    .resizable()
-                    .scaledToFit()
+        // 안내는 앱바 아래 남는 자리의 **가운데**에 놓고 버튼은 아래에 붙인다. 위아래 Spacer가 같은
+        // 몫을 가져가므로 버튼 높이를 몰라도 가운데가 맞는다 — 고정 y를 박으면 기기 높이마다
+        // 어긋난다(Android도 weight로 같은 방식이다).
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: RunvealSpacing.space24) {
+                RunvealEmptyState(
+                    title: CourseRecommendStrings.resultEmptyTitle,
+                    // 왜 못 찾았는지는 서버·필터 상황마다 달라서 그대로 받아 설명 줄에 쓴다.
+                    description: message
+                ) {
+                    RunvealImages.emptyCourse
+                        .resizable()
+                        .scaledToFit()
+                }
+                EmptyResultHints(settings: settings, onIntent: onIntent)
             }
-            EmptyResultHints(settings: settings, onIntent: onIntent)
             Spacer(minLength: 0)
             RunvealButtonGroup {
                 RunvealButtonGroupSingle(
