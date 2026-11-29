@@ -38,6 +38,20 @@ class CourseListViewModel : MviViewModel<CourseListIntent, CourseListState, Noth
      * **인스턴스를 하나만 두는 게 중요하다.** 안에서 `explored_segment`를 **전건 메모리에** 올리므로
      * (ExploredCoverageIndex) 코스마다 새로 만들면 그 로드가 코스 수만큼 반복된다. 적립 내역을 다시
      * 읽는 것도 목록을 다시 읽을 때 한 번뿐이다.
+     *
+     * ### 안 달려 본 동네의 코스는 통째로 "새 길"로 보인다 — **알고 감수한 동작이다**
+     *
+     * 판정의 바탕인 `road_segment` 인덱스는 **전국이 아니라 시군구 단위로, 그 구를 실제로 달렸을 때**
+     * 들어온다(`RoadSegmentIndexImporter.importIfNeeded(sigunguCodes)`의 `countBySigungu` 가드).
+     * 들여온 구간이 없으면 경로의 모든 점이 매칭에 실패해 전부 "안 가본 길"(금색)이 된다. 한 번도
+     * 달린 적 없는 사용자는 적립 자체가 비어 있어 역시 전부 금색이다.
+     *
+     * 틀린 표시는 아니다 — 가본 적이 없으니 실제로 새 길이다. 다만 **"데이터가 없어서 금색"과
+     * "진짜 새 길이라 금색"이 구분되지 않는다.** 버그로 보여 파 들어가기 쉬운 자리라 적어 둔다.
+     *
+     * 고치려면 인덱스를 미리 받아 와야 하는데, 지금 임포터를 부르는 곳은 **둘뿐**이다 —
+     * `TrackingService`(러닝 종료)와 `HealthConnectImporter`(기록 가져오기). "코스를 저장할 때도
+     * 그 구를 받아 올까"를 검토한다면 거기서 시작하면 된다.
      */
     private val roadClassifier = LiveRoadClassifier(database)
 
