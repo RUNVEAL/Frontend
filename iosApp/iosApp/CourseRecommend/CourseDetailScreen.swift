@@ -20,8 +20,19 @@ struct CourseDetailScreen: View {
     /// 출렁이고, 최대 높이에서는 보이는 지도가 24pt 띠뿐이라 다시 맞출 의미도 없다.
     @State private var baseSheetHeight: CGFloat = 0
 
-    /// 손잡이로 정해진 높이. **nil이면 기본**(내용 크기대로)이다 — 고정 높이를 아예 안 걸어서
-    /// 끌기 전 상태가 예전과 똑같이 유지된다.
+    /**
+     손잡이로 정해진 높이. **nil이면 기본**(내용 크기대로)이다 — 고정 높이를 아예 안 걸어서 끌기 전
+     상태가 예전과 똑같이 유지된다.
+
+     **이 값(과 [contentOffset]·[maxContentOffset])으로 뷰 트리를 `if`로 가르지 마라.** SwiftUI의 `if`는
+     뷰 **아이덴티티**를 가르므로, 드래그 중에 조건이 뒤집히면 그 서브트리가 교체되고 **제스처를 들고
+     있던 뷰가 사라져 드래그가 취소된다** — "첫 드래그만 몇 px 움직이고 죽는" 증상이 그것이다(Android가
+     `if (contentFillsHeight)` 분기로 실제로 겪었다).
+
+     그래서 여기서는 **모디파이어 값으로만** 쓴다: `.frame(minHeight:maxHeight:)`, `.offset(y:)`,
+     `RouteStepsSection`의 `.frame(maxHeight: 조건 ? .infinity : 기본)`. 삼항은 **인자 값**이라 안전하고,
+     모디파이어가 조건부로 **붙거나 떨어지지도** 않아서 체인 모양이 늘 같다.
+     */
     @State private var resizedSheetHeight: CGFloat?
 
     /// 드래그가 시작된 시점의 높이. 제스처는 **누적** 이동량을 주므로 기준점이 필요하다.
