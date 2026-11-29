@@ -39,7 +39,6 @@ import androidx.navigation.NavDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
-import com.sloth.runveal.core.map.CourseSnapshotImage
 import com.sloth.runveal.core.map.DongAssetRepository
 import com.sloth.runveal.core.map.DongOverlayHolder
 import com.sloth.runveal.core.map.LiveRoadClassifier
@@ -64,7 +63,6 @@ import com.sloth.runveal.data.local.TrackLocalStore
 import com.sloth.runveal.designsystem.RunvealIcons
 import com.sloth.runveal.designsystem.component.card.RunvealHomeBottomPanel
 import com.sloth.runveal.designsystem.component.card.RunvealLocationOffBanner
-import com.sloth.runveal.designsystem.component.card.RunvealSummaryCard
 import com.sloth.runveal.designsystem.component.navigation.RunvealTabBar
 import com.sloth.runveal.designsystem.component.navigation.RunvealTabBarContainer
 import com.sloth.runveal.designsystem.component.navigation.RunvealTabItemSpec
@@ -78,8 +76,6 @@ import com.sloth.runveal.feature.home.R
 import com.sloth.runveal.map.LatLon
 import com.sloth.runveal.map.MapConfig
 import com.sloth.runveal.map.snapshot.DongThumbnailGeometry
-import com.sloth.runveal.map.snapshot.SnapshotRequest
-import com.sloth.runveal.map.snapshot.SnapshotVariant
 import com.sloth.runveal.map.snapshot.center
 import com.sloth.runveal.navigation.RunVealRoute
 import com.sloth.runveal.navigation.RunvealNavTransitions
@@ -233,7 +229,6 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
         visibleEntries.all { it.destination.isMapDestination() }
 
     // 지금 서 있는 동 — 조회는 홈 지도 오버레이가 하고(tab-home), 여기선 그 결과만 본다.
-    val currentDong by CurrentDongHolder.state.collectAsStateWithLifecycle()
 
     /**
      * 위치 권한·위치 서비스를 **막 켠 경우** 동 조회를 다시 시킨다.
@@ -363,81 +358,7 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
     }
 
 
-    // 요약 카드 썸네일에 쓰는 "가본 길" — 지도 레이어(HomeMapLayer)가 들고 있는 것과 같은 값이지만,
-    // 그쪽은 러닝 중 실시간 선으로 바꿔치기해서 밖으로 빼면 얽힌다. 썸네일은 쌓인 길만 필요하므로
-    // 기록이 바뀔 때(latestTrackResult)만 따로 읽는다.
-    val thumbnailTrackResult by TrackResultHolder.state.collectAsStateWithLifecycle()
-    var thumbnailRoadGeoJson by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(thumbnailTrackResult) {
-        withContext(Dispatchers.IO) {
-            val store = TrackLocalStore(RunvealDatabaseProvider.database, FileStore())
-            thumbnailRoadGeoJson = DongAssetRepository(context).buildVisitedRoadGeoJson(store.visitedRoadEdges())
-        }
-    }
 
-    /**
-     * 하단 요약 카드가 가리키는 동 — **지도를 움직여도 바뀌지 않는다.**
-     *
-     * 지도 가운데 동을 따라가게 두면 다른 동네를 둘러보는 동안 "내 동네" 카드가 그 동네 카드로
-     * 바뀐다. 어디를 보고 있는지는 좌측 상단 위치 라벨이 알려주므로, 카드는 **내 기준**에 머문다 —
-     * 기록이 있으면 탐험률이 가장 높은 동, 없으면 지금 서 있는 동(앱 시작 포커싱과 같은 기준).
-     *
-     * 이름은 번들에서 꺼낸다([DongOverlayBundle.dongNames]) — 지도 라벨과 같은 이름이고, 좌표로
-     * `/api/v1/dong`을 또 부르지 않아도 된다. 둘 다 없으면 null이라 카드가 대체 문구를 쓴다.
-     *
-     * **지금은 아무도 읽지 않는다.** 패널을 줌인 모양 하나로 통일하면서(v2) 줌아웃 요약 카드를 더
-     * 그리지 않기 때문이다. 이 블록(panelDong·panelDongCenter·dongThumbnailRequest)과
-     * RunvealSummaryCard·CourseSnapshotImage import는 카드를 되살릴 수 있게 남겨 뒀다 — v2가
-     * 확정되면 되살릴지 정하고, 안 되살리면 같이 지운다.
-     */
-    val panelDong = remember(topExploredDongCode, overlayBundle?.dongNames, currentDong) {
-        val topCode = topExploredDongCode
-        val topName = topCode?.let { overlayBundle?.dongNames?.get(it) }
-        // 코드만 있고 이름이 없으면 쓰지 않는다 — 이름과 퍼센트가 다른 동을 가리키게 된다.
-        if (topCode != null && topName != null) {
-            return@remember HomePanelDong(topCode, topName, isTopExplored = true)
-        }
-        val dong = currentDong ?: return@remember null
-        HomePanelDong(dong.code, dong.dongOnly, isTopExplored = false)
-    }
-
-    /**
-     * 카드가 가리키는 동의 가운데 좌표 — `>` 아이콘이 여기로 줌인한다. 경계를 아직 못 받았으면
-     * null이고, 그때는 아이콘을 그리지 않는다.
-     */
-    val panelDongCenter = remember(panelDong?.code, overlayBundle?.glowPolygonParts) {
-        val code = panelDong?.code ?: return@remember null
-        val parts = overlayBundle?.glowPolygonParts?.get(code).orEmpty()
-        DongThumbnailGeometry.bounds(parts)?.center
-    }
-
-    /**
-     * 썸네일 요청 — 동이 바뀌거나 가본 길이 늘거나 표시 방식을 바꿀 때만 다시 만든다.
-     *
-     * [SnapshotRequest.ownerId]에 동 코드와 기록 ID를 함께 넣어 캐시를 가른다 — 같은 동이라도
-     * 새로 달린 길이 생기면 그림이 달라져야 한다.
-     */
-    val dongThumbnailRequest = remember(
-        panelDong?.code,
-        thumbnailRoadGeoJson,
-        overlayBundle?.glowPolygonParts,
-    ) {
-        val code = panelDong?.code ?: return@remember null
-        val roads = thumbnailRoadGeoJson ?: return@remember null
-        val parts = overlayBundle?.glowPolygonParts?.get(code).orEmpty()
-        val bounds = DongThumbnailGeometry.bounds(parts) ?: return@remember null
-        SnapshotRequest(
-            ownerId = "${code}_${thumbnailTrackResult?.trackId ?: "none"}",
-            variant = SnapshotVariant.DONG_THUMBNAIL,
-            routeGeoJson = roads,
-            bounds = bounds,
-            start = null,
-            end = null,
-            // 동 밖은 덮어서 안 보이게 하고, 그 동 경계선은 얹는다.
-            dongMaskGeoJson = DongThumbnailGeometry.maskGeoJson(parts, bounds),
-            dongOutlineGeoJson = DongThumbnailGeometry.outlineGeoJson(parts),
-        )
-    }
 
     /**
      * 서버에서 지도 데이터를 못 받은 상태. 둘 중 하나라도 실패면 참이다 — 동 이름(`/dong`)과 동
@@ -862,20 +783,6 @@ private fun HomeMapLayer(
     }
 }
 
-/**
- * 홈 줌아웃 하단 요약 카드가 가리키는 동.
- *
- * 코드·이름을 같이 들고 다니는 이유: 이름은 오버레이 번들에서, 퍼센트는 탐험률 집계에서 꺼내는데
- * 둘을 따로 고르면 "이름은 A동인데 퍼센트는 B동" 같은 상태가 생긴다.
- *
- * [isTopExplored]가 참이면 기록 기준(탐험률이 가장 높은 동)이라 꼬리표가 "내 동네", 거짓이면
- * 기록이 없어 지금 서 있는 동을 가리키는 것이라 "현위치"다.
- */
-private data class HomePanelDong(
-    val code: String,
-    val name: String,
-    val isTopExplored: Boolean,
-)
 
 /**
  * 이 목적지가 지도를 깔고 보여주는 화면인지 — 홈 지도, 지도 위에 올라가는 코스 흐름, 러닝 기록.
