@@ -270,6 +270,17 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
     }
 
     /**
+     * 길 단위 진입(토글 [길 단위]) — **보던 자리를 그대로 두고 줌만** [MapConfig.ROAD_SCALE_ENTRY_ZOOM]
+     * 으로 바꾼다. [focusDongScaleEntry]와 **대칭**이라 토글을 왕복해도 중심이 떠돌지 않는다.
+     *
+     * 하단 GNB "홈"은 이와 다르다 — 그쪽은 **내 위치**로 간다([focusHomeEntry]). 토글은 지금 보는
+     * 자리의 축척만 바꾸고, GNB는 "처음 화면으로"라는 뜻이라서다.
+     */
+    fun focusRoadScaleEntry() {
+        mapState.moveTo(mapState.currentCenter, MapConfig.ROAD_SCALE_ENTRY_ZOOM)
+    }
+
+    /**
      * 앱을 열고 **한 번만** 지도를 맞춘다. 오버레이 묶음을 기다리는 이유는 탐험률과 동 경계가 거기
      * 들어 있어서다 — 스플래시가 미리 만들어 두므로 보통 홈에 들어오는 순간 이미 있다.
      */
@@ -282,14 +293,6 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
     }
 
     /**
-     * 길 단위로 보던 마지막 카메라(A3-1) — 동네 단위로 갔다가 [길 단위]로 돌아오면 그 자리로
-     * 되돌리고, 기억이 없으면 진입과 같은 자리로 간다. 영구 저장은 사양에 없어 앱 실행 중에만 기억한다.
-     *
-     * 토글 자체는 다른 모듈(`feature:tab-home`)에 있어서 `mapState.overlayLevel`의 변화로 읽는다.
-     */
-    var roadScaleCamera by remember { mutableStateOf<Pair<LatLon, Double>?>(null) }
-
-    /**
      * 하단 GNB "홈"이 누른 진입을 기다리는 중인지 — 보기 단위가 길 단위로 바뀐 **뒤에** 카메라를
      * 옮겨야 해서 한 박자 미룬다(이유는 [onSelectTabFromGnb] 주석).
      */
@@ -300,22 +303,18 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
         val current = mapState.overlayLevel
         previousOverlayLevel = current
         when {
-            // 길 단위를 떠난다 — 지금 보던 자리를 기억해 두고, 동네 단위 진입 카메라로 맞춘다.
+            // 동네 단위로 간다 — 보던 자리에서 축척만 바꾼다.
             previous == MapOverlayLevel.Road && current == MapOverlayLevel.Dong -> {
-                roadScaleCamera = mapState.currentCenter to mapState.currentZoom
                 // 카메라를 옮기기 **전에** 단계를 읍·면·동으로 되돌린다 — 이유는
                 // [MapState.resetRegionTierToDong] 주석 참고.
                 mapState.resetRegionTierToDong()
                 focusDongScaleEntry()
             }
-            // 길 단위로 돌아왔다 — 기억한 자리로, 없으면 진입과 같은 자리로.
+            // 길 단위로 돌아온다 — 반대 방향도 같은 방식이다(보던 자리 + 줌만).
             previous == MapOverlayLevel.Dong && current == MapOverlayLevel.Road -> {
-                // GNB "홈"이 되돌린 경우는 내 위치로 가야 하므로 복원하지 않는다 — 위
-                // pendingHomeEntryFocus effect가 맡는다. 토글 [길 단위]를 직접 누른 경우만 복원이다.
-                if (!pendingHomeEntryFocus) {
-                    val saved = roadScaleCamera
-                    if (saved != null) mapState.moveTo(saved.first, saved.second) else focusHomeEntry()
-                }
+                // GNB "홈"이 되돌린 경우는 내 위치로 가야 하므로 여기서 움직이지 않는다 — 위
+                // pendingHomeEntryFocus effect가 맡는다. 토글 [길 단위]를 직접 누른 경우만 여기다.
+                if (!pendingHomeEntryFocus) focusRoadScaleEntry()
             }
             else -> Unit
         }
