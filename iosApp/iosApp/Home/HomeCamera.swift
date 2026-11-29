@@ -16,20 +16,6 @@ import SwiftUI
  */
 enum HomeCamera {
     /**
-     "내 동네"(탐험률이 가장 높은 동) 중심.
-
-     **지금은 쓰이지 않는다** — 진입 기준이 현재 위치로 바뀌면서 호출부가 사라졌다. 지우지 않고
-     두는 건 "내 동네로 간다"가 되살아날 여지가 남아서다.
-     */
-    @MainActor
-    static var entryCenter: LatLon? {
-        guard let query = RunvealDongOverlayHolder.shared.bundle?.query,
-              let topCode = query.topDongCode()
-        else { return nil }
-        return query.centerOf(admCd2: topCode)
-    }
-
-    /**
      진입 위치로 카메라를 옮긴다 — 현재 위치, 못 받으면 지도 기본 좌표.
 
      위치를 **직접 받아서** 옮긴다(`RunvealCurrentLocation.fetch`, 5초 상한). 지도 추적
