@@ -27,8 +27,8 @@ enum TabHomeStrings {
 }
 
 /// 보기 전환 토글에서 "안 가본 길"의 인덱스 — 아래 옵션 목록 순서와 짝이다.
-/// 토글 순서 — 0: 길 단위, 1: 동네 단위. **기본은 동네 단위**다: 앱을 열면 탐험률이 높은 동으로
-/// 포커스하는 기존 흐름이 동네 단위 보기라, 길 단위를 기본으로 하면 첫 화면이 바뀐다.
+/// 토글 순서 — 0: 길 단위, 1: 동네 단위. **기본은 길 단위**다(사양 "A3-1 홈 · 길 단위 (기본)").
+/// 그래야 실행 즉시 길 단위 줌 범위(12~19)가 걸리고 진입 줌 16과 앞뒤가 맞는다.
 private let toggleIndexRoad = 0
 private let toggleIndexDong = 1
 
@@ -55,7 +55,7 @@ struct HomeMapOverlayScreen: View {
     /// Swift는 호출 인자 순서가 선언을 따라야 해서, 콜백들을 모으고 이 값을 맨 뒤에 둔다.
     var retryToken: Int = 0
 
-    @State private var selectedToggleIndex = toggleIndexDong
+    @State private var selectedToggleIndex = toggleIndexRoad
 
     /// 현재 위치의 행정동 — 서버에 한 번 물어 둔다(`IosCurrentDong`). 못 받으면 nil이고 화면은
     /// 대체 문구를 쓴다.
