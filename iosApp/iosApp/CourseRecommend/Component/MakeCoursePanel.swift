@@ -21,9 +21,18 @@ struct MakeCoursePanel: View {
 
     var body: some View {
         let colors = RunvealTheme.colors
-        VStack(spacing: RunvealSpacing.space16) {
+        // **간격을 묶음마다 따로 준다**(`spacing: 0` + 각자 `padding(.top:)`). 공통 spacing으로 두면
+        // 도착 Row와 칩 사이가 **32**가 된다 — `RouteSettingRow`가 자기 아래위로 이미 16을 쓰는데
+        // 거기에 스택 간격 16이 더해져서다. 보이는 간격을 16으로 맞추려면 그 한 자리만 0이어야 한다.
+        VStack(spacing: 0) {
             VStack(spacing: 0) {
                 RouteSettingRow(
+                    // **금색으로 채운 원.** tint를 주지 않아 SVG의 색(`#F2E096`)이 그대로 쓰인다 —
+                    // 그 값(`gold200`)을 가진 **의미가 맞는 시맨틱 토큰이 없다.** 쓸 수 있는 건
+                    // `accent.glow`("빛 번짐 색")와 지도용 둘뿐이고, `accent.default`는 `gold100`으로
+                    // 값이 다르다. 의미가 다른 토큰에 매달면 그쪽을 조정할 때 이 점이 따라 움직인다.
+                    icon: RunvealIcons.dot,
+                    iconTint: nil,
                     label: CourseRecommendStrings.startLabel,
                     location: startLocation,
                     locationColor: colors.text.primary,
@@ -33,6 +42,10 @@ struct MakeCoursePanel: View {
                     .fill(colors.border.default)
                     .frame(height: 1)
                 RouteSettingRow(
+                    // **테두리만 있는 원.** 값이 `icon.primary`와 정확히 같으니(둘 다 `neutral50`)
+                    // 토큰을 건다 — 디자인이 아이콘 색을 조정하면 이쪽도 같이 따라간다.
+                    icon: RunvealIcons.emptyDot,
+                    iconTint: colors.icon.primary,
                     label: CourseRecommendStrings.endLabel,
                     location: endLocation,
                     locationColor: endLocationIsDefault ? colors.text.secondary : colors.text.primary,
@@ -60,6 +73,7 @@ struct MakeCoursePanel: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
+            // 도착 Row가 자기 아래로 16을 쓰므로 여기엔 더하지 않는다 — 합쳐서 16이다.
             .frame(maxWidth: .infinity)
 
             RunvealButton(
@@ -70,6 +84,8 @@ struct MakeCoursePanel: View {
                 fillWidth: true,
                 onClick: onRecommendClick
             )
+            // 칩 줄과 버튼 사이는 예전처럼 16 — 칩에는 Row 같은 내부 여백이 없다.
+            .padding(.top, RunvealSpacing.space16)
         }
         .padding(.leading, 6)
         .padding(.top, RunvealSpacing.space16)
@@ -77,6 +93,17 @@ struct MakeCoursePanel: View {
         .padding(.bottom, 6)
         .frame(maxWidth: .infinity)
         .background(colors.surface.default, in: RunvealShapes.radius32)
+        // **뒤 지도를 흐리게 한다**("블러 20").
+        //
+        // iOS에는 **배경 블러에 수치 반지름을 주는 수단이 없다** — `.blur(radius:)`는 자기 내용만
+        // 흐리게 하고(Android `Modifier.blur`와 같은 한계) 뒤를 흐리게 하는 건 `Material` 다섯 단계
+        // 뿐이다. 그래서 "20"을 재질 단계로 읽었다.
+        //
+        // **가장 얇은 단계를 쓴다**: 어둡게 하는 몫은 위의 `surface.default`(이미 50% 반투명)가 이미
+        // 하고 있어서, 두꺼운 재질을 겹치면 블러가 아니라 불투명도가 올라가 지도가 안 보인다. 여기서
+        // 더해야 하는 건 **흐림뿐**이다. 더 서리 낀 느낌이 필요하면 `.thinMaterial`·`.regularMaterial`
+        // 로 한 단계만 올리면 된다.
+        .background(.ultraThinMaterial, in: RunvealShapes.radius32)
         .overlay { RunvealShapes.radius32.stroke(colors.border.default, lineWidth: 1) }
         .clipShape(RunvealShapes.radius32)
         .overlay(alignment: .topTrailing) {
@@ -93,15 +120,28 @@ struct MakeCoursePanel: View {
 }
 
 private struct RouteSettingRow: View {
+    /// 라벨 앞에 붙는 점 — 출발은 채운 원, 도착은 테두리 원이다.
+    let icon: RunvealIconSpec
+    /// `nil`이면 아이콘 **원본 색**을 쓴다(`RunvealIcon`의 기본 동작).
+    let iconTint: Color?
     let label: String
     let location: String
     let locationColor: Color
     let onClick: () -> Void
 
+    /// 점은 **8pt**로 그린다. 원본 SVG는 8x8이었는데 iOS 생성기가 viewBox를 읽지 않고 24를
+    /// 가정해서(`RunvealIconSpec.viewBox`) 24x24로 정규화해 뒀다 — 그래서 크기를 여기서 준다.
+    /// 정규화 수치가 정확히 8로 떨어진다: 채운 원은 r12 → r4(지름 8), 테두리 원은 r10.5 → r3.5에
+    /// 선 1pt가 붙어 외경 8이다.
+    private static let dotSize: CGFloat = 8
+
     var body: some View {
         let colors = RunvealTheme.colors
         return Button(action: onClick) {
+            // 간격은 이 `HStack`의 `spacing: space8`이 그대로 맡는다 — 점과 라벨 사이 8을 따로
+            // 줄 필요가 없다.
             HStack(spacing: RunvealSpacing.space8) {
+                RunvealIcon(icon, tint: iconTint, size: Self.dotSize)
                 Text(label)
                     .runvealTextStyle(RunvealTheme.typography.bodyMRegular)
                     .foregroundStyle(colors.text.tertiary)
@@ -112,7 +152,10 @@ private struct RouteSettingRow: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                RunvealIcon(RunvealIcons.chevron, tint: colors.icon.tertiary, size: 16)
+                // 흰색 — 이 팔레트에 순백(#FFFFFF)은 없고 `icon.primary`(#F4EEEA)가 "기본 아이콘"
+                // 자리의 흰색이다. 보조색(`tertiary`)이던 걸 올려 출발·도착을 누를 수 있다는 걸
+                // 더 또렷하게 한다.
+                RunvealIcon(RunvealIcons.chevron, tint: colors.icon.primary, size: 16)
             }
             .padding(.horizontal, RunvealSpacing.space4)
             .padding(.vertical, RunvealSpacing.space16)
