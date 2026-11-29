@@ -22,6 +22,8 @@ data class SnapshotColors(
     /** 2색 경로([SnapshotRequest.isTwoToneRoute])의 처음 가는 구간(금색)과 이미 가본 구간(흰색). */
     val newRoad: Int,
     val todayRoad: Int,
+    /** 처음 가는 구간 뒤에 깔 번짐 색 — 반투명 금색(`map.roadNewHalo`). */
+    val newRoadGlow: Int,
     /** 동 썸네일에서 동 **밖**을 덮는 색 — 프레임 배경과 같아야 잘려 보인다(`bg.map`). */
     val dongMask: Int,
     /** 동 썸네일의 동 경계선 색. */
@@ -44,6 +46,8 @@ data class SnapshotColors(
             // 2색이 아닌 경로(isTwoToneRoute=false)만 그리는 자리에서는 아래 두 색이 쓰이지 않는다.
             newRoad = 0xFFF2E096.toInt(),
             todayRoad = 0xFFF2E096.toInt(),
+            // map.roadNewHalo — gold100(#FBEFBC) 25%.
+            newRoadGlow = 0x40FBEFBC,
             // bg/map(neutral900)과 border/default(neutral700) — 프레임 배경과 같은 색이어야
             // 동 모양으로 잘린 것처럼 보인다.
             dongMask = 0xFF0E0E0E.toInt(),

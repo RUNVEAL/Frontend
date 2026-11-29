@@ -55,6 +55,7 @@ fun CourseSnapshotImage(
         resultEndpointStroke = colors.text.primary.toArgb(),
         newRoad = colors.map.roadNew.toArgb(),
         todayRoad = colors.map.roadToday.toArgb(),
+        newRoadGlow = colors.map.roadNewHalo.toArgb(),
         dongMask = colors.bg.map.toArgb(),
         dongOutline = colors.border.default.toArgb(),
     )

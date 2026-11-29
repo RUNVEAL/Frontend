@@ -23,6 +23,24 @@ import org.maplibre.geojson.Point
 internal object SnapshotStyleBuilder {
     /** 썸네일은 작게 줄여 보여주는 그림이라 지도 위 선(3dp)보다 굵게 그려야 경로가 읽힌다. */
     private const val ROUTE_WIDTH_DP = 4f
+
+    /**
+     * 처음 가는 구간의 번짐 — 러닝 중 지도([VisitedRoadLayer])와 **같은 두 겹 방식**이다(선 아래에
+     * 넓고 흐린 겹 + 그 절반 겹). 스타일 레이어로는 진짜 블러를 쓸 수 없어서 `lineBlur`로 흉내낸다
+     * (iOS는 Core Graphics라 `CGContext.setShadow`로 그린다 — 양쪽 체감이 갈릴 수 있다).
+     *
+     * **값은 러닝 중 지도(3dp 선에 16dp 폭·14dp 블러)를 그대로 쓰지 않았다.** 그 비율(선의 5배 폭)을
+     * 72dp 썸네일에 적용하면 번짐이 프레임 절반을 덮는다. 선의 2.5배에서 시작하되 **기기에서 보고
+     * 조정해야 하는 값이다** — 동 썸네일이 선 굵기를 따로 줄인 것([SnapshotConfig.DONG_ROAD_WIDTH_DP])과
+     * 같은 성격이다.
+     */
+    private const val GLOW_WIDTH_DP = 10f
+    private const val GLOW_BLUR_DP = 6f
+    private const val GLOW_OPACITY = 0.45f
+
+    /** 번짐 레이어 ID — iOS는 이 방식을 쓰지 않으므로 공용 [SnapshotConfig]에 두지 않는다. */
+    private const val HIGHLIGHT_GLOW_OUTER_LAYER_ID = "snapshot-highlight-glow-outer"
+    private const val HIGHLIGHT_GLOW_MID_LAYER_ID = "snapshot-highlight-glow-mid"
     private const val ENDPOINT_RADIUS_DP = 5f
     private const val ENDPOINT_STROKE_WIDTH_DP = 2f
 
@@ -62,6 +80,9 @@ internal object SnapshotStyleBuilder {
         request.highlightGeoJson?.let { highlight ->
             builder
                 .withSource(GeoJsonSource(SnapshotConfig.HIGHLIGHT_SOURCE_ID, highlight))
+                // 번짐은 선 **아래**에 깔려야 하므로 먼저 얹는다(넓고 흐린 겹 → 그 절반 겹 → 선).
+                .withLayer(glowLayer(HIGHLIGHT_GLOW_OUTER_LAYER_ID, colors, GLOW_WIDTH_DP, GLOW_BLUR_DP))
+                .withLayer(glowLayer(HIGHLIGHT_GLOW_MID_LAYER_ID, colors, GLOW_WIDTH_DP / 2, GLOW_BLUR_DP / 2))
                 .withLayer(
                     LineLayer(SnapshotConfig.HIGHLIGHT_LAYER_ID, SnapshotConfig.HIGHLIGHT_SOURCE_ID).withProperties(
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
@@ -183,6 +204,18 @@ internal object SnapshotStyleBuilder {
         }
         return builder
     }
+
+    /** 하이라이트 소스를 흐리게 한 겹 — 색에 이미 알파가 있고 거기에 [GLOW_OPACITY]가 한 번 더
+     * 곱해진다(러닝 중 지도도 같은 방식이다). */
+    private fun glowLayer(layerId: String, colors: SnapshotColors, widthDp: Float, blurDp: Float): LineLayer =
+        LineLayer(layerId, SnapshotConfig.HIGHLIGHT_SOURCE_ID).withProperties(
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+            PropertyFactory.lineColor(colors.newRoadGlow),
+            PropertyFactory.lineWidth(widthDp),
+            PropertyFactory.lineBlur(blurDp),
+            PropertyFactory.lineOpacity(GLOW_OPACITY),
+        )
 
     private fun Style.Builder.addEndpointCircle(
         sourceId: String,
