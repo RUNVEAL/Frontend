@@ -14,7 +14,8 @@ enum CourseSnapshotDiskCache {
     /// 않고 다시 굽는다. 공용 `STYLE_VERSION`을 건드리면 Android 캐시까지 버리게 돼서 따로 둔다.
     ///
     /// 2 — 스냅샷 하단의 출처 표기 띠를 잘라 내기 시작([CourseSnapshotRenderer]).
-    private static let iosRenderVersion = 2
+    /// 3 — "새로 탐험한 길"에 글로우를 그리기 시작(`effect/glow-gold-strong`).
+    private static let iosRenderVersion = 3
 
     static func fileName(
         request: SnapshotRequest,
