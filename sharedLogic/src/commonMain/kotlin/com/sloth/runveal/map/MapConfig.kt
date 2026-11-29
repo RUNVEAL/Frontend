@@ -181,27 +181,6 @@ object MapConfig {
         "boundary_country_z5-",
     )
 
-    /**
-     * 베이스 타일의 POI 레이어(OpenMapTiles `poi`). **스타일에는 정의가 없고 타일에만 들어 있어서**,
-     * 쓰려면 레이어를 직접 추가해야 한다([LAYER_BASE_LANDCOVER_GRASS]와 같은 방식).
-     */
-    const val SOURCE_LAYER_BASE_POI: String = "poi"
-
-    /** 줌인에서만 띄우는 주요 장소 이름 레이어 — 우리가 추가하는 것이라 ID도 우리 것이다. */
-    const val LAYER_BASE_POI_LABEL: String = "runveal-poi-label"
-
-    /**
-     * 이름을 띄울 POI 종류(`poi.subclass`) — 역과 터미널만.
-     *
-     * **[PLACE_LABEL_SPECS]로 대체됐다.** 역은 1단계(줌 13), 터미널은 2단계(줌 15)로 갈라졌고
-     * 한 레이어에 섞여 있던 구조가 없어졌다. iOS가 전환을 끝내면 이 상수와 [LAYER_BASE_POI_LABEL],
-     * [SOURCE_LAYER_BASE_POI]를 같이 지운다 — Android는 이미 안 쓴다.
-     *
-     * 버스 정류장(`bus_stop`)이나 상점까지 켜면 줌인 화면이 글자로 덮여 도로와 가본 길이 안 보인다.
-     * 지금 필요한 건 "여기가 어디쯤인지" 알려주는 큰 기준점뿐이다.
-     */
-    val BASE_POI_LABEL_SUBCLASSES: List<String> = listOf("station", "bus_station")
-
 
     /** 새로 추가하는 이름 레이어의 상수 sortKey — [PLACE_LABEL_SPECS] 참고. */
     const val PLACE_LABEL_SORT_KEY: Double = 1000.0
