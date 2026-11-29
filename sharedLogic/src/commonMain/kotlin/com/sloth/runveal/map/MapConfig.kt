@@ -181,22 +181,159 @@ object MapConfig {
         "boundary_country_z5-",
     )
 
-    /**
-     * 베이스 타일의 POI 레이어(OpenMapTiles `poi`). **스타일에는 정의가 없고 타일에만 들어 있어서**,
-     * 쓰려면 레이어를 직접 추가해야 한다([LAYER_BASE_LANDCOVER_GRASS]와 같은 방식).
-     */
-    const val SOURCE_LAYER_BASE_POI: String = "poi"
 
-    /** 줌인에서만 띄우는 주요 장소 이름 레이어 — 우리가 추가하는 것이라 ID도 우리 것이다. */
-    const val LAYER_BASE_POI_LABEL: String = "runveal-poi-label"
+    /** 새로 추가하는 이름 레이어의 상수 sortKey — [PLACE_LABEL_SPECS] 참고. */
+    const val PLACE_LABEL_SORT_KEY: Double = 1000.0
 
     /**
-     * 이름을 띄울 POI 종류(`poi.subclass`) — 역과 터미널만.
+     * 줌 단계별로 띄울 장소 이름([PlaceLabelSpec]). 단계 구분은 사용자 사양 그대로다 —
+     * 13부터 "넓게 봐도 위치를 잡는 최소한의 기준점", 15부터 "출발·도착지를 고를 때 쓰는
+     * 기준점", 16부터 "코스가 어디를 지나는지 읽을 때 쓰는 정보".
      *
-     * 버스 정류장(`bus_stop`)이나 상점까지 켜면 줌인 화면이 글자로 덮여 도로와 가본 길이 안 보인다.
-     * 지금 필요한 건 "여기가 어디쯤인지" 알려주는 큰 기준점뿐이다.
+     * **값은 추측이 아니라 실제 타일을 디코딩해서 골랐다** — 서울 z14 타일 4장(시청·강남·잠실·
+     * 여의도)과 북한산 타일 1장의 `poi.subclass`/`class` 분포를 보고 정했다. 베이스 스타일
+     * (OpenFreeMap dark)에는 심볼 레이어가 `water_name`·`highway_name_*`·`place_*`뿐이어서
+     * **역·공원·산·강·도로명 전부 레이어를 직접 만들어야 한다**(타일에는 데이터가 있다).
+     *
+     * 사양 중 **빠진 것 둘** — 타일에 데이터가 없다:
+     *  - **아파트 단지명**: `poi`에 apartment/residential 계열 `class`·`subclass`가 없고,
+     *    `building` 레이어에는 이름 필드 자체가 없다(`colour`/`render_height`만). `landuse`의
+     *    `residential`도 이름이 없다.
+     *  - **지하철 출입구 번호**: `poi`에 `subclass = "subway_entrance"`가 있긴 하지만(타일 4장에
+     *    240개) **이름이 있는 건 2개뿐**이다("독립문역 5번출구"처럼 번호가 `name`에 섞여 들어온다).
+     *    99%가 이름이 없어서 라벨로 띄울 게 없다.
+     *
+     * `rank`는 쓰지 않는다 — 같은 `class` 안에서 범위가 들쭉날쭉해(`grocery` 4~794,
+     * `hospital` 1~391) "대형"을 가르지 못한다. 타일 안 정렬 순서지 중요도가 아니다. 그래서
+     * 대형마트·종합병원은 `subclass`로 가른다(`supermarket`/`department_store`/`mall`,
+     * `hospital`만 — `clinic` 제외).
+     *
+     * 이름은 `name`을 그대로 쓴다. 국내 POI는 `name`이 한국어라 맞게 나오고(실측), `name:ko`는
+     * 보유율이 15%뿐이라 오히려 비어 보인다. **기본 이름이 한국어가 아닌 POI는 영어로 나온다** —
+     * 식으로 조립해 보정하지 않는다(SDK 버전마다 함수 이름이 달라 깨지기 쉽다).
      */
-    val BASE_POI_LABEL_SUBCLASSES: List<String> = listOf("station", "bus_station")
+    val PLACE_LABEL_SPECS: List<PlaceLabelSpec> = listOf(
+        // ── 1단계: 줌 13~ (동 단위 화면부터). 동 이름·탐험률이 주인공인 구간이라 **정말 최소한**만.
+        PlaceLabelSpec(
+            layerId = "runveal-label-transit",
+            minZoom = 13.0,
+            sourceLayer = "poi",
+            field = "subclass",
+            // 지하철역(`subway`)과 기차역(`station`). 버스 정류장은 2·3단계에도 넣지 않는다 —
+            // 타일 4장에 713개라 화면이 글자로 덮인다.
+            values = listOf("station", "subway"),
+            textSizeSp = 10.0,
+            alongLine = false,
+        ),
+        PlaceLabelSpec(
+            layerId = "runveal-label-park",
+            minZoom = 13.0,
+            sourceLayer = "park",
+            field = "class",
+            // "큰 공원"을 가를 수 있는 건 국립공원뿐이다 — 도심 대형공원(여의도공원 등)은
+            // `poi.class = park`에만 있고 거기엔 동네 쌈지공원까지 섞여 있어(타일 4장 183개)
+            // 크기로 가를 필드가 없다.
+            values = listOf("national_park"),
+            textSizeSp = 10.0,
+            alongLine = false,
+        ),
+        PlaceLabelSpec(
+            layerId = "runveal-label-river",
+            minZoom = 13.0,
+            sourceLayer = "waterway",
+            field = "class",
+            values = listOf("river"),
+            textSizeSp = 10.0,
+            alongLine = true,
+        ),
+        PlaceLabelSpec(
+            layerId = "runveal-label-peak",
+            minZoom = 13.0,
+            sourceLayer = "mountain_peak",
+            field = "class",
+            values = listOf("peak"),
+            textSizeSp = 10.0,
+            alongLine = false,
+        ),
+        // ── 2단계: 줌 15~ (출발·도착지를 고를 때 쓰는 기준점).
+        PlaceLabelSpec(
+            layerId = "runveal-label-civic",
+            minZoom = 15.0,
+            sourceLayer = "poi",
+            field = "subclass",
+            values = listOf(
+                // 학교·대학 — 유치원(`kindergarten`)은 기준점이 못 되어 뺀다.
+                "school", "university", "college",
+                // 버스터미널 — 정류장(`bus_stop`)과 다른 값이다.
+                "bus_station",
+                // 구청·주민센터 같은 관공서.
+                "government", "townhall", "community_centre",
+                // 도서관 — `books`는 서점이라 뺀다.
+                "library",
+                // 대형마트.
+                "supermarket", "department_store", "mall",
+                // 종합병원 — `clinic`(동네 의원)은 뺀다.
+                "hospital",
+            ),
+            textSizeSp = 9.0,
+            alongLine = false,
+        ),
+        PlaceLabelSpec(
+            layerId = "runveal-label-road",
+            minZoom = 15.0,
+            sourceLayer = "transportation_name",
+            field = "class",
+            // "큰길"만. 스타일의 `highway_name_other`를 다시 켜면 `minor`·`service`·`path`까지
+            // 전부 나와(타일 4장에 808개) 길이 글자에 덮인다. 그래서 상위 등급만 따로 만든다.
+            values = listOf("motorway", "trunk", "primary", "secondary"),
+            textSizeSp = 9.0,
+            alongLine = true,
+        ),
+        // ── 3단계: 줌 16~ (코스가 어디를 지나는지 읽는 구간).
+        PlaceLabelSpec(
+            layerId = "runveal-label-leisure",
+            minZoom = 16.0,
+            sourceLayer = "poi",
+            field = "subclass",
+            values = listOf(
+                // 운동장·경기장.
+                "stadium", "sports_centre", "pitch",
+                // 수영장.
+                "swimming_pool", "swimming",
+                // 관광명소.
+                "attraction", "viewpoint", "theme_park", "aquarium",
+                // 미술관·공연장 — `art`·`artwork`는 작품 하나라 뺀다.
+                "gallery", "arts_centre", "museum", "theatre", "cinema",
+                // 성·유적.
+                "castle", "ruins", "monument",
+                // 종교시설 — "큰"을 가를 필드가 없어 전부 넣는다(타일 4장에 94개로 많지 않다).
+                "christian", "buddhist", "confucian",
+            ),
+            textSizeSp = 9.0,
+            alongLine = false,
+        ),
+        PlaceLabelSpec(
+            layerId = "runveal-label-historic",
+            minZoom = 16.0,
+            sourceLayer = "park",
+            field = "class",
+            // `park` 레이어의 유적(보신각·경교장 등) — 1단계 국립공원과 같은 레이어에 섞여 있다.
+            values = listOf("historic"),
+            textSizeSp = 9.0,
+            alongLine = false,
+        ),
+        PlaceLabelSpec(
+            layerId = "runveal-label-stream",
+            minZoom = 16.0,
+            sourceLayer = "waterway",
+            field = "class",
+            // 작은 하천. `drain`·`ditch`는 이름이 거의 없어 뺀다(타일 4장에 5개 전부 무명).
+            values = listOf("stream", "canal"),
+            textSizeSp = 9.0,
+            alongLine = true,
+        ),
+        // ── 4단계(줌 17~, 지하철 출입구 번호)는 데이터가 없어 넣지 못했다 — 위 KDoc 참고.
+    )
 
     /** 기본 스타일의 vector 소스 ID. [LAYER_BASE_LANDCOVER_GRASS]처럼 새 레이어를 추가할 때 필요하다. */
     const val SOURCE_BASE_STYLE: String = "openmaptiles"

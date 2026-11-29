@@ -174,9 +174,10 @@ internal fun MapLibreMapView(
                         // 그 시점엔 아직 위치 권한이 없는 게 정상이라(아래 LaunchedEffect 주석) 한 번만
                         // 시도하면 그 세션 내내 내 위치가 안 뜬다.
                         BaseStyleLabels.hide(loadedStyle)
-                        // 숨긴 라벨 대신, 줌인에서만 보이는 역·터미널 이름을 얹는다 — 베이스 스타일에
-                        // 정의가 없어서 타일 소스(`poi`)로 레이어를 직접 만든다.
-                        BaseStylePoiLabels.show(loadedStyle, mapColors)
+                        // 숨긴 라벨 대신, 줌 단계별로 장소 이름을 얹는다 — 베이스 스타일에 정의가
+                        // 없어서 타일 소스로 레이어를 직접 만든다. **동 라벨보다 먼저 올리는 게
+                        // 중요하다**(이유는 PlaceLabelLayers 주석의 "라벨 충돌" 참고).
+                        PlaceLabelLayers.show(loadedStyle, mapColors)
                     }
                 }
             }
@@ -263,10 +264,6 @@ internal fun MapLibreMapView(
                 map.setMaxZoomPreference(MAX_ZOOM_UNLIMITED)
             }
         }
-    }
-    // 베이스 POI 라벨은 스타일이 로드될 때 한 번 올리지만, 보기 단위가 바뀌면 줌 범위를 다시 맞춰야 한다.
-    LaunchedEffect(style, overlayLevel, mapColors) {
-        style?.let { BaseStylePoiLabels.show(it, mapColors, overlayLevel) }
     }
     val visitedRoadGeoJson = state.layers[MapConfig.SOURCE_VISITED_ROAD]
     LaunchedEffect(style, visitedRoadGeoJson, mapColors, overlayLevel) {
