@@ -36,10 +36,26 @@ data class SavedCourseItem(
 object IosCourseList {
     private val json = Json
 
-    /** `created_at_epoch_ms` 최신순 — 비어 있으면 화면이 빈 상태를 보여준다. */
-    fun load(): List<SavedCourseItem> =
-        RunvealDatabaseProvider.database.courseQueries.selectAllCourses().executeAsList().map { row ->
+    /**
+     * `created_at_epoch_ms` 최신순 — 비어 있으면 화면이 빈 상태를 보여준다.
+     *
+     * 코스마다 **이미 가본 길 / 아직 안 가본 길**을 갈라서 썸네일과 "새 길" 라벨에 같이 쓴다. 러닝 중
+     * 흰색/금색을 가르는 그 분류기([IosLiveRoadClassifier])를 그대로 쓰므로 **지도와 카드가 같은
+     * 기준**이 된다. 세그먼트 ID가 아니라 폴리라인을 받는 함수라 `course.segment_ids`가 비어 있는
+     * 승격 코스도 똑같이 갈린다.
+     *
+     * **분류기는 하나만 만든다.** 생성할 때마다 `explored_segment` 전건을 메모리에 올리고
+     * (`refreshExploredSegments`) 구간 선 디코딩 캐시도 인스턴스에 쌓인다 — 카드마다 만들면 둘 다
+     * 코스 수만큼 반복된다.
+     *
+     * 호출하는 쪽(Swift `CourseScreen.reload`)이 **메인 스레드 밖**에서 부른다(`Task.detached`) —
+     * 점마다 구간을 찾는 일이라 목록 로드 경로에서 동기로 돌 자리가 아니다.
+     */
+    fun load(): List<SavedCourseItem> {
+        val classifier = IosLiveRoadClassifier().also { it.refreshExploredSegments() }
+        return RunvealDatabaseProvider.database.courseQueries.selectAllCourses().executeAsList().map { row ->
             val path = decodeCoordinates(row.coordinates)
+            val runs = classifier.classifyPaths(listOf(path))
             SavedCourseItem(
                 id = row.id,
                 // 카드·목록 모두 한 줄짜리 자리라 길면 뒤를 줄인다(시안: 최대 10글자).
@@ -54,7 +70,14 @@ object IosCourseList {
                     "ONE_WAY" -> "편도"
                     else -> ""
                 },
-                newRoadLabel = row.new_road_m?.let { "새 길 " + formatKilometers(it.toDouble(), 1) + "km" } ?: "",
+                // **그림과 같은 근거로 센다** — 썸네일에 금색으로 그리는 그 구간들의 길이다. 예전에는
+                // 서버가 준 `new_road_m`을 썼는데, 추천 코스에만 있어서 **승격 코스는 라벨이 비었고**
+                // 달린 뒤에도 값이 그대로여서 그림과 어긋났다. DB는 갱신하지 않고 **보여줄 때 계산**한다.
+                newRoadLabel = if (runs.newRuns.isEmpty()) {
+                    ""
+                } else {
+                    "새 길 " + formatKilometers(runs.newRoadMeters, 1) + "km"
+                },
                 notRunLabel = if (row.last_run_at_epoch_ms == null) "아직 안 달림" else "",
                 hasRun = row.last_run_at_epoch_ms != null,
                 path = path,
@@ -65,11 +88,16 @@ object IosCourseList {
                     points = path,
                     ownerId = row.id,
                     variant = SnapshotVariant.THUMBNAIL,
+                    // **빈 목록이어도 넘긴다**(null이 아니다) — null은 "한 색으로 그려라"는 뜻이고,
+                    // 빈 목록은 "2색으로 그리는데 새 길이 없다"는 뜻이다. 다 가본 코스는 전부
+                    // 흰색으로 그려져야 맞다.
+                    newRoadPaths = runs.newRuns,
                     withStartMarker = true,
                     withEndMarker = row.route_type != "LOOP",
                 ),
             )
         }
+    }
 
     /**
      * 코스 이름을 바꾼다. 공백만 들어오면 아무것도 하지 않는다 — 화면의 "저장" 버튼도 같은 조건으로
