@@ -43,14 +43,6 @@ struct HomeMapOverlayScreen: View {
     /// 한다. 서비스 지역 밖·위치 권한 없음은 false다(정상 상황이라 안내할 게 없다).
     var onDongLoadFailedChange: (Bool) -> Void = { _ in }
 
-    /**
-     줌아웃 하단 요약 카드가 쓸 값 — 지도 가운데 동의 이름·코드와 꼬리표.
-
-     카드는 홈 셸이 그리고(탭 화면 밖) 조회는 여기가 하므로, Android가 홀더로 넘기는 것을 iOS는
-     콜백으로 올린다([onDongLoadFailedChange]와 같은 패턴).
-     */
-    var onSummaryChange: (DongSummary?) -> Void = { _ in }
-
     /// 셸의 "다시 시도"가 올리는 값 — 바뀔 때마다 동 조회를 다시 돌린다(값 자체는 쓰지 않는다).
     /// Swift는 호출 인자 순서가 선언을 따라야 해서, 콜백들을 모으고 이 값을 맨 뒤에 둔다.
     var retryToken: Int = 0
@@ -89,34 +81,7 @@ struct HomeMapOverlayScreen: View {
         overlayHolder.bundle?.query.topDongCode()
     }
 
-    /**
-     셸의 하단 요약 카드가 쓸 값 — **지도를 움직여도 바뀌지 않는다.**
 
-     지도 가운데 동을 따라가게 두면 다른 동네를 둘러보는 동안 "내 동네" 카드가 그 동네 카드로
-     바뀐다. 어디를 보고 있는지는 좌측 상단 위치 라벨이 알려주므로 카드는 **내 기준**에 머문다 —
-     기록이 있으면 탐험률이 가장 높은 동("내 동네"), 없으면 지금 서 있는 동("현위치"). 둘 다
-     없으면 nil이라 카드가 대체 문구를 쓴다(Android `HomePanelDong`과 같은 기준).
-     */
-    private var summary: DongSummary? {
-        let query = overlayHolder.bundle?.query
-        // 이름까지 있어야 쓴다 — 이름을 못 찾으면 코드와 다른 동을 가리키게 된다.
-        if let query, let topCode = query.topDongCode(), let name = query.nameOf(admCd2: topCode) {
-            return DongSummary(
-                dongName: name,
-                dongCode: topCode,
-                // Kotlin `Int`는 Swift에 `Int32`로 넘어온다.
-                ratePercent: Int(query.percentOf(admCd2: topCode)),
-                tagLabel: TabHomeStrings.tagMyDong
-            )
-        }
-        guard let dong = currentDong else { return nil }
-        return DongSummary(
-            dongName: dong.name,
-            dongCode: dong.code,
-            ratePercent: Int(query?.percentOf(admCd2: dong.code) ?? 0),
-            tagLabel: TabHomeStrings.tagCurrentLocation
-        )
-    }
 
     /// 동 이름 뒤(줌아웃)·앞(줌인)에 붙는 꼬리표.
     private var dongTagLabel: String? {
@@ -167,12 +132,6 @@ struct HomeMapOverlayScreen: View {
         .onChange(of: centerDong?.code) { _, code in
             mapState.mainDongCode = code
         }
-        // 카드 값은 **계산된 값 자체**를 기준으로 올린다 — 현재 위치 동이 늦게 오든 탐험률 집계가
-        // 러닝 끝에 갱신되든 한 군데서 잡히고, 클로저가 옛 상태를 읽어 한 박자 늦게 올리는 일도
-        // 없다. `initial: true`로 화면에 들어올 때 한 번 올린다 — 스플래시가 오버레이를 미리
-        // 만들어 둬서 홈에 들어온 뒤로 아무것도 안 바뀌는 경우가 흔한데, 그때 안 올리면 카드가
-        // 빈 채로 남는다.
-        .onChange(of: summary, initial: true) { _, new in onSummaryChange(new) }
         .onDisappear { mapState.mainDongCode = nil }
         // 토글이 정한 보기 단위를 지도에 알린다 — 줌 **레벨**은 더 이상 이걸 정하지 않는다(v2).
         // 셸이 이 값으로 동 경계 묶음과 가본 길 소스를 가른다.
@@ -472,19 +431,6 @@ private struct MapActionButton: View {
                 .foregroundStyle(RunvealTheme.colors.text.secondary)
         }
     }
-}
-
-/**
- 줌아웃 요약 카드가 그릴 값 한 벌 — 카드가 가리키는 동의 이름·탐험률과 꼬리표.
-
- 조회는 홈 지도 오버레이가 하고 카드는 홈 셸이 그리므로, 그 사이를 이 한 덩어리로 넘긴다.
- */
-struct DongSummary: Equatable {
-    let dongName: String
-    let dongCode: String
-    let ratePercent: Int
-    /// "내 동네" / "현위치" / nil — 판정은 오버레이 쪽이 한다(탐험률 집계와 현재 위치를 거기서 안다).
-    let tagLabel: String?
 }
 
 /// 상단 고정 헤더 카드. 아래 모서리만 둥글게(20 — 매칭되는 radius 토큰 없어 하드코딩) 상태 바에 붙는다.

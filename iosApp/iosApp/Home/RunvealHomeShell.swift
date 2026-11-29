@@ -33,9 +33,6 @@ struct RunvealHomeShell: View {
     /// 서버에서 동 이름을 못 받았는지 — 조회는 홈 지도 오버레이가 하고 그 결과만 올려 준다.
     @State private var isDongLoadFailed = false
 
-    /// 줌아웃 요약 카드가 그릴 값 — 같은 이유로 오버레이가 올려 준다.
-    @State private var dongSummary: DongSummary?
-
     /// 앱을 열고 지도를 한 번만 맞췄는지.
     @State private var didInitialFocus = false
     /// "다시 시도"를 눌러 다시 받는 중 — 누른 직후에도 같은 배너가 그대로면 눌린 줄 모른다.
@@ -204,7 +201,6 @@ struct RunvealHomeShell: View {
                 onCreateCourseClick: { navigator.push(.courseRecommend) },
                 onRunStartClick: { requireLocationForRun { navigator.push(.recording) } },
                 onDongLoadFailedChange: { isDongLoadFailed = $0 },
-                onSummaryChange: { dongSummary = $0 },
                 retryToken: serverDataRetryToken
             )
         case .course:
@@ -382,29 +378,6 @@ struct RunvealHomeShell: View {
         // 동 오버레이를 기다리지 않는다 — 진입 기준이 "내 동네"에서 **현재 위치**로 바뀌면서
         // 탐험률 집계가 필요 없어졌다.
         HomeCamera.moveToEntry(mapState)
-    }
-
-    @ViewBuilder
-    /// **v2에서 쓰이지 않는다** — 줌아웃 전용 하단 패널이 사라지면서 띄울 자리가 없어졌다.
-    /// 지우지 않고 두는 건 줌아웃 패널이 되살아날 여지가 남아서다([bottomBar] 주석).
-    private var summaryCard: some View {
-        let summary = dongSummary
-        // `>`는 **카드가 가리키는 동**을 가운데 두고 줌인한다 — 지도를 어디로 끌어 뒀든 상관없다
-        // (카드는 지도를 따라가지 않으므로, 지금 화면 중심으로 줌인하면 엉뚱한 동네로 간다).
-        // 경계를 못 받은 동이면 좌표가 없어 아이콘을 그리지 않는다.
-        let chevronTarget: LatLon? = summary.flatMap { card in
-            mapData.overlay?.query.centerOf(admCd2: card.dongCode)
-        }
-        let onChevronClick: (() -> Void)? = chevronTarget.map { target in
-            { mapState.moveTo(center: target, zoom: RunvealMapConfig.homeZoomIn) }
-        }
-        RunvealSummaryCard(
-            dongName: summary?.dongName ?? HomeStrings.summaryMyDong,
-            ratePercent: summary?.ratePercent ?? 0,
-            tagLabel: summary?.tagLabel,
-            onClick: {},
-            onChevronClick: onChevronClick
-        )
     }
 
     private var locationOffBanner: AnyView? {
