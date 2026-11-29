@@ -19,7 +19,6 @@ import com.sloth.runveal.core.map.MapOverlayLevel
 import com.sloth.runveal.dong.DongExploreRate
 import com.sloth.runveal.network.dong.CurrentDongHolder
 import com.sloth.runveal.feature.tabhome.R
-import com.sloth.runveal.tabhome.component.TOGGLE_INDEX_DONG
 import com.sloth.runveal.tabhome.component.TOGGLE_INDEX_ROAD
 import com.sloth.runveal.tabhome.component.ZoomedInMapOverlay
 
@@ -45,9 +44,9 @@ internal fun HomeMapOverlayScreen(
     LaunchedEffect(retryRequests) { viewModel.loadCurrentDong(context) }
     // 패널은 줌과 무관하게 한 가지(줌인 모양)다 — 줌으로 갈리던 분기를 없앴다.
     //
-    // 기본값은 동네 단위 — 앱을 열면 탐험률이 가장 높은 동으로 포커스하는 기존 흐름이 동 단위
-    // 보기라, 길 단위로 시작하면 첫 화면이 달라진다.
-    var selectedToggleIndex by remember { mutableIntStateOf(TOGGLE_INDEX_DONG) }
+    // 기본은 **길 단위**다 — 사양서 제목이 "A3-1 홈 · 길 단위 (기본)"이고 진입 경로(내 동네 중심
+    // 줌 16)도 길 단위 기준이다. 그래서 앱을 열면 바로 길 단위 줌 범위(12~19)가 걸린다.
+    var selectedToggleIndex by remember { mutableIntStateOf(TOGGLE_INDEX_ROAD) }
 
     // 카메라가 멈출 때마다 지도 가운데 동을 다시 묻는다 — mapState.currentCenter는 멈출 때만
     // 바뀌므로(OnCameraIdle) 끌고 있는 동안에는 요청이 나가지 않는다.
