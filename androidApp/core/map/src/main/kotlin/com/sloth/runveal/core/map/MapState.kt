@@ -244,6 +244,38 @@ class MapState(
     }
 
     /**
+     * 현재 위치로 옮기되 **위치를 못 받으면 [fallbackCenter]로** 간다(줌은 둘 다 [zoom]).
+     *
+     * 홈 진입(A3-1)처럼 "일단 어딘가는 보여줘야" 하는 자리에서 쓴다 — [recenterToCurrentLocation]은
+     * 위치가 없으면 조용히 아무 일도 하지 않아서 줌도 그대로 남는다.
+     */
+    fun recenterToCurrentLocationOrFallback(zoom: Double, fallbackCenter: LatLon) {
+        recenterZoom = zoom
+        recenterFallbackCenter = fallbackCenter
+        recenterRequestId++
+    }
+
+    /**
+     * [recenterToCurrentLocationOrFallback]이 쓸 폴백 좌표 — null이면 폴백 없이 조용히 넘어간다
+     * ([recenterToCurrentLocation]의 기존 동작).
+     */
+    var recenterFallbackCenter: LatLon? by mutableStateOf(null)
+
+    /**
+     * 보기 단위를 **길 단위로 되돌려 달라**는 요청 번호 — 하단 GNB "홈"을 누르면 올라간다.
+     *
+     * 토글 상태는 `feature:tab-home`이 들고 있어서 여기서 직접 바꿀 수 없다. 이 번호가 바뀌면
+     * 그쪽이 토글을 길 단위로 맞추고, 그 결과 [overlayLevel]이 Road가 된다.
+     */
+    var roadScaleResetRequestId: Int by mutableIntStateOf(0)
+        private set
+
+    /** 하단 GNB "홈"에서 호출 — 자세한 이유는 [roadScaleResetRequestId] 참고. */
+    fun requestRoadScaleReset() {
+        roadScaleResetRequestId++
+    }
+
+    /**
      * 현재 위치를 계속 따라가는 카메라 추적을 켠다(러닝 중 지도). 방위는 북쪽으로 고정이다 —
      * 달리는 방향으로 지도가 돌면 길을 알아보기 어렵다.
      *

@@ -402,7 +402,13 @@ internal fun MapLibreMapView(
     // "내 위치" 버튼 요청으로 보고 다시 추적한다.
     LaunchedEffect(state.recenterRequestId, liveMap) {
         if (state.recenterRequestId == 0) return@LaunchedEffect
-        liveMap?.let { CurrentLocationLayer.recenter(it, state.recenterZoom) }
+        val map = liveMap ?: return@LaunchedEffect
+        if (CurrentLocationLayer.recenter(map, state.recenterZoom)) return@LaunchedEffect
+        // 위치를 못 받았다 — 폴백을 준 호출(홈 진입)만 그 자리로 옮기고, 안 준 호출("내 위치"
+        // 버튼)은 예전처럼 조용히 넘어간다.
+        val fallback = state.recenterFallbackCenter ?: return@LaunchedEffect
+        val zoom = state.recenterZoom ?: map.cameraPosition.zoom
+        map.animateCamera(CameraUpdateFactory.newLatLngZoom(fallback.toMapLibreLatLng(), zoom))
     }
     // 0은 초기값(= 아직 요청 안 함) — [MapState.moveTo]가 호출될 때만 카메라를 옮긴다.
     LaunchedEffect(state.moveToRequestId, liveMap) {

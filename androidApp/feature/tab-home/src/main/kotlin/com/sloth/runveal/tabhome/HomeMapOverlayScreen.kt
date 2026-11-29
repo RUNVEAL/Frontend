@@ -48,6 +48,13 @@ internal fun HomeMapOverlayScreen(
     // 줌 16)도 길 단위 기준이다. 그래서 앱을 열면 바로 길 단위 줌 범위(12~19)가 걸린다.
     var selectedToggleIndex by remember { mutableIntStateOf(TOGGLE_INDEX_ROAD) }
 
+    // 하단 GNB "홈"을 누르면 보기 단위도 길 단위로 되돌린다 — 요청은 Map Shell(feature:home)이
+    // mapState로 올리고(토글 상태는 이 화면이 들고 있어서 직접 못 바꾼다), 여기서 받아 맞춘다.
+    LaunchedEffect(mapState.roadScaleResetRequestId) {
+        if (mapState.roadScaleResetRequestId == 0) return@LaunchedEffect
+        selectedToggleIndex = TOGGLE_INDEX_ROAD
+    }
+
     // 카메라가 멈출 때마다 지도 가운데 동을 다시 묻는다 — mapState.currentCenter는 멈출 때만
     // 바뀌므로(OnCameraIdle) 끌고 있는 동안에는 요청이 나가지 않는다.
     LaunchedEffect(mapState.currentCenter) {

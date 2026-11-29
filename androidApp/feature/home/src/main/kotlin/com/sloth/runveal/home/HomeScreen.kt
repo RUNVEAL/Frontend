@@ -262,7 +262,12 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
      */
     val topExploredDongCode = overlayBundle?.dongPercents?.let(DongExploreRate::topDongCode)
 
-    /** 내 동네(탐험률이 가장 높은 동) 중심 — 오버레이 묶음의 경계에서 뽑는다. 기록이 없으면 null. */
+    /**
+     * 내 동네(탐험률이 가장 높은 동) 중심 — 오버레이 묶음의 경계에서 뽑는다. 기록이 없으면 null.
+     *
+     * **지금 읽는 곳이 없다.** 홈 진입 기준이 "내 동네"에서 "내 위치"로 바뀌면서(사용자 결정,
+     * 사양서 A3-1을 덮음) 쓰이지 않게 됐다 — 되살릴 수 있게 남겨 뒀다.
+     */
     val myDongCenter = remember(overlayBundle, topExploredDongCode) {
         val bundle = overlayBundle ?: return@remember null
         val code = topExploredDongCode ?: return@remember null
@@ -270,17 +275,21 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
     }
 
     /**
-     * A3-1 진입 — **내 동네 중심에 줌 16**([MapConfig.ROAD_SCALE_ENTRY_ZOOM]). 앱 실행과 하단 GNB
+     * 홈 진입 — **내 위치 중심에 줌 16**([MapConfig.ROAD_SCALE_ENTRY_ZOOM]). 앱 실행과 하단 GNB
      * "홈"이 같은 동작이라 한 곳에 모아 둔다.
      *
-     *  - 기록이 없어 내 동네를 모르면 현위치로.
-     *  - 위치도 못 받으면 아무 일도 없다 — `recenterToCurrentLocation`이 조용히 무시되므로 지도가
-     *    초기 좌표([MapConfig.SEOUL_CITY_HALL])에 그대로 남는다.
+     * 위치를 못 받으면(첫 실행에서 권한 창이 떠 있는 동안이 그렇다) 지도 기본 좌표
+     * ([MapConfig.SEOUL_CITY_HALL])로 간다 — **줌은 폴백에서도 16이다.** 위치만 달라지고 줌은 안 바뀐다.
+     *
+     * 사양서 A3-1은 "내 동네 중심"이었는데 사용자가 "내 위치"로 바꿨다. 그래서 폴백 순서가
+     * 뒤집혔다 — 전에는 `내 동네 → 현위치`였고 지금은 `현위치 → 지도 기본 좌표`다([myDongCenter]는
+     * 이제 진입 기준에서 빠진다).
      */
     fun focusHomeEntry() {
-        val center = myDongCenter
-        if (center != null) mapState.moveTo(center, MapConfig.ROAD_SCALE_ENTRY_ZOOM)
-        else mapState.recenterToCurrentLocation(zoom = MapConfig.ROAD_SCALE_ENTRY_ZOOM)
+        mapState.recenterToCurrentLocationOrFallback(
+            zoom = MapConfig.ROAD_SCALE_ENTRY_ZOOM,
+            fallbackCenter = MapConfig.SEOUL_CITY_HALL,
+        )
     }
 
     /**
@@ -331,6 +340,12 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
      * 토글 자체는 다른 모듈(`feature:tab-home`)에 있어서 `mapState.overlayLevel`의 변화로 읽는다.
      */
     var roadScaleCamera by remember { mutableStateOf<Pair<LatLon, Double>?>(null) }
+
+    /**
+     * 하단 GNB "홈"이 누른 진입을 기다리는 중인지 — 보기 단위가 길 단위로 바뀐 **뒤에** 카메라를
+     * 옮겨야 해서 한 박자 미룬다(이유는 [onSelectTabFromGnb] 주석).
+     */
+    var pendingHomeEntryFocus by remember { mutableStateOf(false) }
     var previousOverlayLevel by remember { mutableStateOf<MapOverlayLevel?>(null) }
     LaunchedEffect(mapState.overlayLevel) {
         val previous = previousOverlayLevel
@@ -347,8 +362,12 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
             }
             // 길 단위로 돌아왔다 — 기억한 자리로, 없으면 진입과 같은 자리로.
             previous == MapOverlayLevel.Dong && current == MapOverlayLevel.Road -> {
-                val saved = roadScaleCamera
-                if (saved != null) mapState.moveTo(saved.first, saved.second) else focusHomeEntry()
+                // GNB "홈"이 되돌린 경우는 내 위치로 가야 하므로 복원하지 않는다 — 위
+                // pendingHomeEntryFocus effect가 맡는다. 토글 [길 단위]를 직접 누른 경우만 복원이다.
+                if (!pendingHomeEntryFocus) {
+                    val saved = roadScaleCamera
+                    if (saved != null) mapState.moveTo(saved.first, saved.second) else focusHomeEntry()
+                }
             }
             else -> Unit
         }
@@ -477,7 +496,22 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
      */
     val onSelectTabFromGnb: (Int) -> Unit = { index ->
         onSelectTab(index)
-        if (index == 0) focusHomeEntry()
+        if (index == 0) {
+            // 보기 단위를 **먼저** 길 단위로 되돌린다 — 동네 단위 상한(15.9)이 걸린 상태로 카메라를
+            // 옮기면 진입 줌 16이 그 상한에 잘려 어중간한 자리(15.9 + 동네 단위 토글)가 된다.
+            // 토글은 feature:tab-home이 들고 있어 요청만 올리고, 길 단위가 된 뒤에 카메라를
+            // 옮긴다(아래 pendingHomeEntryFocus).
+            mapState.requestRoadScaleReset()
+            pendingHomeEntryFocus = true
+        }
+    }
+
+    // 길 단위가 된 다음에 홈 진입 카메라를 적용한다 — 이미 길 단위였다면 그 자리에서 바로 돈다.
+    LaunchedEffect(mapState.overlayLevel, pendingHomeEntryFocus) {
+        if (!pendingHomeEntryFocus) return@LaunchedEffect
+        if (mapState.overlayLevel != MapOverlayLevel.Road) return@LaunchedEffect
+        pendingHomeEntryFocus = false
+        focusHomeEntry()
     }
 
     CompositionLocalProvider(
