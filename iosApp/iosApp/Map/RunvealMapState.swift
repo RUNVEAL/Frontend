@@ -44,17 +44,6 @@ final class RunvealMapState: ObservableObject {
 
     @Published private(set) var currentZoom: Double
 
-    /**
-     **[임시] 줌 임계값 튜닝용 표시값** — 카메라가 **움직이는 동안에도** 갱신되는 줌.
-
-     동네 단위 진입 줌을 얼마로 둘지 눈으로 보고 고르려고 넣었다. 값이 정해지면 **이 커밋을 되돌린다**
-     — 이 프로퍼티, [updateLiveZoom], 홈 오버레이의 표시가 한 커밋에 모여 있다.
-
-     [currentZoom]과 따로 두는 이유: 그쪽은 **멈춘 자리**의 값이고, 그 값을 보고 서버를 부르는 쪽
-     (홈의 지도 중심 행정동)이 있어서 매 프레임 갱신하면 요청이 쏟아진다. 표시 전용으로 하나 더 둔다.
-     */
-    @Published private(set) var liveZoom: Double
-
     /// 카메라가 **멈춘** 자리의 중심 좌표. 움직이는 동안에는 갱신하지 않는다 — 매 프레임 바뀌면
     /// 이 값을 보고 서버를 부르는 쪽(홈의 지도 중심 행정동)이 요청을 쏟아낸다.
     @Published private(set) var currentCenter: LatLon
@@ -133,7 +122,6 @@ final class RunvealMapState: ObservableObject {
         self.initialCenter = initialCenter
         self.initialZoom = initialZoom
         self.currentZoom = initialZoom
-        self.liveZoom = initialZoom
         self.currentCenter = initialCenter
     }
 
@@ -274,12 +262,6 @@ final class RunvealMapState: ObservableObject {
     func updateZoom(_ zoom: Double) {
         guard abs(zoom - currentZoom) > 0.0001 else { return }
         currentZoom = zoom
-    }
-
-    /// **[임시]** 줌 임계값 튜닝용 표시값을 갱신한다 — 이동 **중에도** 불린다. [liveZoom] 참고.
-    func updateLiveZoom(_ zoom: Double) {
-        guard abs(zoom - liveZoom) > 0.0001 else { return }
-        liveZoom = zoom
     }
 
     /// "내 위치" 버튼 등에서 호출 — 위치 권한/서비스가 꺼져 있으면 지도 뷰가 조용히 무시한다.

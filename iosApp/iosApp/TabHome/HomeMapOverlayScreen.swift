@@ -103,7 +103,6 @@ struct HomeMapOverlayScreen: View {
             exploredKm: exploredKm,
             totalKm: totalKm,
             selectedToggleIndex: selectedToggleIndex,
-            liveZoom: mapState.liveZoom,
             onToggleSelect: { selectedToggleIndex = $0 },
             onDongClick: {},
             onCreateCourseClick: onCreateCourseClick,
@@ -281,8 +280,6 @@ private struct ZoomedInMapOverlay: View {
     let exploredKm: Double
     let totalKm: Double
     let selectedToggleIndex: Int
-    /// **[임시]** 줌 임계값 튜닝용 표시값 — [ZoomLevelBadge] 참고.
-    let liveZoom: Double
     let onToggleSelect: (Int) -> Void
     let onDongClick: () -> Void
     let onCreateCourseClick: () -> Void
@@ -302,16 +299,11 @@ private struct ZoomedInMapOverlay: View {
                     totalKm: totalKm,
                     onClick: onDongClick
                 )
-                // **[임시]** 토글과 줌 표시를 나란히 둔다. 여백은 **묶은 쪽**에 걸어서 토글의
-                // 위치가 그대로 유지되게 한다 — 디자인시스템 토글 자체는 건드리지 않는다.
-                HStack(alignment: .center, spacing: RunvealSpacing.space8) {
-                    RunvealSegmentedToggle(
-                        options: [TabHomeStrings.toggleScaleRoad, TabHomeStrings.toggleScaleDong],
-                        selectedIndex: selectedToggleIndex,
-                        onSelect: onToggleSelect
-                    )
-                    ZoomLevelBadge(zoom: liveZoom)
-                }
+                RunvealSegmentedToggle(
+                    options: [TabHomeStrings.toggleScaleRoad, TabHomeStrings.toggleScaleDong],
+                    selectedIndex: selectedToggleIndex,
+                    onSelect: onToggleSelect
+                )
                 .padding(.leading, RunvealLayout.marginScreen)
                 Spacer()
             }
@@ -434,36 +426,5 @@ private struct ExploreSummaryCard: View {
         .background {
             shape.fill(colors.surface.raised).ignoresSafeArea(edges: .top)
         }
-    }
-}
-
-/**
- **[임시] 줌 임계값 튜닝용 표시.** 지금 지도 줌을 소수 둘째 자리까지 보여준다.
-
- 동네 단위 진입 줌(15.0)이 아직 높다는 피드백에 **적정값을 눈으로 보고 고르려고** 넣었다. 값이
- 정해지면 **이 커밋을 되돌린다** — 관련 변경이 한 커밋에 모여 있다(`RunvealMapState.liveZoom`,
- `RunvealMap`의 읽기 두 줄, 이 뷰와 호출부).
-
- **`#if DEBUG`로 가리지 않는다** — 확인은 CI가 만든 빌드로 하므로 디버그 전용이면 보이지 않는다.
-
- 색·글꼴에 디자인시스템 토큰을 쓰지 않는다. 지도 위에서 읽히기만 하면 되는 임시 표시이고, 지울 때
- 토큰 쪽에 흔적이 남지 않는 편이 낫다. 숫자는 **고정폭**으로 둔다(`monospacedDigit`) — 이동 중 매
- 프레임 갱신되는데 글자 폭이 흔들리면 배지가 덜덜 떨린다.
- */
-private struct ZoomLevelBadge: View {
-    let zoom: Double
-
-    var body: some View {
-        Text(String(format: "%.2f", zoom))
-            .font(.system(size: 13, weight: .semibold).monospacedDigit())
-            .foregroundStyle(.white)
-            .padding(.horizontal, RunvealSpacing.space8)
-            .padding(.vertical, RunvealSpacing.space4)
-            .background(
-                RoundedRectangle(cornerRadius: RunvealSpacing.space8, style: .continuous)
-                    .fill(Color.black.opacity(0.6))
-            )
-            // 표시 전용이라 보조 기술에는 노출하지 않는다 — 임시 디버그 값이다.
-            .accessibilityHidden(true)
     }
 }

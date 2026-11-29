@@ -182,8 +182,6 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
         func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
             state.updateZoom(mapView.zoomLevel)
             state.updateRegionLevel(forZoom: mapView.zoomLevel)
-            // **[임시]** 멈춘 값으로 한 번 더 확정한다 — 이동 중 갱신이 거른 마지막 프레임을 메운다.
-            state.updateLiveZoom(mapView.zoomLevel)
             // 멈춘 자리의 중심 — 홈이 이 값으로 "지금 지도 가운데 보이는 행정동"을 묻는다.
             let center = mapView.centerCoordinate
             state.updateCenter(LatLon(lat: center.latitude, lon: center.longitude))
@@ -236,10 +234,6 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
                 // 쪽이 그 값을 쓴다. 여기서 실시간으로 바꾸면 핀치 내내 서버 요청이 나간다.
                 state.updateRegionLevel(forZoom: mapView.zoomLevel)
             }
-            // **[임시]** 줌 임계값 튜닝용 표시값 — 제스처 판정 **밖**에 둬서 앱이 옮기는 애니메이션
-            // 중에도 숫자가 따라간다(진입 줌이 어디서 멈추는지 보는 게 목적이다). 읽기만 하므로 위
-            // 제스처 가드에는 영향이 없다. 값이 정해지면 이 줄도 같이 되돌린다.
-            state.updateLiveZoom(mapView.zoomLevel)
             refreshMarkerPositions()
         }
 
