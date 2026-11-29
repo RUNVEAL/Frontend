@@ -133,8 +133,8 @@ internal fun MapLibreMapView(
                     //
                     // 단 **사용자 제스처일 때만** 본다. 앱이 옮기는 카메라(동네 단위 진입 애니메이션
                     // 등)는 중간 줌을 지나가는데, 그걸 보면 진입 직전에 맞춘 단계
-                    // ([MapState.resetRegionTierToDong])를 그 자리에서 되돌려 버린다 — 12.x를 지나는
-                    // 동안 시·군·구로 내려갔다가 13.0을 넘으며 돌아오는 식이라 리셋이 무의미해진다.
+                    // ([MapState.resetRegionTierToDong])를 그 자리에서 되돌려 버린다 — 전환 줌 아래를
+                    // 지나는 동안 시·군·구로 내려갔다가 다시 올라오는 식이라 리셋이 무의미해진다.
                     map.addOnCameraMoveListener {
                         if (cameraMovedByGesture.get()) state.updateRegionTier(map.cameraPosition.zoom)
                     }

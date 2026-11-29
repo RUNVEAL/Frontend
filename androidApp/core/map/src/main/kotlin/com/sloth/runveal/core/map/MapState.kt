@@ -30,7 +30,8 @@ enum class MapOverlayLevel { Road, Dong }
 /**
  * 동네 단위에서 지금 보여주는 행정 단계. 읍·면·동과 시·군·구 사이는 **히스테리시스**로 오간다 —
  * 내려갈 때와 올라갈 때 기준 줌이 달라서([MapConfig.SIGUNGU_SHOW_ZOOM] / [MapConfig.DONG_RESTORE_ZOOM])
- * 레이어의 min/maxZoom으로는 표현할 수 없고, 이렇게 상태로 들고 있어야 한다.
+ * **고정된** min/maxZoom 하나로는 표현할 수 없다. 그래서 지금 단계를 상태로 들고, 그 단계에 따라
+ * 레이어의 경계 줌을 옮긴다(`dongLayerMinZoom`·`sigunguLayerMaxZoom`).
  *
  * 시·도 단계는 아직 사양이 비어 있어 [MapConfig.SIDO_SWITCH_ZOOM] 기준의 레이어 줌 범위를 그대로 쓴다 —
  * 그래서 여기에 단계가 없다.
@@ -128,11 +129,12 @@ class MapState(
     /**
      * 동네 단위로 들어올 때 단계를 읍·면·동으로 되돌린다 — **카메라를 옮기기 전에** 부른다.
      *
-     * 두 가지를 같이 없앤다.
-     *  - 길 단위에서 12.0~[MapConfig.SIGUNGU_SHOW_ZOOM]을 보고 있었다면 [regionTier]가 시·군·구로
-     *    내려가 있어서, 진입 직후 시·군·구 경계가 비친다.
-     *  - 진입 줌이 정확히 [MapConfig.DONG_RESTORE_ZOOM]으로 잘리면 읍·면·동 하한과 시·군·구 상한이
-     *    같은 값이 되어 어느 쪽이 보일지 모호하다.
+     * 직전에 동네 단위에서 시·군·구까지 축소해 뒀다면 [regionTier]가 그 단계로 남아 있을 수 있고,
+     * 그러면 진입 직후 시·군·구 경계가 비친다. 들어오기 전에 못 박아 두면 그 깜빡임이 없다.
+     *
+     * 길 단위를 거쳐 들어오는 경로에서는 지금 당장 문제가 안 된다 — 길 단위 하한
+     * ([MapConfig.ROAD_SCALE_MIN_ZOOM])이 [MapConfig.SIGUNGU_SHOW_ZOOM]보다 위라 거기서는 단계가
+     * 내려가지 않는다. 다만 그 두 값의 관계가 바뀌면 다시 문제가 되는 자리라 방어로 남긴다.
      */
     fun resetRegionTierToDong() {
         regionTier = RegionTier.Dong
