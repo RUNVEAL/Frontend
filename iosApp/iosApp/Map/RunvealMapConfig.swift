@@ -30,7 +30,7 @@ enum RunvealMapConfig {
     static var dongScaleMaxZoom: Double { config.DONG_SCALE_MAX_ZOOM }
     /// 동네 단위 진입 줌을 자르는 하한과, 동을 못 찾았을 때 쓰는 값.
     static var dongScaleEntryMinZoom: Double { config.DONG_SCALE_ENTRY_MIN_ZOOM }
-    static var dongScaleEntryFallbackZoom: Double { config.DONG_SCALE_ENTRY_FALLBACK_ZOOM }
+    static var dongScaleEntryZoom: Double { config.DONG_SCALE_ENTRY_ZOOM }
     /// 읍·면·동 ↔ 시·군·구 히스테리시스 — 지금 단계에 따라 이 둘 중 하나가 임계값이 된다.
     static var sigunguShowZoom: Double { config.SIGUNGU_SHOW_ZOOM }
     static var dongRestoreZoom: Double { config.DONG_RESTORE_ZOOM }

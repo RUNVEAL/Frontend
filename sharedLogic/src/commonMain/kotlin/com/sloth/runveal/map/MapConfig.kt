@@ -53,12 +53,20 @@ object MapConfig {
     const val DONG_SCALE_MAX_ZOOM: Double = 15.9
 
     /**
-     * 동네 단위로 들어올 때 — 직전 길 단위 중심이 속한 동 경계에 맞춘 줌을
-     * [DONG_SCALE_ENTRY_MIN_ZOOM]~[DONG_SCALE_MAX_ZOOM]으로 자른다. 동을 못 찾으면
-     * [DONG_SCALE_ENTRY_FALLBACK_ZOOM]을 쓴다.
+     * 동네 단위로 들어올 때 맞추는 줌 — **보던 자리는 그대로 두고 줌만** 이 값으로 바꾼다.
+     *
+     * 사용자 결정으로 사양서의 "직전 중심이 속한 동 전체 + 주변 동 일부가 보이도록"을 덮었다 —
+     * 중심을 옮기지 않으니 보고 있던 곳에서 축척만 동네 단위로 바뀐다.
+     */
+    const val DONG_SCALE_ENTRY_ZOOM: Double = 14.5
+
+    /**
+     * 읍·면·동 구간의 하한(사양 "13.0~15.9"의 아래쪽).
+     *
+     * **지금 읽는 곳이 없다.** 진입 줌을 이 값으로 자르던 코드가 위 [DONG_SCALE_ENTRY_ZOOM] 고정으로
+     * 바뀌었다 — 구간의 뜻 자체는 남아 있어서(13.0 아래는 시·군·구로 가는 쪽) 지우지 않고 둔다.
      */
     const val DONG_SCALE_ENTRY_MIN_ZOOM: Double = 13.0
-    const val DONG_SCALE_ENTRY_FALLBACK_ZOOM: Double = 14.5
 
     /**
      * 읍·면·동 ↔ 시·군·구 전환 **히스테리시스**. 축소하다 [SIGUNGU_SHOW_ZOOM] 이하가 되면 시·군·구로

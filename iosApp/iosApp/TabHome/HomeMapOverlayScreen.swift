@@ -260,7 +260,7 @@ struct HomeMapOverlayScreen: View {
     private func moveToDongScaleEntry() {
         mapState.moveTo(
             center: mapState.currentCenter,
-            zoom: RunvealMapConfig.dongScaleEntryFallbackZoom
+            zoom: RunvealMapConfig.dongScaleEntryZoom
         )
     }
 
