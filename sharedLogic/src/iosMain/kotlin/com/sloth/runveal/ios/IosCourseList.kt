@@ -29,6 +29,18 @@ data class SavedCourseItem(
 )
 
 /**
+ * [IosCourseList.load]가 한 번에 돌려주는 것 — 목록과 **그때의 적립 리비전**.
+ *
+ * 리비전을 같이 내보내는 이유: 썸네일 디스크 캐시 키에 "가본 길" 상태가 안 들어가서, 적립이 바뀌면
+ * 호출하는 쪽이 캐시를 비워야 한다(`CourseSnapshotRenderer.invalidateCourseThumbnailsIfCoverageChanged`).
+ * 목록을 읽을 때 분류기가 이미 적립을 메모리에 올리므로 **여기서 꺼내면 추가 비용이 없다**.
+ */
+data class SavedCourseList(
+    val items: List<SavedCourseItem>,
+    val coverageRevision: Long,
+)
+
+/**
  * "내 코스" 탭이 보여줄 저장한 코스 목록 — Android `CourseListViewModel`의 DB 조회·포맷 부분에 해당한다.
  *
  * SQLDelight가 만든 쿼리 타입을 Swift가 직접 다루지 않게 Kotlin에서 끝낸다.
@@ -50,10 +62,21 @@ object IosCourseList {
      *
      * 호출하는 쪽(Swift `CourseScreen.reload`)이 **메인 스레드 밖**에서 부른다(`Task.detached`) —
      * 점마다 구간을 찾는 일이라 목록 로드 경로에서 동기로 돌 자리가 아니다.
+     *
+     * ---
+     * **달려 본 적 없는 지역의 코스는 전부 금색(새 길)으로 보인다 — 알고 감수한 동작이다.**
+     *
+     * 판정 기준인 로컬 도로 구간 인덱스(`road_segment`)가 **전국이 아니라 시·군·구 단위**로 들어오고,
+     * 받아 오는 때가 **러닝을 끝냈거나 기록을 가져왔을 때뿐**이다(`RoadSegmentIndexImporter`). 그래서
+     * 그 구에서 달린 적이 없으면 후보 구간이 0개이고, [IosLiveRoadClassifier]는 올라탈 구간을 못
+     * 찾으면 "안 가본 길"로 본다. 한 번도 달리지 않은 사용자에게는 **모든 코스가 전부 금색**이다.
+     *
+     * 버그가 아니다 — 가본 적이 없으니 "새 길"이 틀린 표시도 아니고, 신규 사용자에겐 실제로 전부
+     * 새 길이다. 여기까지 파 들어온 사람이 다시 확인하지 않도록 적어 둔다.
      */
-    fun load(): List<SavedCourseItem> {
+    fun load(): SavedCourseList {
         val classifier = IosLiveRoadClassifier().also { it.refreshExploredSegments() }
-        return RunvealDatabaseProvider.database.courseQueries.selectAllCourses().executeAsList().map { row ->
+        val items = RunvealDatabaseProvider.database.courseQueries.selectAllCourses().executeAsList().map { row ->
             val path = decodeCoordinates(row.coordinates)
             val runs = classifier.classifyPaths(listOf(path))
             SavedCourseItem(
@@ -73,11 +96,14 @@ object IosCourseList {
                 // **그림과 같은 근거로 센다** — 썸네일에 금색으로 그리는 그 구간들의 길이다. 예전에는
                 // 서버가 준 `new_road_m`을 썼는데, 추천 코스에만 있어서 **승격 코스는 라벨이 비었고**
                 // 달린 뒤에도 값이 그대로여서 그림과 어긋났다. DB는 갱신하지 않고 **보여줄 때 계산**한다.
-                newRoadLabel = if (runs.newRuns.isEmpty()) {
-                    ""
-                } else {
-                    "새 길 " + formatKilometers(runs.newRoadMeters, 1) + "km"
-                },
+                //
+                // **0으로 보일 값이면 줄을 뺀다** — "새 길 0.0km"는 정보가 아니다(기록 목록·Android도
+                // 같다). 기준을 "0m"이 아니라 **"표시했을 때 0"**으로 둬서, 표시 자릿수(소수 1자리)
+                // 때문에 0.0으로 보이는 50m 미만도 같이 걸러진다. 자릿수가 바뀌어도 따라간다.
+                newRoadLabel = formatKilometers(runs.newRoadMeters, 1)
+                    .takeIf { it != formatKilometers(0.0, 1) }
+                    ?.let { "새 길 ${it}km" }
+                    ?: "",
                 notRunLabel = if (row.last_run_at_epoch_ms == null) "아직 안 달림" else "",
                 hasRun = row.last_run_at_epoch_ms != null,
                 path = path,
@@ -97,6 +123,9 @@ object IosCourseList {
                 ),
             )
         }
+        // 목록을 다 만든 **뒤에** 읽는다 — 분류 중에 적립이 바뀌지는 않지만, 이 값이 "이 목록을
+        // 그릴 때 쓴 적립 상태"를 가리켜야 호출하는 쪽의 비교가 맞는다.
+        return SavedCourseList(items = items, coverageRevision = classifier.coverageRevision())
     }
 
     /**

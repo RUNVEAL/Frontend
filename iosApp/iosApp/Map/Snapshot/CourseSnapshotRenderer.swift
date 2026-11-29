@@ -111,6 +111,31 @@ final class CourseSnapshotRenderer {
         CourseSnapshotDiskCache.deleteThumbnails(ownerIds: ownerIds)
     }
 
+    /**
+     적립 리비전이 지난번과 다르면 코스 썸네일 캐시를 비운다 — 같으면 아무것도 하지 않는다.
+
+     **러닝 종료 훅을 쓰지 않는 이유**: 적립이 바뀌는 길이 여럿이다(러닝 종료, 기록 가져오기, 기록
+     삭제 뒤 커버리지 재생성). 한 군데만 빠뜨리면 옛 그림이 조용히 남는다. 목록을 읽을 때마다
+     **결과를 보고 판단**하면 그 길들을 일일이 알 필요가 없다.
+
+     리비전은 `UserDefaults` 한 키에 둔다 — 값 하나뿐이라 DB를 쓸 이유가 없다. Android는 자기
+     `app_setting` 테이블에 두는데, **서로 보지 않는 값**이라 저장 위치가 달라도 무해하다.
+     */
+    func invalidateCourseThumbnailsIfCoverageChanged(revision: Int64, ownerIds: [String]) {
+        let defaults = UserDefaults.standard
+        // `Int`로 넣고 꺼낸다 — `UserDefaults`에 `Int64` 전용 오버로드가 없어서 `Int64`를 그대로
+        // 쓰면 `Any?` 쪽으로 넘어가 암묵 브리징에 기대게 된다. 64비트 iOS에서 `Int`는 `Int64`와
+        // 같은 폭이라 값이 깎이지 않는다.
+        let current = Int(revision)
+        // 저장된 값이 없으면 0이 나온다. 적립이 아예 없는 사용자는 리비전도 0이라 그대로 건너뛴다 —
+        // 그릴 때 쓴 적립이 없으니 묵은 그림도 없다.
+        guard defaults.integer(forKey: Self.coverageRevisionKey) != current else { return }
+        invalidateCourseThumbnails(ownerIds: ownerIds)
+        defaults.set(current, forKey: Self.coverageRevisionKey)
+    }
+
+    private static let coverageRevisionKey = "course_thumbnail_coverage_revision"
+
     private static var pixelRatio: CGFloat { UIScreen.main.scale }
 
     // MARK: - 렌더링
@@ -180,7 +205,7 @@ final class CourseSnapshotRenderer {
         scale: CGFloat
     ) -> UIImage {
         let colors = RunvealTheme.colors
-        let baseColor = UIColor(request.isRunRoute ? colors.map.roadToday : colors.map.roadExplored)
+        let baseColor = UIColor(request.isTwoToneRoute ? colors.map.roadToday : colors.map.roadExplored)
         let highlightColor = UIColor(colors.map.roadNew)
         let endpointColor = UIColor(colors.map.location)
         let endpointStrokeColor = UIColor(colors.text.primary)
