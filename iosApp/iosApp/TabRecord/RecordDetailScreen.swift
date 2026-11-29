@@ -72,6 +72,10 @@ struct RecordDetailScreen: View {
                             splitsSection(ready.data.splits)
                         }
                         .padding(.horizontal, RunvealLayout.marginScreen)
+                        // 앱바 아래와 날짜 줄 사이 12(시안). 바깥 `VStack`이 `spacing: 0`이고
+                        // `runningSummary`에도 위 여백이 없어 **0이었다**. 스크롤 안쪽에 두므로
+                        // 내려서 읽을 때 같이 올라간다 — 앱바에 붙은 고정 여백이 아니다.
+                        .padding(.top, RunvealSpacing.space12)
                         .padding(.bottom, RunvealSpacing.space24)
                     }
                 } else {
@@ -188,7 +192,17 @@ struct RecordDetailScreen: View {
                     .runvealTextStyle(RunvealTheme.typography.heading2)
                     .foregroundStyle(RunvealTheme.colors.text.primary)
             }
-            HStack(alignment: .bottom, spacing: RunvealSpacing.space24) {
+            // **값 두 개의 텍스트 베이스라인을 맞춘다**(시안: "text baseline에 맞춤").
+            //
+            // 예전엔 `.bottom`이라 **상자 아래쪽**이 맞춰졌다. 거리는 한 줄(display)이고 새 길은
+            // 라벨+값 두 줄이라, 상자를 맞추면 글자 크기가 다른 두 숫자의 베이스라인이 어긋나
+            // 새 길 쪽이 떠 보였다.
+            //
+            // `.lastTextBaseline`이면 스택이 **마지막 자식의 베이스라인**을 물려준다 — 새 길의
+            // `VStack`은 마지막 자식이 값 줄(`StatValue`)이고, 그 `StatValue`는 자기도
+            // `.lastTextBaseline`이라 숫자와 단위(`km`)의 공통 베이스라인을 내놓는다. 그래서
+            // **숫자↔단위 정렬을 깨지 않고** 값끼리만 맞는다.
+            HStack(alignment: .lastTextBaseline, spacing: RunvealSpacing.space24) {
                 RunvealStat(
                     value: data.distanceValue,
                     unit: TabRecordStrings.distanceUnit,
