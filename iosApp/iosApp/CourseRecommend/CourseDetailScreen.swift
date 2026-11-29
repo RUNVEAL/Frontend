@@ -145,6 +145,15 @@ struct CourseDetailScreen: View {
                         Text(ready.savedCourseName ?? CourseRecommendStrings.courseName(ready.courseLabel))
                             .runvealTextStyle(RunvealTheme.typography.heading2)
                             .foregroundStyle(RunvealTheme.colors.text.primary)
+                            // 제목도 드래그 범위다 — 사용자 요구가 "손잡이를 포함한 제목·통계·그래프·
+                            // 경로 정보 **어디를 끌어도**"다. 제목은 `content:`가 아니라 `header:`
+                            // 클로저라 본문에 건 제스처가 닿지 않아 따로 걸어 준다.
+                            //
+                            // 글자 폭이 아니라 **줄 전체**가 잡혀야 해서 먼저 가로를 늘린다 — 안 늘리면
+                            // 짧은 제목 오른쪽 빈 곳을 끌 때 반응이 없다.
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .gesture(bodyDragGesture(maxSheetHeight: maxSheetHeight))
                     },
                     content: {
                         VStack(alignment: .leading, spacing: RunvealSpacing.space16) {
