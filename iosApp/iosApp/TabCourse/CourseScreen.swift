@@ -70,21 +70,29 @@ struct CourseScreen: View {
     /// 하단 플로팅 탭바가 덮는 높이 — 목록이 탭바를 피할 때 쓰는 값과 같다. 메뉴도 여기까지만 내려간다.
     private static let tabBarInset: CGFloat = RunvealLayout.sizeTabBar + RunvealSpacing.space24
 
+    /// 상단 히어로 크기(시안 `Graphic/My Course`). 기록 탭(`RecordScreen`)과 **같은 값**이다 —
+    /// 같은 그래픽이 탭마다 다른 크기로 보이지 않게 맞췄다.
+    private static let heroWidth: CGFloat = 480
+    private static let heroHeight: CGFloat = 136
+
     var body: some View {
         let colors = RunvealTheme.colors
         ZStack(alignment: .top) {
             colors.bg.canvas.ignoresSafeArea()
 
-            // 화면 맨 위부터 깔리는 히어로 이미지 — 원본 비율(1920:544)대로 보여준다.
+            // 화면 맨 위부터 깔리는 히어로 이미지 — **시안 수치(480x136)를 고정 크기로** 준다.
+            // 화면(보통 390 안팎)보다 넓어서 좌우가 잘리는데 그게 시안 의도이고, 기록 탭과 저장
+            // 이미지 템플릿(`ResultShareImage`)이 같은 480x136을 쓴다.
             //
-            // **`.fill`을 쓰면 안 된다.** SwiftUI의 fill은 제안된 공간을 *덮도록* 키우는데, ZStack이
-            // 화면 세로 전체를 제안하므로 비율을 맞추려고 가로로 수천 pt까지 커진다(가운데만 보여
-            // 화면을 몇 배 확대한 꼴이 된다). `.fit`이면 가로에 맞춰 들어가고 높이가 비율대로
-            // 정해진다 — Android의 `fillMaxWidth().aspectRatio(...)`와 같은 결과다.
+            // 예전에는 `.aspectRatio(1920/544, .fit) + .frame(maxWidth: .infinity)`로 **화면 폭에**
+            // 맞췄다(≈390x110). 같은 그래픽이 탭마다 다른 크기로 보여서 고정 크기로 통일했다.
+            //
+            // **`.fill`은 쓰지 않는다**(크기를 고정하기 전 기록이지만 그대로 둔다). SwiftUI의 fill은
+            // 제안된 공간을 *덮도록* 키우는데, ZStack이 화면 세로 전체를 제안하므로 비율을 맞추려고
+            // 가로가 수천 pt까지 커진다 — 화면을 몇 배 확대한 꼴이 된다.
             RunvealImages.myCourse
                 .resizable()
-                .aspectRatio(1920.0 / 544.0, contentMode: .fit)
-                .frame(maxWidth: .infinity)
+                .frame(width: Self.heroWidth, height: Self.heroHeight)
                 .ignoresSafeArea(edges: .top)
                 .allowsHitTesting(false)
 
