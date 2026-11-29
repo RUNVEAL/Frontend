@@ -47,8 +47,9 @@ object MapConfig {
      * 상한 15.9는 길 단위 진입 줌([ROAD_SCALE_ENTRY_ZOOM] = 16) 바로 아래다 — 확대해도 길 단위로
      * 넘어가지 않으므로(토글 전용) 그 위로 갈 이유가 없다.
      *
-     * **하한은 두지 않는다.** 사양의 "13.0~15.9"는 읍·면·동 구간이고, 더 축소하면 시·군·구/시·도로
-     * 가야 해서 [MIN_ZOOM_PREFERENCE]를 그대로 쓴다.
+     * **하한은 두지 않는다.** 축소하면 시·군·구/시·도로 가야 해서 [MIN_ZOOM_PREFERENCE]를 그대로
+     * 쓴다. 읍·면·동이 보이는 구간의 아래쪽은 [SIGUNGU_SHOW_ZOOM]이 정한다 — 사양서는 그 값을
+     * 13.0으로 뒀지만 사용자 결정으로 내려갔다(그쪽 주석 참고).
      */
     const val DONG_SCALE_MAX_ZOOM: Double = 15.9
 
@@ -71,9 +72,16 @@ object MapConfig {
      * "지금 어느 단계인가" 하나뿐이다.
      *
      * 고정된 값 하나([SIGUNGU_SWITCH_ZOOM])로는 두 기준을 낼 수 없어서 이렇게 한다.
+     *
+     * **사양서 A3-2의 12.7/13.0을 사용자 결정으로 덮었다** — 그 값에서는 행정동이 너무 빨리
+     * 시·군·구로 바뀌어 동을 찾기 힘들었다. 더 축소해도 동이 보이게 한 쌍을 함께 내렸고, 0.3
+     * 간격은 유지한다(그 띠가 경계에서 레이어가 깜빡이는 걸 막는다).
+     *
+     * 더 내릴 여지는 [SIGUNGU_SWITCH_ZOOM](9.6, 홈 밖 화면 기준)에 닿기 전까지다 — 그 아래로 가면
+     * 홈과 홈 밖의 기준이 뒤섞여 뜻이 흐려진다.
      */
-    const val SIGUNGU_SHOW_ZOOM: Double = 12.7
-    const val DONG_RESTORE_ZOOM: Double = 13.0
+    const val SIGUNGU_SHOW_ZOOM: Double = 11.5
+    const val DONG_RESTORE_ZOOM: Double = 11.8
 
     val KOREA_BOUNDS_NORTH_WEST: LatLon = LatLon(lat = 38.7, lon = 124.5)
     val KOREA_BOUNDS_SOUTH_EAST: LatLon = LatLon(lat = 33.0, lon = 131.0)

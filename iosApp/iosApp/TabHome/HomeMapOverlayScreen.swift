@@ -178,11 +178,11 @@ struct HomeMapOverlayScreen: View {
             }
             mapState.homeMapScale = .dong
             // 상한만 건다(A3-2) — 확대해도 길 단위로 넘어가지 않으므로 16 위로 갈 이유가 없다.
-            // **하한은 두지 않는다**: 축소하면 시·군·구/시·도로 가야 한다(사양의 13.0~15.9는
-            // 읍·면·동 구간이지 동네 단위 전체가 아니다).
+            // **하한은 두지 않는다**: 축소하면 시·군·구/시·도로 가야 한다(사양의 읍·면·동 구간은
+            // 동네 단위 전체가 아니다 — 그 구간의 하한도 사용자 결정으로 내려갔다).
             mapState.zoomRange = RunvealMapConfig.minZoomPreference...RunvealMapConfig.dongScaleMaxZoom
-            // **카메라를 옮기기 전에** 단계를 읍·면·동으로 되돌린다 — 길 단위 12.0~12.7에서 넘어오면
-            // 단계가 이미 시·군·구라, 진입 줌에 닿기 전 한 순간 시·군·구가 비칠 수 있다.
+            // **카메라를 옮기기 전에** 단계를 읍·면·동으로 되돌린다 — 동네 단위에서 시·군·구가
+            // 나올 만큼 축소해 둔 적이 있으면 단계가 남아, 진입 줌에 닿기 전 한 순간 비칠 수 있다.
             mapState.resetRegionLevelToDong()
             // 길 단위에서 넘어온 경우에만 카메라를 맞춘다 — 동네 단위에서 또 불릴 때 자리가 튀면 안 된다.
             if cameFromRoad { moveToDongScaleEntry() }

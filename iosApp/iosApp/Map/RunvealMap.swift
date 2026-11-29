@@ -216,10 +216,10 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
 
          **앱이 옮기는 카메라는 이동 중 단계를 건드리지 않는다**(Android와 같은 규칙 — 거긴
          `REASON_API_GESTURE`일 때만 갱신한다). 건드리면 들어오면서 해 둔 리셋이 무효가 된다:
-         길 단위 12.5에서 동네 단위로 토글하면 단계를 `.dong`으로 되돌려 놓는데, 뒤이은 진입
-         애니메이션의 첫 프레임은 아직 12.5라 그 자리에서 `.sigungu`로 되돌아간다 — 12.5~13.0을
-         지나는 내내 시·군·구가 비친다. 멈출 때(`regionDidChangeAnimated`) 한 번 확정하므로 최종
-         상태는 어차피 맞는다.
+         앱이 옮기는 애니메이션의 첫 프레임은 아직 **옛 줌**이라, 방금 `.dong`으로 되돌려 둔
+         단계(`RunvealMapState.resetRegionLevelToDong`)가 그 자리에서 다시 `.sigungu`로 넘어가고,
+         목표 줌에 닿기까지 내내 시·군·구가 비친다. 멈출 때(`regionDidChangeAnimated`) 한 번
+         확정하므로 최종 상태는 어차피 맞는다 — 어긋나는 건 이동 중 화면이다.
 
          사용자 핀치는 그대로 실시간이다 — 손을 떼야 바뀌면 Android와 체감이 갈린다.
 
@@ -337,8 +337,8 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
          읍·면·동 ↔ 시·군·구 경계를 **지금 단계가 정한 임계값**으로 옮긴다(A3-2 히스테리시스).
 
          동 레이어는 이 값 **위에서**, 시·군·구 레이어는 **아래에서** 보인다. 단계가 바뀌면 임계값이
-         12.7 ↔ 13.0으로 옮겨 가므로, 같은 줌이라도 어느 쪽에서 왔느냐에 따라 보이는 게 달라진다 —
-         그게 죽은 띠 0.3을 만든다.
+         `sigunguShowZoom` ↔ `dongRestoreZoom`으로 옮겨 가므로, 같은 줌이라도 어느 쪽에서 왔느냐에
+         따라 보이는 게 달라진다 — 그게 죽은 띠 0.3을 만든다.
 
          동 빛 이미지는 **동마다 레이어가 따로** 생기므로 `DongGlowImageLayer`가 올려 둔 동 집합만
          돌며 같이 옮긴다 — 경계만 바뀌고 빛은 남으면 단계가 섞여 보인다. 레이어 생성은 비동기지만
