@@ -72,10 +72,6 @@ final class RunvealMapState: ObservableObject {
     /// 용도지만 Pin 스타일로 그린다. [pin](선택 중 임시 핀)과도 별개.
     @Published var pinMarkers: [MapPin] = []
 
-    /// 홈 줌인 뷰에서 "안 가본 길" 보기를 고른 동안만 true — 켜면 베이스 지도의 도로를
-    /// `map.roadUnexploredFocus` 색으로 덮어 아직 안 가본 길이 어디로 이어지는지 보이게 한다.
-    @Published var unexploredRoadFocus: Bool = false
-
     /// 지도를 탭한 마지막 좌표 — 지도 뷰가 탭마다 채우고, 소비한 화면이 바로 nil로 되돌려
     /// 한 번만 처리되는 이벤트처럼 쓴다.
     @Published var lastMapClick: LatLon?
@@ -132,13 +128,6 @@ final class RunvealMapState: ObservableObject {
         self.currentZoom = initialZoom
         self.currentCenter = initialCenter
     }
-
-    /// 줌인(러닝 포커스) 상태인지.
-    ///
-    /// **지금은 아무도 쓰지 않는다**(v2) — 패널은 줌과 무관하게 줌인 모양 하나로 통일됐고, 지도에
-    /// 길이 보이냐 동네가 보이냐는 [homeMapScale]이 정한다. 지우지 않고 두는 건 줌으로 갈리는
-    /// 화면이 되살아날 여지가 남아서다.
-    var isZoomedIn: Bool { currentZoom >= RunvealMapConfig.zoomInThreshold }
 
     /**
      홈 지도가 무엇을 보여줄지 — 홈 상단 토글("길 단위" / "동네 단위")이 정한다.

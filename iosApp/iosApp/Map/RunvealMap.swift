@@ -137,7 +137,6 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
         private var lastOverlayBoundarySourceKey: String?
         private var glowRefreshTask: Task<Void, Never>?
         private var currentOverlay: RunvealDongOverlayBundle?
-        private var appliedUnexploredRoadFocus = false
 
         init(state: RunvealMapState, markerPositions: MapMarkerPositions) {
             self.state = state
@@ -306,7 +305,6 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
             applyZoomRange(state.zoomRange)
             guard let style else { return }
 
-            applyRoadFocus(style: style, enabled: state.unexploredRoadFocus)
             applyLineLayers(style: style, layers: state.layers)
             applyRegionOverlays(style: style, overlay: overlay)
             applyRegionSwitchZoom(style: style, switchZoom: state.regionSwitchZoom)
@@ -360,12 +358,6 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
             for id in [RunvealMapConfig.layerSigunguLine, RunvealMapConfig.layerSigunguLabel] {
                 style.layer(withIdentifier: id)?.maximumZoomLevel = zoom
             }
-        }
-
-        private func applyRoadFocus(style: MLNStyle, enabled: Bool) {
-            guard enabled != appliedUnexploredRoadFocus else { return }
-            appliedUnexploredRoadFocus = enabled
-            roadFocus.apply(style: style, focusColor: enabled ? colors.roadUnexploredFocus : nil)
         }
 
         private func applyLineLayers(style: MLNStyle, layers: [String: String]) {
