@@ -198,6 +198,20 @@ final class RunvealMapState: ObservableObject {
         regionLevel = next
     }
 
+    /**
+     단계를 읍·면·동으로 되돌린다 — **동네 단위로 들어오는 순간**에만 쓴다.
+
+     길 단위는 줌 범위가 12.0~19.0이라 12.0~12.7 구간이 있고, 거기서는 [regionLevel]이 이미
+     `.sigungu`로 넘어가 있다(길 단위에선 두 경계 다 숨김이라 보이진 않는다). 그 상태로 동네 단위에
+     들어가면 진입 줌(13.0~15.9)에 닿기 전 한 순간 시·군·구가 비칠 수 있고, 진입 줌이 정확히 13.0일
+     때는 동 하한과 시·군·구 상한이 같은 값이라 어느 쪽이 보일지도 모호하다. 들어오면서 한 번
+     되돌려 그 두 경우를 없앤다.
+     */
+    func resetRegionLevelToDong() {
+        guard regionLevel != .dong else { return }
+        regionLevel = .dong
+    }
+
     /// [regionLevel]이 레이어에 거는 임계값 — 그 아래면 시·군·구, 그 위면 읍·면·동이 보인다.
     var regionSwitchZoom: Double {
         regionLevel == .dong ? RunvealMapConfig.sigunguShowZoom : RunvealMapConfig.dongRestoreZoom

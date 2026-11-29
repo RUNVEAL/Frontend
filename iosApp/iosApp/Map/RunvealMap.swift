@@ -305,8 +305,9 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
          12.7 ↔ 13.0으로 옮겨 가므로, 같은 줌이라도 어느 쪽에서 왔느냐에 따라 보이는 게 달라진다 —
          그게 죽은 띠 0.3을 만든다.
 
-         동 빛 이미지는 **동마다 레이어가 따로** 생기므로(`dong-glow-img-<admCd2>`) 접두사로 훑어
-         같이 옮긴다 — 경계만 바뀌고 빛은 남으면 단계가 섞여 보인다.
+         동 빛 이미지는 **동마다 레이어가 따로** 생기므로 `DongGlowImageLayer`가 올려 둔 동 집합만
+         돌며 같이 옮긴다 — 경계만 바뀌고 빛은 남으면 단계가 섞여 보인다. 레이어 생성은 비동기지만
+         이 숫자 대입은 에셋과 무관해서 **여기서 동기로** 끝난다.
          */
         private func applyRegionSwitchZoom(style: MLNStyle, switchZoom: Double) {
             let zoom = Float(switchZoom)
@@ -317,9 +318,8 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
             ] {
                 style.layer(withIdentifier: id)?.minimumZoomLevel = zoom
             }
-            for layer in style.layers where layer.identifier.hasPrefix(DongGlowImageLayer.layerIdPrefix) {
-                layer.minimumZoomLevel = zoom
-            }
+            // 동 빛은 **올라가 있는 동만** 돈다(`activeAdmCd2`) — 스타일 레이어 전체를 훑지 않는다.
+            glowLayer.applySwitchZoom(style: style, switchZoom: switchZoom)
             for id in [RunvealMapConfig.layerSigunguLine, RunvealMapConfig.layerSigunguLabel] {
                 style.layer(withIdentifier: id)?.maximumZoomLevel = zoom
             }
@@ -541,7 +541,9 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
                     style: style,
                     mapView: mapView,
                     query: overlay?.query,
-                    boundarySourceKey: overlay?.boundarySourceKey ?? ""
+                    boundarySourceKey: overlay?.boundarySourceKey ?? "",
+                    // 새로 올라가는 레이어도 지금 단계의 임계값으로 시작해야 한 프레임도 안 어긋난다.
+                    switchZoom: self.state.regionSwitchZoom
                 )
             }
         }
