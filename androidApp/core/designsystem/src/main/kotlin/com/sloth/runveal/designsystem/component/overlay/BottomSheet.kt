@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -54,17 +55,21 @@ fun RunvealBottomSheet(
             .fillMaxWidth()
             .clip(shape)
             .background(colors.surface.raised, shape)
-            // 시트 표면에서 **아무도 처리하지 않은 터치를 여기서 삼킨다.** 배경을 칠하는 것만으로는
-            // 터치가 막히지 않아서, 시트가 지도처럼 조작 가능한 화면 위에 얹히면 통계·그래프·여백을
-            // 눌러 끌 때 그 아래가 따라 움직인다(지도가 팬됐다).
+            // 시트 표면에서 **아무도 처리하지 않은 터치를 삼킨다.** 배경을 칠하는 것만으로는 터치가
+            // 막히지 않아서, 시트가 지도처럼 조작 가능한 화면 위에 얹히면 통계·그래프·여백을 눌러 끌
+            // 때 그 아래가 따라 움직인다(지도가 팬됐다). 바텀시트는 뒤를 못 만지게 막는 UI라 모든
+            // 시트에 맞는 동작이다. `clickable`로는 탭만 막혀 드래그가 새어 나간다.
             //
-            // 바텀시트는 뒤에 있는 걸 못 만지게 막는 UI라 모든 시트에 맞는 동작이다. 자식이 히트
-            // 테스트에서 **먼저** 잡히므로(깊은 쪽 우선) 손잡이 드래그·목록 스크롤·버튼 클릭은 그대로
-            // 동하고 남은 터치만 이 백스톱이 받는다. `clickable`로는 탭만 막혀 드래그가 새어 나간다.
+            // **[PointerEventPass.Final]에서 받는 게 핵심이다.** 기본 pass(Main)에서 삼키면 시트 안의
+            // 드래그·스크롤이 죽는다 — 자식이 터치 슬롭을 재는 동안 부모가 이미 소비한 변경을 보고
+            // 제스처를 취소해 버린다(실제로 그래서 본문 리사이즈가 먹지 않았다). Final은 자식·형제가
+            // 다 처리한 **뒤**에 흐르므로, 남은 것만 가져가면서 아래로 새는 것도 막는다.
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
-                        awaitPointerEvent().changes.forEach { it.consume() }
+                        awaitPointerEvent(PointerEventPass.Final).changes.forEach {
+                            if (!it.isConsumed) it.consume()
+                        }
                     }
                 }
             }
