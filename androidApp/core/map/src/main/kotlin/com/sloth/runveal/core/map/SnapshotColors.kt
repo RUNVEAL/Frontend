@@ -19,7 +19,7 @@ data class SnapshotColors(
     /** 러닝 결과 카드의 출발·도착 점(두 점이 같은 색) — 코스 썸네일과 색 체계가 다르다. */
     val resultEndpoint: Int,
     val resultEndpointStroke: Int,
-    /** 러닝 기록에서 처음 간 구간(금색)과 이미 가본 구간(흰색). */
+    /** 2색 경로([SnapshotRequest.isTwoToneRoute])의 처음 가는 구간(금색)과 이미 가본 구간(흰색). */
     val newRoad: Int,
     val todayRoad: Int,
     /** 동 썸네일에서 동 **밖**을 덮는 색 — 프레임 배경과 같아야 잘려 보인다(`bg.map`). */
@@ -41,7 +41,7 @@ data class SnapshotColors(
             endStroke = 0xFF0E0E0E.toInt(),
             resultEndpoint = 0xFF4286E0.toInt(),
             resultEndpointStroke = 0xFFF4EEEA.toInt(),
-            // 코스 썸네일은 러닝이 아니라서(isRunRoute=false) 아래 두 색은 실제로 쓰이지 않는다.
+            // 2색이 아닌 경로(isTwoToneRoute=false)만 그리는 자리에서는 아래 두 색이 쓰이지 않는다.
             newRoad = 0xFFF2E096.toInt(),
             todayRoad = 0xFFF2E096.toInt(),
             // bg/map(neutral900)과 border/default(neutral700) — 프레임 배경과 같은 색이어야

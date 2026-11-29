@@ -44,7 +44,7 @@ internal object SnapshotStyleBuilder {
             return buildDongThumbnail(request, colors, zoomedInStyleJson)
         }
 
-        val baseColor = if (request.isRunRoute) colors.todayRoad else colors.route
+        val baseColor = if (request.isTwoToneRoute) colors.todayRoad else colors.route
         val builder = Style.Builder()
             .fromUri(MapConfig.STYLE_URL)
             .withSource(GeoJsonSource(SnapshotConfig.ROUTE_SOURCE_ID, request.routeGeoJson))

@@ -2,6 +2,7 @@ package com.sloth.runveal.tabcourse
 
 import com.sloth.runveal.auth.AndroidAppContextHolder
 import com.sloth.runveal.core.map.CourseSnapshotRenderer
+import com.sloth.runveal.core.map.LiveRoadClassifier
 import com.sloth.runveal.data.local.RunvealDatabaseProvider
 import com.sloth.runveal.db.SelectAllCourses
 import com.sloth.runveal.map.LatLon
@@ -28,6 +29,16 @@ class CourseListViewModel : MviViewModel<CourseListIntent, CourseListState, Noth
     /** 코스를 지울 때 그 썸네일 캐시도 같이 지운다([CourseSnapshotRenderer.delete]). */
     // 여기서는 캐시를 **지우는** 데만 써서 색이 실제로 쓰이지는 않지만, 렌더러를 만들려면 넘겨야 한다.
     private val snapshotRenderer = CourseSnapshotRenderer(context = AndroidAppContextHolder.context)
+
+    /**
+     * 코스 경로를 "이미 가본 길 / 아직 안 가본 길"로 가르는 분류기 — 러닝 중 지도가 쓰는 그것과
+     * 같은 규칙이다([LiveRoadClassifier]).
+     *
+     * **인스턴스를 하나만 두는 게 중요하다.** 안에서 `explored_segment`를 **전건 메모리에** 올리므로
+     * (ExploredCoverageIndex) 코스마다 새로 만들면 그 로드가 코스 수만큼 반복된다. 적립 내역을 다시
+     * 읽는 것도 목록을 다시 읽을 때 한 번뿐이다.
+     */
+    private val roadClassifier = LiveRoadClassifier(database)
 
     override suspend fun handleIntent(intent: CourseListIntent) {
         when (intent) {
@@ -78,13 +89,23 @@ class CourseListViewModel : MviViewModel<CourseListIntent, CourseListState, Noth
 
     private suspend fun reload() {
         val courses = withContext(Dispatchers.IO) {
-            database.courseQueries.selectAllCourses().executeAsList().map { it.toUiModel() }
+            // 직전 러닝까지 적립된 "가본 길"을 반영한다 — 목록을 읽을 때 **한 번만** 부른다.
+            roadClassifier.refreshExploredSegments()
+            database.courseQueries.selectAllCourses().executeAsList().map { row ->
+                val path = decodeCoordinates(row.coordinates)
+                row.toUiModel(path = path, visited = roadClassifier.classify(path))
+            }
         }
         setState { CourseListState.Ready(courses = courses) }
     }
 
-    private fun SelectAllCourses.toUiModel(): SavedCourseUiModel {
-        val path = decodeCoordinates(coordinates)
+    /**
+     * @param visited 이 코스 경로를 가본/안 가본 구간으로 가른 결과 — 썸네일을 2색으로 그리는 데 쓴다.
+     */
+    private fun SelectAllCourses.toUiModel(
+        path: List<LatLon>,
+        visited: LiveRoadClassifier.Result,
+    ): SavedCourseUiModel {
         return SavedCourseUiModel(
             id = id,
             // 카드·목록 모두 한 줄짜리 자리라 길면 뒤를 줄인다(시안: 최대 10글자).
@@ -106,9 +127,14 @@ class CourseListViewModel : MviViewModel<CourseListIntent, CourseListState, Noth
             isLoop = route_type == "LOOP",
             // 코스 썸네일엔 출발·도착 점을 같이 찍는다 — 카드가 그림 한가운데에 점을 얹던 걸 대신한다.
             // 순환 코스는 도착이 곧 출발이라 출발 점만 남는다.
+            //
+            // `newRoadPaths`를 주면 경로가 2색이 된다 — 이미 가본 길은 흰색, 아직 안 가본 길은 금색
+            // ([SnapshotRequest.isTwoToneRoute]). 기록 상세·러닝 결과 카드와 **같은 그림**이다.
+            // 전부 가봤으면 목록이 비어 흰색 한 가지만 남고, 하나도 안 가봤으면 전체가 금색이 된다.
             snapshotRequest = path.toSnapshotRequest(
                 ownerId = id,
                 variant = SnapshotVariant.THUMBNAIL,
+                newRoadPaths = visited.newRuns,
                 withStartMarker = true,
                 withEndMarker = route_type != "LOOP",
             ),
