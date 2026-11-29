@@ -190,8 +190,10 @@ class MapState(
     var boundsFocusRequestId: Int by mutableIntStateOf(0)
 
     /**
-     * [focusOnBounds]가 맞춘 줌을 자를 구간 — null이면 자르지 않는다. 동네 단위 진입처럼 "경계에
-     * 맞추되 줌은 이 안"이어야 할 때 쓴다.
+     * [focusOnBounds]가 맞춘 줌을 자를 구간 — null이면 자르지 않는다.
+     *
+     * **지금 넘기는 호출부가 없다.** 동네 단위 진입이 쓰던 인자인데 그쪽이 "보던 자리 + 줌만"으로
+     * 바뀌었다 — "경계에 맞추되 줌은 이 안"이 필요한 다른 화면이 생길 수 있어 남겨 뒀다.
      */
     var boundsFocusZoomRange: ClosedFloatingPointRange<Double>? by mutableStateOf(null)
         internal set

@@ -113,6 +113,9 @@ private val HOME_BOTTOM_PANEL_INNER_INSET = 6.dp
  * 64를 쓴 근거: 폭 360 화면에서 좌우 64씩이면 동이 가운데 232 안에 들어오고 양옆에 64씩 이웃 동이
  * 걸친다 — 동 하나가 화면을 꽉 채우지 않으면서 "이 동과 그 주변"으로 읽히는 정도다. 화면 여백(16)을
  * 쓰면 동이 가장자리까지 붙어 주변이 안 보이고, 더 키우면 동 자체가 작아져 경계가 잘 안 보인다.
+ *
+ * **지금 읽는 곳이 없다.** 진입이 "보던 자리 + 줌만 14.5"로 바뀌면서 동 경계에 맞추는 일이 없어졌다 —
+ * 되살릴 수 있게 남겨 뒀다.
  */
 private val DONG_SCALE_ENTRY_MARGIN = 64.dp
 
@@ -293,32 +296,18 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
     }
 
     /**
-     * A3-2 진입 — **직전 길 단위 중심이 속한 동**이 전체가 들어오고 주변 동도 조금 걸치게 맞춘다.
-     * 줌은 13.0~15.9로 자르고([MapConfig.DONG_SCALE_ENTRY_MIN_ZOOM]~[MapConfig.DONG_SCALE_MAX_ZOOM]),
-     * 동을 못 찾으면(경계 밖 등) 그 자리에서 줌만 기본값으로 바꾼다.
+     * 동네 단위 진입 — **보던 자리를 그대로 두고 줌만** [MapConfig.DONG_SCALE_ENTRY_ZOOM](14.5)으로
+     * 바꾼다. 사용자 결정으로 사양서 A3-2의 "동 전체 + 주변 동 일부에 맞추기"를 덮었다.
      *
-     * "지금 중심이 속한 동"은 [MapState.mainDongCode]로 읽는다 — 카메라가 멈출 때마다
-     * `feature:tab-home`이 `/api/v1/dong` 응답으로 채워 두는 값이라, 토글을 누르는 시점에는 직전
-     * 길 단위 중심의 동이 들어 있다.
+     * 그래서 동 경계를 찾을 필요도, 중심을 옮길 필요도 없다 — `mapState.mainDongCode` 조회에
+     * 기대지 않으므로 그 값이 아직 안 와 있어도 진입이 어긋나지 않는다. 보던 동이 계속 "메인 동"으로
+     * 강조되는 것도 중심이 안 움직인 덕이다.
+     *
+     * 줌 변경은 **애니메이션**이다(`moveTo` → `animateCamera`). 중심이 그대로라 화면이 제자리에서
+     * 당겨지는 모양이 되는데, 즉시 바꾸면 축척이 툭 끊겨 같은 자리인지 알아보기 어렵다.
      */
     fun focusDongScaleEntry() {
-        val code = mapState.mainDongCode
-        val bounds = code?.let { DongThumbnailGeometry.bounds(overlayBundle?.glowPolygonParts?.get(it).orEmpty()) }
-        if (bounds == null) {
-            mapState.moveTo(mapState.currentCenter, MapConfig.DONG_SCALE_ENTRY_FALLBACK_ZOOM)
-            return
-        }
-        mapState.focusOnBounds(
-            // 경계의 대각 두 점이면 bounds가 그대로 복원된다.
-            points = listOf(
-                LatLon(lat = bounds.south, lon = bounds.west),
-                LatLon(lat = bounds.north, lon = bounds.east),
-            ),
-            horizontalPadding = DONG_SCALE_ENTRY_MARGIN,
-            topPadding = DONG_SCALE_ENTRY_MARGIN,
-            bottomPadding = DONG_SCALE_ENTRY_MARGIN,
-            zoomRange = MapConfig.DONG_SCALE_ENTRY_MIN_ZOOM..MapConfig.DONG_SCALE_MAX_ZOOM,
-        )
+        mapState.moveTo(mapState.currentCenter, MapConfig.DONG_SCALE_ENTRY_ZOOM)
     }
 
     /**
