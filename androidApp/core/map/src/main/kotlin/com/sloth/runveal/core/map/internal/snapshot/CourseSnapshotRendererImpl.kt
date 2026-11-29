@@ -9,6 +9,7 @@ import com.sloth.runveal.map.snapshot.SnapshotRequest
 import com.sloth.runveal.map.snapshot.SnapshotVariant
 import com.sloth.runveal.map.snapshot.zoomToFit
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +54,16 @@ internal class CourseSnapshotRendererImpl(
     private val inFlight = mutableMapOf<String, Deferred<File?>>()
     private val inFlightLock = Mutex()
 
+    /**
+     * 캐시를 지울 때마다 올라가는 번호 — **지우기와 렌더링의 경쟁을 막는다.**
+     *
+     * 캐시 파일 이름에 그림 내용이 들어가지 않으므로([CourseSnapshotDiskCache]의 키는
+     * variant·ownerId·크기뿐), 캐시를 비운 **직후에 끝난 옛 렌더링**이 같은 이름으로 파일을 쓰면
+     * 새 요청이 다시 옛 그림을 읽는다. 그래서 렌더링을 시작할 때 이 번호를 적어 두고, 끝났을 때
+     * 번호가 달라져 있으면 **쓰지 않고 버린다**(다음에 보일 때 새로 굽는다).
+     */
+    private val cacheGeneration = AtomicInteger(0)
+
     override suspend fun getOrRender(request: SnapshotRequest, widthPx: Int, heightPx: Int): File? {
         cachedFile(request, widthPx, heightPx)?.let { return it }
 
@@ -75,10 +86,13 @@ internal class CourseSnapshotRendererImpl(
         CourseSnapshotDiskCache.file(context, request, widthPx, heightPx, density).takeIf { it.exists() }
 
     override fun delete(ownerId: String) {
+        // 번호를 **먼저** 올린다 — 지우는 동안 끝난 렌더링까지 버려지게 해야 한다.
+        cacheGeneration.incrementAndGet()
         CourseSnapshotDiskCache.deleteAllForOwner(context, ownerId)
     }
 
     private suspend fun renderAndCache(request: SnapshotRequest, widthPx: Int, heightPx: Int): File? {
+        val startedAtGeneration = cacheGeneration.get()
         // 동 썸네일만 가공 스타일을 쓴다 — 라벨을 빼고 색을 밝게 하고, 그릴 레이어까지 JSON에
         // 미리 넣어 둔 완성본이다(그래야 MapSnapshotter 생성자 안에서 소스를 추가하다 죽지 않는다).
         val styleJson = if (request.variant == SnapshotVariant.DONG_THUMBNAIL) {
@@ -89,6 +103,8 @@ internal class CourseSnapshotRendererImpl(
         val bitmap = withTimeoutOrNull(SNAPSHOT_TIMEOUT_MS) {
             snapshot(request, widthPx, heightPx, styleJson)
         } ?: return null
+        // 렌더링 도중 캐시가 비워졌으면 이 그림은 이미 낡았다 — 쓰지 않고 버린다(위 주석 참고).
+        if (cacheGeneration.get() != startedAtGeneration) return null
         return withContext(Dispatchers.IO) {
             CourseSnapshotDiskCache.write(context, request, bitmap, widthPx, heightPx, density)
         }

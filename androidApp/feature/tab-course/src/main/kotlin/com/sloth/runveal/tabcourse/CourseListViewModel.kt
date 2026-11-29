@@ -3,6 +3,7 @@ package com.sloth.runveal.tabcourse
 import com.sloth.runveal.auth.AndroidAppContextHolder
 import com.sloth.runveal.core.map.CourseSnapshotRenderer
 import com.sloth.runveal.core.map.LiveRoadClassifier
+import com.sloth.runveal.data.local.ExploredCoverageIndex
 import com.sloth.runveal.data.local.RunvealDatabaseProvider
 import com.sloth.runveal.db.SelectAllCourses
 import com.sloth.runveal.map.LatLon
@@ -91,12 +92,36 @@ class CourseListViewModel : MviViewModel<CourseListIntent, CourseListState, Noth
         val courses = withContext(Dispatchers.IO) {
             // 직전 러닝까지 적립된 "가본 길"을 반영한다 — 목록을 읽을 때 **한 번만** 부른다.
             roadClassifier.refreshExploredSegments()
-            database.courseQueries.selectAllCourses().executeAsList().map { row ->
+            val rows = database.courseQueries.selectAllCourses().executeAsList()
+            invalidateThumbnailsIfCoverageChanged(rows.map { it.id })
+            rows.map { row ->
                 val path = decodeCoordinates(row.coordinates)
                 row.toUiModel(path = path, visited = roadClassifier.classify(path))
             }
         }
         setState { CourseListState.Ready(courses = courses) }
+    }
+
+    /**
+     * 적립이 바뀌었으면 코스 썸네일 캐시를 비운다 — 썸네일이 "가본 길/안 가본 길"로 갈려 그려지므로
+     * 적립이 바뀌면 그림도 바뀌어야 하는데, 캐시 키에는 코스 ID만 들어가 저절로 갈리지 않는다.
+     *
+     * **러닝 종료 훅에 걸지 않는 이유**는 [ExploredCoverageIndex.revision] 주석에 있다 — 적립이
+     * 바뀌는 경로가 여럿이라 훅을 하나 빠뜨리면 조용히 틀린 그림이 남는다. 여기서 값을 비교하면
+     * 어느 경로로 바뀌어도 잡히고, 안 바뀌면 다시 그리지 않는다.
+     *
+     * **코스 ID만 지운다.** 기록 목록 썸네일도 같은 캐시(`thumbnail_` + trackId)를 쓰는데, 그쪽은
+     * 러닝마다 저장된 분할을 쓰므로 적립이 바뀌어도 그림이 같다 — 싸잡아 지우면 같은 그림을 다시
+     * 굽기만 한다.
+     *
+     * 리비전은 `app_setting`에 둔다 — 플랫폼 저장소가 아니라 DB라 기기를 옮겨도 함께 간다.
+     */
+    private fun invalidateThumbnailsIfCoverageChanged(courseIds: List<String>) {
+        val revision = roadClassifier.coverageRevision().toString()
+        val stored = database.appSettingQueries.selectSetting(COVERAGE_REVISION_KEY).executeAsOneOrNull()
+        if (stored == revision) return
+        courseIds.forEach { snapshotRenderer.delete(it) }
+        database.appSettingQueries.upsertSetting(key = COVERAGE_REVISION_KEY, value_ = revision)
     }
 
     /**
@@ -147,6 +172,9 @@ class CourseListViewModel : MviViewModel<CourseListIntent, CourseListState, Noth
         json.decodeFromString(ListSerializer(ListSerializer(Double.serializer())), raw)
             .map { LatLon(lat = it[1], lon = it[0]) }
 }
+
+/** 코스 썸네일을 그릴 때 쓴 적립 리비전을 적어 두는 `app_setting` 키. */
+private const val COVERAGE_REVISION_KEY = "course_thumbnail_coverage_revision"
 
 /** 코스명 표시 길이 상한(시안) — 넘으면 뒤를 자른다. */
 private const val MAX_TITLE_LENGTH = 10
