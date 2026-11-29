@@ -21,7 +21,10 @@ struct MakeCoursePanel: View {
 
     var body: some View {
         let colors = RunvealTheme.colors
-        VStack(spacing: RunvealSpacing.space16) {
+        // **간격을 묶음마다 따로 준다**(`spacing: 0` + 각자 `padding(.top:)`). 공통 spacing으로 두면
+        // 도착 Row와 칩 사이가 **32**가 된다 — `RouteSettingRow`가 자기 아래위로 이미 16을 쓰는데
+        // 거기에 스택 간격 16이 더해져서다. 보이는 간격을 16으로 맞추려면 그 한 자리만 0이어야 한다.
+        VStack(spacing: 0) {
             VStack(spacing: 0) {
                 RouteSettingRow(
                     label: CourseRecommendStrings.startLabel,
@@ -60,6 +63,7 @@ struct MakeCoursePanel: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
+            // 도착 Row가 자기 아래로 16을 쓰므로 여기엔 더하지 않는다 — 합쳐서 16이다.
             .frame(maxWidth: .infinity)
 
             RunvealButton(
@@ -70,6 +74,8 @@ struct MakeCoursePanel: View {
                 fillWidth: true,
                 onClick: onRecommendClick
             )
+            // 칩 줄과 버튼 사이는 예전처럼 16 — 칩에는 Row 같은 내부 여백이 없다.
+            .padding(.top, RunvealSpacing.space16)
         }
         .padding(.leading, 6)
         .padding(.top, RunvealSpacing.space16)
@@ -77,6 +83,17 @@ struct MakeCoursePanel: View {
         .padding(.bottom, 6)
         .frame(maxWidth: .infinity)
         .background(colors.surface.default, in: RunvealShapes.radius32)
+        // **뒤 지도를 흐리게 한다**("블러 20").
+        //
+        // iOS에는 **배경 블러에 수치 반지름을 주는 수단이 없다** — `.blur(radius:)`는 자기 내용만
+        // 흐리게 하고(Android `Modifier.blur`와 같은 한계) 뒤를 흐리게 하는 건 `Material` 다섯 단계
+        // 뿐이다. 그래서 "20"을 재질 단계로 읽었다.
+        //
+        // **가장 얇은 단계를 쓴다**: 어둡게 하는 몫은 위의 `surface.default`(이미 50% 반투명)가 이미
+        // 하고 있어서, 두꺼운 재질을 겹치면 블러가 아니라 불투명도가 올라가 지도가 안 보인다. 여기서
+        // 더해야 하는 건 **흐림뿐**이다. 더 서리 낀 느낌이 필요하면 `.thinMaterial`·`.regularMaterial`
+        // 로 한 단계만 올리면 된다.
+        .background(.ultraThinMaterial, in: RunvealShapes.radius32)
         .overlay { RunvealShapes.radius32.stroke(colors.border.default, lineWidth: 1) }
         .clipShape(RunvealShapes.radius32)
         .overlay(alignment: .topTrailing) {
@@ -112,7 +129,10 @@ private struct RouteSettingRow: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                RunvealIcon(RunvealIcons.chevron, tint: colors.icon.tertiary, size: 16)
+                // 흰색 — 이 팔레트에 순백(#FFFFFF)은 없고 `icon.primary`(#F4EEEA)가 "기본 아이콘"
+                // 자리의 흰색이다. 보조색(`tertiary`)이던 걸 올려 출발·도착을 누를 수 있다는 걸
+                // 더 또렷하게 한다.
+                RunvealIcon(RunvealIcons.chevron, tint: colors.icon.primary, size: 16)
             }
             .padding(.horizontal, RunvealSpacing.space4)
             .padding(.vertical, RunvealSpacing.space16)
