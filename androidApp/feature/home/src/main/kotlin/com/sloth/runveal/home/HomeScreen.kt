@@ -312,8 +312,13 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
             }
             // 길 단위로 돌아온다 — 반대 방향도 같은 방식이다(보던 자리 + 줌만).
             previous == MapOverlayLevel.Dong && current == MapOverlayLevel.Road -> {
-                // GNB "홈"이 되돌린 경우는 내 위치로 가야 하므로 여기서 움직이지 않는다 — 위
+                // GNB "홈"이 되돌린 경우는 내 위치로 가야 하므로 여기서 움직이지 않는다 — 아래
                 // pendingHomeEntryFocus effect가 맡는다. 토글 [길 단위]를 직접 누른 경우만 여기다.
+                //
+                // **이 effect가 아래 진입 effect보다 먼저 선언돼 있어야 한다.** 동네 단위로 보던 중
+                // GNB "홈"을 누르면 두 effect의 키가 같은 프레임에 바뀌는데, Compose는 선언 순서로
+                // effect를 띄운다. 아래가 먼저 돌면 플래그를 지우고 내 위치로 옮기고, 그 다음 여기가
+                // 돌면서 "보던 자리"로 **덮어써** 카메라가 두 번 움직인다(최종 위치도 틀린다).
                 if (!pendingHomeEntryFocus) focusRoadScaleEntry()
             }
             else -> Unit
@@ -380,6 +385,9 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
     }
 
     // 길 단위가 된 다음에 홈 진입 카메라를 적용한다 — 이미 길 단위였다면 그 자리에서 바로 돈다.
+    //
+    // **위 전환 effect보다 뒤에 선언돼 있어야 한다** — 이유는 그쪽 `Dong -> Road` 분기 주석 참고.
+    // 순서를 바꾸면 GNB "홈"에서 카메라가 두 번 움직인다.
     LaunchedEffect(mapState.overlayLevel, pendingHomeEntryFocus) {
         if (!pendingHomeEntryFocus) return@LaunchedEffect
         if (mapState.overlayLevel != MapOverlayLevel.Road) return@LaunchedEffect
