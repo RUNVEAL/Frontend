@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -50,70 +50,75 @@ fun RunvealBottomSheet(
     val colors = RunvealTheme.colors
     val shape = RoundedCornerShape(topStart = RunvealTheme.radius.radius24, topEnd = RunvealTheme.radius.radius24)
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.surface.raised, shape)
-            // 시트 표면에서 **아무도 처리하지 않은 터치를 삼킨다.** 배경을 칠하는 것만으로는 터치가
-            // 막히지 않아서, 시트가 지도처럼 조작 가능한 화면 위에 얹히면 통계·그래프·여백을 눌러 끌
-            // 때 그 아래가 따라 움직인다(지도가 팬됐다). 바텀시트는 뒤를 못 만지게 막는 UI라 모든
-            // 시트에 맞는 동작이다. `clickable`로는 탭만 막혀 드래그가 새어 나간다.
-            //
-            // **[PointerEventPass.Final]에서 받는 게 핵심이다.** 기본 pass(Main)에서 삼키면 시트 안의
-            // 드래그·스크롤이 죽는다 — 자식이 터치 슬롭을 재는 동안 부모가 이미 소비한 변경을 보고
-            // 제스처를 취소해 버린다(실제로 그래서 본문 리사이즈가 먹지 않았다). Final은 자식·형제가
-            // 다 처리한 **뒤**에 흐르므로, 남은 것만 가져가면서 아래로 새는 것도 막는다.
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent(PointerEventPass.Final).changes.forEach {
-                            if (!it.isConsumed) it.consume()
-                        }
-                    }
-                }
-            }
-            .padding(top = RunvealTheme.spacing.space12),
-    ) {
-        // 손잡이는 **모양만** 그린다. 끌어서 높이를 조절하는 시트는 이 줄 위에 투명한 띠를 직접
-        // 얹는다 — 그 띠는 레이아웃 크기에 영향이 없어서 시트가 높아지지 않고, 막대도 제자리에
-        // 남는다(위쪽 끝에서 12dp 아래, 중심 14dp). 그래서 이 컴포저블은 제스처를 전혀 모른다.
+    Box(modifier = modifier.fillMaxWidth().clip(shape).background(colors.surface.raised, shape)) {
+        // 시트 표면에서 **아무도 처리하지 않은 터치를 삼킨다.** 배경을 칠하는 것만으로는 터치가 막히지
+        // 않아서, 시트가 지도처럼 조작 가능한 화면 위에 얹히면 눌러 끌 때 그 아래가 따라 움직인다
+        // (지도가 팬됐다). 바텀시트는 뒤를 못 만지게 막는 UI라 모든 시트에 맞는 동작이다.
+        //
+        // **내용의 조상이 아니라 형제로 두는 게 핵심이다.** 조상으로 두면 pass를 무엇으로 바꿔도 시트
+        // 안의 드래그·스크롤이 죽는다 — 제스처는 터치 슬롭을 넘기기 **전에는 포인터를 소비하지 않아서**,
+        // "아직 아무도 안 쓴 이벤트"를 부모가 가져가 버리면 자식이 슬롭을 넘길 수 없다. 형제면 히트
+        // 테스트가 위에 그려진 것부터 보므로 **내용이 먼저 잡히고**, 아무도 처리하지 않은 터치만 여기로
+        // 내려온다. `matchParentSize`라 시트 크기 계산에도 끼어들지 않는다.
         Box(
             modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .size(width = HANDLE_WIDTH, height = HANDLE_HEIGHT)
-                .clip(RunvealTheme.shapes.full)
-                .background(colors.border.default, RunvealTheme.shapes.full),
+                .matchParentSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent().changes.forEach { it.consume() }
+                        }
+                    }
+                },
         )
-        if (contentFillsHeight) {
-            // header는 내용 크기만, content가 남는 높이를 받는다 — 그래야 footer가 자기 높이를
-            // 지키고 content 안에서 스크롤이 생긴다.
-            val innerHorizontal = Modifier.padding(horizontal = RunvealTheme.layout.marginScreen)
-            if (header != null) {
-                Box(modifier = innerHorizontal.padding(top = RunvealTheme.spacing.space20)) { header() }
-            }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                // 호출부가 시트에 높이를 고정했을 때만 꽉 채운다 — 그래야 아래 content의 weight가
+                // 먹는다. 기본(wrap)일 때 채우면 부모·자식이 서로 크기를 묻는 꼴이 된다.
+                .then(if (contentFillsHeight) Modifier.fillMaxHeight() else Modifier)
+                .padding(top = RunvealTheme.spacing.space12),
+        ) {
+            // 손잡이는 **모양만** 그린다. 끌어서 높이를 조절하는 시트는 이 줄 위에 투명한 띠를 직접
+            // 얹는다 — 그 띠는 레이아웃 크기에 영향이 없어서 시트가 높아지지 않고, 막대도 제자리에
+            // 남는다(위쪽 끝에서 12dp 아래, 중심 14dp). 그래서 이 컴포저블은 제스처를 전혀 모른다.
             Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .then(innerHorizontal)
-                    .padding(top = RunvealTheme.spacing.space20),
-            ) {
-                content()
+                    .align(Alignment.CenterHorizontally)
+                    .size(width = HANDLE_WIDTH, height = HANDLE_HEIGHT)
+                    .clip(RunvealTheme.shapes.full)
+                    .background(colors.border.default, RunvealTheme.shapes.full),
+            )
+            if (contentFillsHeight) {
+                // header는 내용 크기만, content가 남는 높이를 받는다 — 그래야 footer가 자기 높이를
+                // 지키고 content 안에서 스크롤이 생긴다.
+                val innerHorizontal = Modifier.padding(horizontal = RunvealTheme.layout.marginScreen)
+                if (header != null) {
+                    Box(modifier = innerHorizontal.padding(top = RunvealTheme.spacing.space20)) { header() }
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(innerHorizontal)
+                        .padding(top = RunvealTheme.spacing.space20),
+                ) {
+                    content()
+                }
+            } else {
+                Column(
+                    modifier = Modifier.padding(horizontal = RunvealTheme.layout.marginScreen).padding(top = RunvealTheme.spacing.space20),
+                    verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space20),
+                ) {
+                    if (header != null) header()
+                    content()
+                }
             }
-        } else {
-            Column(
-                modifier = Modifier.padding(horizontal = RunvealTheme.layout.marginScreen).padding(top = RunvealTheme.spacing.space20),
-                verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space20),
-            ) {
-                if (header != null) header()
-                content()
+            if (footer != null) {
+                Spacer(Modifier.height(RunvealTheme.spacing.space20))
+                footer()
+            } else {
+                Spacer(Modifier.height(RunvealTheme.spacing.space32))
             }
-        }
-        if (footer != null) {
-            Spacer(Modifier.height(RunvealTheme.spacing.space20))
-            footer()
-        } else {
-            Spacer(Modifier.height(RunvealTheme.spacing.space32))
         }
     }
 }
