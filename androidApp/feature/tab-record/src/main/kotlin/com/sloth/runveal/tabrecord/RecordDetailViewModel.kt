@@ -29,6 +29,25 @@ private const val TAG = "RecordDetail"
 /** 칼로리는 아직 어디에도 저장하지 않는다 — 값이 생기기 전까지 자리만 지킨다. */
 private const val CALORIES_PLACEHOLDER = "-"
 
+/**
+ * 페이스를 낼 수 없는 구간의 라벨. 구분자는 다른 페이스 라벨과 **같은 문자**다(`'` U+0027,
+ * `″` U+2033) — 분·초 자리만 `--`로 바꿨다. iOS도 같은 문자열을 쓴다.
+ *
+ * 그 입력을 [formatPaceSeconds]에 그냥 넘기면 보여줄 수 없는 값이 나오고, 하필 **양 플랫폼이
+ * 서로 다르게** 갈린다:
+ *
+ * | 입력 | iOS | Android |
+ * |---|---|---|
+ * | `0.0` | `0'00″` | `0'00″` |
+ * | `NaN` | `0'00″` | `0'00″` |
+ * | 음수(−90) | `-1'0-30″` | `-1'-30″` |
+ * | `+Infinity` | `2147483647'00″` | `2147483647'00″` |
+ *
+ * 포맷터를 고치지 않고 **여기서 거르는** 이유는 그 포맷터를 러닝 중 페이스 등 다른 화면도
+ * 쓰기 때문이다 — 무효 구간만 덮으면 그 입력이 포맷터에 닿지 않는다.
+ */
+private const val PACE_UNKNOWN_LABEL = "--'--″"
+
 class RecordDetailViewModel(
     private val store: TrackLocalStore = TrackLocalStore(RunvealDatabaseProvider.database, FileStore()),
     private val zoneId: ZoneId = ZoneId.systemDefault(),
@@ -131,10 +150,12 @@ class RecordDetailViewModel(
         return splits.mapIndexed { index, split ->
             RecordDetailSplit(
                 label = "${split.index}km",
-                paceLabel = formatPaceSeconds(split.paceSecondsPerKm),
-                // 비율이 없는 구간(페이스를 못 냄)은 0으로 접는다 — 막대 채움만 빠지고 라벨은 남아서
-                // 그 구간이 있었다는 건 보인다. 예전엔 그런 구간이 하나라도 있으면 **구간 기록 섹션을
-                // 통째로 비웠다.**
+                // 비율이 없는 구간은 페이스를 낼 수 없는 구간이다 — 막대 채움을 빼고 라벨도
+                // 자리표시자로 덮는다. 줄 자체는 남겨서 그 구간이 있었다는 건 보인다(예전엔 그런
+                // 구간이 하나라도 있으면 **구간 기록 섹션을 통째로 비웠다**).
+                paceLabel = bars.ratios[index]
+                    ?.let { formatPaceSeconds(split.paceSecondsPerKm) }
+                    ?: PACE_UNKNOWN_LABEL,
                 barRatio = bars.ratios[index]?.toFloat() ?: 0f,
                 isFastest = index in bars.emphasizedIndices,
             )
