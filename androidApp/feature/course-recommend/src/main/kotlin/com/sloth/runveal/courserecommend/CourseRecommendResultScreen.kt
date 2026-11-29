@@ -397,16 +397,24 @@ private fun EmptyResult(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.fillMaxSize()) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            // 앱바(56) 아래 24까지는 비켜 둔다 — 안내는 그 아래 남는 자리의 가운데에 놓는다.
+            .padding(top = RunvealTheme.layout.sizeTopAppBar + RunvealTheme.spacing.space24),
+    ) {
         Column(
             modifier = Modifier
-                .align(Alignment.TopStart)
+                .weight(1f)
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                // 앱바(56) 아래 24 — 시안(B1-1)의 Contents y=188 자리다.
-                .padding(top = RunvealTheme.layout.sizeTopAppBar + RunvealTheme.spacing.space24)
                 .padding(horizontal = RunvealTheme.layout.marginScreen),
-            verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space24),
+            // 남는 자리의 가운데. weight가 버튼 몫을 먼저 떼어 주므로 버튼 높이를 몰라도 된다 —
+            // 고정 y를 박으면(예전엔 시안의 188) 기기 높이마다 가운데가 어긋난다.
+            verticalArrangement = Arrangement.spacedBy(
+                RunvealTheme.spacing.space24,
+                Alignment.CenterVertically,
+            ),
         ) {
             RunvealEmptyState(
                 title = stringResource(R.string.course_recommend_result_empty_title),
@@ -420,9 +428,9 @@ private fun EmptyResult(
         }
 
         RunvealButtonGroup(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+            modifier = Modifier.windowInsetsPadding(
+                WindowInsets.navigationBars.only(WindowInsetsSides.Bottom),
+            ),
         ) {
             RunvealButtonGroupSingle(
                 label = stringResource(R.string.course_recommend_result_empty_action),
