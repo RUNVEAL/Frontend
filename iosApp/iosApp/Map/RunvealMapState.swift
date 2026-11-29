@@ -90,6 +90,10 @@ final class RunvealMapState: ObservableObject {
     /// [focusOnBounds]가 마지막으로 넘긴 좌표 — 이 좌표가 전부 보이게 카메라를 맞춘다.
     @Published private(set) var boundsFocusPoints: [LatLon]?
 
+    /// 범위에 맞춘 결과 줌을 이 안으로 자른다 — nil이면 안 자른다(경로 포커싱은 그대로).
+    /// 동네 단위 진입이 "동 하나가 너무 크거나 작아도 13.0~15.9 안에 들어오게" 하는 데 쓴다.
+    @Published private(set) var boundsFocusZoomClamp: ClosedRange<Double>?
+
     /// `focusOnBounds`가 쓸 네 방향 여백. 경로가 가장자리에 딱 붙지 않게 하는 기본 여백에 더해,
     /// **화면 위아래를 덮는 UI(앱바·칩 줄·하단 카드)만큼 더 비워 두는** 데 쓴다 — 안 비우면 경로가
     /// 그 UI 뒤로 숨어서 일부만 보인다.
@@ -162,6 +166,42 @@ final class RunvealMapState: ObservableObject {
      이 값이 바뀌었다고 화면을 다시 그릴 이유가 없다.
      */
     var lastRoadScaleCamera: MapCamera?
+
+    /**
+     지금 보여 주는 행정 경계 단계 — 읍·면·동이냐 시·군·구냐(A3-2).
+
+     **히스테리시스라 "지금 단계"가 다음 기준을 정한다**: 읍·면·동을 보는 중이면
+     [RunvealMapConfig.sigunguShowZoom](12.7) **아래로** 내려가야 시·군·구로 넘어가고, 시·군·구를
+     보는 중이면 [RunvealMapConfig.dongRestoreZoom](13.0) **위로** 올라가야 돌아온다. 그 사이 0.3은
+     어느 쪽도 아닌 띠여서 경계에서 레이어가 깜빡이지 않는다.
+
+     고정 임계값 하나로는 두 기준을 낼 수 없어서 상태를 둔다 — 레이어에 거는 숫자를 이 단계가
+     정한다(`RunvealMap.applyRegionSwitchZoom`).
+
+     시·도 전환은 여기 안 들어온다 — 현행 [RunvealMapConfig.sidoSwitchZoom](8.0) 그대로다.
+     */
+    @Published private(set) var regionLevel: RegionLevel = .dong
+
+    /**
+     줌이 바뀔 때마다 단계를 다시 본다 — **카메라가 움직이는 동안에도** 부른다.
+
+     멈춤(`regionDidChangeAnimated`)만 보면 핀치하는 내내 경계가 안 바뀌고 손을 떼야 넘어간다.
+     Android도 같은 이유로 `OnCameraMove`를 따로 듣는다.
+
+     **바뀔 때만 발행한다** — 움직이는 내내 발행하면 그때마다 지도 상태 반영이 돈다.
+     */
+    func updateRegionLevel(forZoom zoom: Double) {
+        let next: RegionLevel = regionLevel == .dong
+            ? (zoom <= RunvealMapConfig.sigunguShowZoom ? .sigungu : .dong)
+            : (zoom >= RunvealMapConfig.dongRestoreZoom ? .dong : .sigungu)
+        guard next != regionLevel else { return }
+        regionLevel = next
+    }
+
+    /// [regionLevel]이 레이어에 거는 임계값 — 그 아래면 시·군·구, 그 위면 읍·면·동이 보인다.
+    var regionSwitchZoom: Double {
+        regionLevel == .dong ? RunvealMapConfig.sigunguShowZoom : RunvealMapConfig.dongRestoreZoom
+    }
 
     func setLayer(id: String, geoJson: String) {
         layers[id] = geoJson
@@ -248,15 +288,24 @@ final class RunvealMapState: ObservableObject {
         points: [LatLon],
         horizontalPadding: CGFloat = RunvealMapState.boundsFocusPadding,
         topPadding: CGFloat = RunvealMapState.boundsFocusPadding,
-        bottomPadding: CGFloat = RunvealMapState.boundsFocusPadding
+        bottomPadding: CGFloat = RunvealMapState.boundsFocusPadding,
+        zoomClamp: ClosedRange<Double>? = nil
     ) {
         guard points.count >= 2 else { return }
         boundsFocusPoints = points
         boundsFocusHorizontalPadding = horizontalPadding
         boundsFocusTopPadding = topPadding
         boundsFocusBottomPadding = bottomPadding
+        boundsFocusZoomClamp = zoomClamp
         boundsFocusRequestId += 1
     }
+}
+
+/// 지도에 그릴 행정 경계 단계 — 읍·면·동과 시·군·구 사이를 히스테리시스로 오간다
+/// ([RunvealMapState.regionLevel]). 시·도는 줌 임계값(8.0)이 따로 가른다.
+enum RegionLevel {
+    case dong
+    case sigungu
 }
 
 /// 지도 카메라 한 벌(중심 + 줌) — "보던 자리로 되돌리기"에 쓴다.

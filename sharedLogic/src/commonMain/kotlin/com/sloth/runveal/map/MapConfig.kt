@@ -41,6 +41,40 @@ object MapConfig {
     const val ROAD_SCALE_MAX_ZOOM: Double = 19.0
     const val ROAD_SCALE_ENTRY_ZOOM: Double = 16.0
 
+    /**
+     * A3-2 홈 "동네 단위" 지도의 줌 상한과 진입 줌.
+     *
+     * 상한 15.9는 길 단위 진입 줌([ROAD_SCALE_ENTRY_ZOOM] = 16) 바로 아래다 — 확대해도 길 단위로
+     * 넘어가지 않으므로(토글 전용) 그 위로 갈 이유가 없다.
+     *
+     * **하한은 두지 않는다.** 사양의 "13.0~15.9"는 읍·면·동 구간이고, 더 축소하면 시·군·구/시·도로
+     * 가야 해서 [MIN_ZOOM_PREFERENCE]를 그대로 쓴다.
+     */
+    const val DONG_SCALE_MAX_ZOOM: Double = 15.9
+
+    /**
+     * 동네 단위로 들어올 때 — 직전 길 단위 중심이 속한 동 경계에 맞춘 줌을
+     * [DONG_SCALE_ENTRY_MIN_ZOOM]~[DONG_SCALE_MAX_ZOOM]으로 자른다. 동을 못 찾으면
+     * [DONG_SCALE_ENTRY_FALLBACK_ZOOM]을 쓴다.
+     */
+    const val DONG_SCALE_ENTRY_MIN_ZOOM: Double = 13.0
+    const val DONG_SCALE_ENTRY_FALLBACK_ZOOM: Double = 14.5
+
+    /**
+     * 읍·면·동 ↔ 시·군·구 전환 **히스테리시스**. 축소하다 [SIGUNGU_SHOW_ZOOM] 이하가 되면 시·군·구로
+     * 내려가고, 확대하다 [DONG_RESTORE_ZOOM] 이상이 되면 읍·면·동으로 돌아온다 — 그 사이 0.3은 어느
+     * 쪽도 아닌 띠여서 경계에서 레이어가 깜빡이지 않는다.
+     *
+     * 구현은 **임계값을 지금 단계에 따라 바꾸는** 방식이다. 레이어의 min/maxZoom 메커니즘은 그대로
+     * 쓰되, 읍·면·동을 보는 중이면 양쪽 경계를 [SIGUNGU_SHOW_ZOOM]에 두고(그 아래로 내려가야 넘어감),
+     * 시·군·구를 보는 중이면 [DONG_RESTORE_ZOOM]에 둔다(그 위로 올라가야 돌아옴). 앱이 드는 상태는
+     * "지금 어느 단계인가" 하나뿐이다.
+     *
+     * 고정된 값 하나([SIGUNGU_SWITCH_ZOOM])로는 두 기준을 낼 수 없어서 이렇게 한다.
+     */
+    const val SIGUNGU_SHOW_ZOOM: Double = 12.7
+    const val DONG_RESTORE_ZOOM: Double = 13.0
+
     val KOREA_BOUNDS_NORTH_WEST: LatLon = LatLon(lat = 38.7, lon = 124.5)
     val KOREA_BOUNDS_SOUTH_EAST: LatLon = LatLon(lat = 33.0, lon = 131.0)
     const val MIN_ZOOM_PREFERENCE: Double = 6.0

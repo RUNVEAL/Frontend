@@ -133,6 +133,10 @@ final class DongGlowImageLayer {
         }
     }
 
+    /// 동 빛 레이어 id의 앞머리 — 동마다 레이어가 따로 생겨서, 한꺼번에 손보려면 이걸로 훑는다
+    /// (`RunvealMap.applyRegionSwitchZoom`). 소스 id는 `-src-`가 끼어 있어 섞이지 않는다.
+    static let layerIdPrefix = "dong-glow-img-"
+
     private static func sourceId(_ admCd2: String) -> String { "dong-glow-img-src-\(admCd2)" }
-    private static func layerId(_ admCd2: String) -> String { "dong-glow-img-\(admCd2)" }
+    private static func layerId(_ admCd2: String) -> String { layerIdPrefix + admCd2 }
 }

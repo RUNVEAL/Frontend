@@ -201,14 +201,20 @@ struct HomeMapOverlayScreen: View {
     private func applyScale(isRoad: Bool) {
         guard isRoad else {
             // 길 단위를 떠나는 순간에만 기억한다 — 동네 단위에서 또 불려도 덮어쓰지 않는다.
-            if mapState.homeMapScale == .road {
+            let cameFromRoad = mapState.homeMapScale == .road
+            if cameFromRoad {
                 mapState.lastRoadScaleCamera = MapCamera(
                     center: mapState.currentCenter,
                     zoom: mapState.currentZoom
                 )
             }
             mapState.homeMapScale = .dong
-            mapState.zoomRange = nil
+            // 상한만 건다(A3-2) — 확대해도 길 단위로 넘어가지 않으므로 16 위로 갈 이유가 없다.
+            // **하한은 두지 않는다**: 축소하면 시·군·구/시·도로 가야 한다(사양의 13.0~15.9는
+            // 읍·면·동 구간이지 동네 단위 전체가 아니다).
+            mapState.zoomRange = RunvealMapConfig.minZoomPreference...RunvealMapConfig.dongScaleMaxZoom
+            // 길 단위에서 넘어온 경우에만 카메라를 맞춘다 — 동네 단위에서 또 불릴 때 자리가 튀면 안 된다.
+            if cameFromRoad { moveToDongScaleEntry() }
             return
         }
 
@@ -220,6 +226,39 @@ struct HomeMapOverlayScreen: View {
             HomeCamera.moveToEntry(mapState)
         }
     }
+
+    /**
+     동네 단위 진입 카메라 — **직전 길 단위 중심이 속한 동**이 전부 보이고 주변 동도 조금 걸치게(A3-2).
+
+     그 동의 경계 상자에 여백을 두고 맞춘 뒤 결과 줌을 13.0~15.9로 자른다 — 동이 아주 크거나 작아도
+     "그 동이 가운데고 이웃이 띠처럼 보이는" 범위에 들어온다.
+
+     중심 동을 모르거나(서비스 지역 밖·조회 실패) 경계를 못 받았으면 자리는 그대로 두고 줌만
+     기본값(14.5)으로 맞춘다 — 엉뚱한 데로 옮기는 것보다 보던 자리에서 당기는 쪽이 덜 놀랍다.
+     */
+    private func moveToDongScaleEntry() {
+        let corners = centerDong?.code
+            .flatMap { code in overlayHolder.bundle?.query.boundsPointsOf(admCd2: code) } ?? []
+        guard corners.count >= 2 else {
+            mapState.moveTo(
+                center: mapState.currentCenter,
+                zoom: RunvealMapConfig.dongScaleEntryFallbackZoom
+            )
+            return
+        }
+        mapState.focusOnBounds(
+            points: corners,
+            horizontalPadding: Self.dongScaleEntryPadding,
+            topPadding: Self.dongScaleEntryPadding,
+            bottomPadding: Self.dongScaleEntryPadding,
+            zoomClamp: RunvealMapConfig.dongScaleEntryMinZoom...RunvealMapConfig.dongScaleMaxZoom
+        )
+    }
+
+    /// 동 경계 바깥으로 비워 두는 여백 — **주변 동이 띠처럼 걸쳐 보이게** 하는 값이다(사양 "주변 동
+    /// 일부가 보이도록"). 화면 너비의 1/7쯤이라 이웃 동이 한 겹 들어온다. 더 키우면 가운데 동이
+    /// 작아져 "이 동을 보고 있다"는 느낌이 흐려진다.
+    private static let dongScaleEntryPadding: CGFloat = 56
 
     private var ratePercent: Int {
         guard let code = centerDong?.code else { return 0 }

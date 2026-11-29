@@ -182,6 +182,7 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
 
         func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
             state.updateZoom(mapView.zoomLevel)
+            state.updateRegionLevel(forZoom: mapView.zoomLevel)
             // 멈춘 자리의 중심 — 홈이 이 값으로 "지금 지도 가운데 보이는 행정동"을 묻는다.
             let center = mapView.centerCoordinate
             state.updateCenter(LatLon(lat: center.latitude, lon: center.longitude))
@@ -211,6 +212,10 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
         }
 
         func mapViewRegionIsChanging(_ mapView: MLNMapView) {
+            // **움직이는 동안에도** 경계 단계를 따라간다 — 멈춤만 보면 핀치하는 내내 안 바뀌고 손을
+            // 떼야 넘어간다(Android도 `OnCameraMove`로 같은 처리를 한다). `currentZoom`은 그대로
+            // 멈춤 기준으로 둔다 — 중심 동 조회처럼 "멈추면 한 번" 도는 쪽이 그 값을 쓴다.
+            state.updateRegionLevel(forZoom: mapView.zoomLevel)
             refreshMarkerPositions()
         }
 
@@ -267,6 +272,7 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
             applyRoadFocus(style: style, enabled: state.unexploredRoadFocus)
             applyLineLayers(style: style, layers: state.layers)
             applyRegionOverlays(style: style, overlay: overlay)
+            applyRegionSwitchZoom(style: style, switchZoom: state.regionSwitchZoom)
             applyCommands(state: state)
             refreshMarkerPositions()
             scheduleGlowRefresh()
@@ -290,6 +296,33 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
             // 자르는데, `updateUIView`마다 또 걸면 사용자가 줌을 만지는 중에도 계속 잘린다.
             if mapView.minimumZoomLevel != minZoom { mapView.minimumZoomLevel = minZoom }
             if mapView.maximumZoomLevel != maxZoom { mapView.maximumZoomLevel = maxZoom }
+        }
+
+        /**
+         읍·면·동 ↔ 시·군·구 경계를 **지금 단계가 정한 임계값**으로 옮긴다(A3-2 히스테리시스).
+
+         동 레이어는 이 값 **위에서**, 시·군·구 레이어는 **아래에서** 보인다. 단계가 바뀌면 임계값이
+         12.7 ↔ 13.0으로 옮겨 가므로, 같은 줌이라도 어느 쪽에서 왔느냐에 따라 보이는 게 달라진다 —
+         그게 죽은 띠 0.3을 만든다.
+
+         동 빛 이미지는 **동마다 레이어가 따로** 생기므로(`dong-glow-img-<admCd2>`) 접두사로 훑어
+         같이 옮긴다 — 경계만 바뀌고 빛은 남으면 단계가 섞여 보인다.
+         */
+        private func applyRegionSwitchZoom(style: MLNStyle, switchZoom: Double) {
+            let zoom = Float(switchZoom)
+            for id in [
+                RunvealMapConfig.layerDongFill,
+                RunvealMapConfig.layerDongLine,
+                RunvealMapConfig.layerDongLabel,
+            ] {
+                style.layer(withIdentifier: id)?.minimumZoomLevel = zoom
+            }
+            for layer in style.layers where layer.identifier.hasPrefix(DongGlowImageLayer.layerIdPrefix) {
+                layer.minimumZoomLevel = zoom
+            }
+            for id in [RunvealMapConfig.layerSigunguLine, RunvealMapConfig.layerSigunguLabel] {
+                style.layer(withIdentifier: id)?.maximumZoomLevel = zoom
+            }
         }
 
         private func applyRoadFocus(style: MLNStyle, enabled: Bool) {
@@ -390,7 +423,8 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
                         points: points,
                         horizontalPadding: state.boundsFocusHorizontalPadding,
                         topPadding: state.boundsFocusTopPadding,
-                        bottomPadding: state.boundsFocusBottomPadding
+                        bottomPadding: state.boundsFocusBottomPadding,
+                        zoomClamp: state.boundsFocusZoomClamp
                     )
                 }
             }
@@ -428,7 +462,8 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
             points: [LatLon],
             horizontalPadding: CGFloat,
             topPadding: CGFloat,
-            bottomPadding: CGFloat
+            bottomPadding: CGFloat,
+            zoomClamp: ClosedRange<Double>? = nil
         ) {
             var minLat = points[0].lat
             var maxLat = points[0].lat
@@ -444,17 +479,25 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
                 sw: CLLocationCoordinate2D(latitude: minLat, longitude: minLon),
                 ne: CLLocationCoordinate2D(latitude: maxLat, longitude: maxLon)
             )
-            mapView.setVisibleCoordinateBounds(
-                bounds,
-                edgePadding: UIEdgeInsets(
-                    top: topPadding,
-                    left: horizontalPadding,
-                    bottom: bottomPadding,
-                    right: horizontalPadding
-                ),
-                animated: true,
-                completionHandler: nil
+            let insets = UIEdgeInsets(
+                top: topPadding,
+                left: horizontalPadding,
+                bottom: bottomPadding,
+                right: horizontalPadding
             )
+
+            guard let zoomClamp else {
+                mapView.setVisibleCoordinateBounds(bounds, edgePadding: insets, animated: true, completionHandler: nil)
+                return
+            }
+
+            // 줌을 잘라야 하면 **애니메이션 없이** 맞춘 뒤 바로 자른다 — 애니메이션 중에 `zoomLevel`을
+            // 읽으면 중간 배율이 잡힌다. 둘 다 같은 프레임에서 끝나므로 자르기 전 모습은 안 보인다.
+            mapView.setVisibleCoordinateBounds(bounds, edgePadding: insets, animated: false, completionHandler: nil)
+            let fitted = mapView.zoomLevel
+            let clamped = min(max(fitted, zoomClamp.lowerBound), zoomClamp.upperBound)
+            guard abs(clamped - fitted) > 0.0001 else { return }
+            mapView.setCenter(mapView.centerCoordinate, zoomLevel: clamped, animated: false)
         }
 
         // MARK: 마커

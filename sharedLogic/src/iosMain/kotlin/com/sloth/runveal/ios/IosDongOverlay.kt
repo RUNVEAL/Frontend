@@ -156,6 +156,20 @@ class DongOverlayQuery internal constructor(
         LatLon(lat = (it.minLat + it.maxLat) / 2, lon = (it.minLon + it.maxLon) / 2)
     }
 
+    /**
+     * 동 경계 상자의 **대각 두 꼭짓점**(남서, 북동) — 그 동 전체가 보이게 카메라를 맞추는 데 쓴다
+     * (A3-2 동네 단위 진입). 경계를 못 받은 동이면 빈 목록.
+     *
+     * 폴리곤 대신 두 점만 내보내는 이유는 [centerOf]와 같다 — Swift가 정점 배열을 통째로 받으면
+     * 브리지 복사 비용이 크고, "범위에 맞춰 줌을 잡는" 데는 두 점이면 충분하다.
+     */
+    fun boundsPointsOf(admCd2: String): List<LatLon> = boundsByAdmCd2[admCd2]?.let {
+        listOf(
+            LatLon(lat = it.minLat, lon = it.minLon),
+            LatLon(lat = it.maxLat, lon = it.maxLon),
+        )
+    } ?: emptyList()
+
     /** 동 탐험률(%). 줌인 헤더의 "내 동네 N%" — 지도 빛 단계를 정하는 값 그대로다. */
     fun percentOf(admCd2: String): Int = percents[admCd2] ?: 0
 
