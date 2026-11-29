@@ -45,6 +45,7 @@ import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 /** [LatLngBounds]로 카메라를 맞출 때 코스 선이 화면 가장자리에 딱 붙지 않게 주는 여백. */
@@ -116,6 +117,12 @@ internal fun MapLibreMapView(
         }
     }
 
+    /**
+     * 지금 카메라를 움직이는 게 **사용자 손가락인지**. 행정 단계 갱신이 이 값을 본다 — Compose
+     * 상태로 두면 매 제스처마다 recomposition이 돌아서, 리스너끼리만 주고받는 플래그로 둔다.
+     */
+    val cameraMovedByGesture = remember { AtomicBoolean(false) }
+
     Box(modifier = modifier) {
         AndroidView(modifier = Modifier.fillMaxSize(), factory = { mapView }) { view ->
             view.getMapAsync { map ->
@@ -125,9 +132,18 @@ internal fun MapLibreMapView(
                     // 행정 단계(읍·면·동 ↔ 시·군·구)는 히스테리시스라 **움직이는 동안에도** 봐야 한다 —
                     // 멈출 때만 보면 핀치하는 내내 단계가 그대로다. 값이 바뀔 때만 상태에 쓰이므로
                     // 매 프레임 호출돼도 recomposition은 전환 순간 한 번이다.
-                    map.addOnCameraMoveListener { state.updateRegionTier(map.cameraPosition.zoom) }
+                    //
+                    // 단 **사용자 제스처일 때만** 본다. 앱이 옮기는 카메라(동네 단위 진입 애니메이션
+                    // 등)는 중간 줌을 지나가는데, 그걸 보면 진입 직전에 맞춘 단계
+                    // ([MapState.resetRegionTierToDong])를 그 자리에서 되돌려 버린다 — 12.x를 지나는
+                    // 동안 시·군·구로 내려갔다가 13.0을 넘으며 돌아오는 식이라 리셋이 무의미해진다.
+                    map.addOnCameraMoveListener {
+                        if (cameraMovedByGesture.get()) state.updateRegionTier(map.cameraPosition.zoom)
+                    }
                     map.addOnCameraIdleListener {
+                        cameraMovedByGesture.set(false)
                         state.currentZoom = map.cameraPosition.zoom
+                        // 멈춘 자리로 단계를 확정한다 — 앱이 옮긴 경우엔 이때 한 번만 본다.
                         state.updateRegionTier(map.cameraPosition.zoom)
                         // 멈춘 자리의 중심 — 홈이 이 값으로 "지금 지도 가운데 보이는 행정동"을 묻는다.
                         map.cameraPosition.target?.let {
@@ -140,7 +156,10 @@ internal fun MapLibreMapView(
                     // 카메라와 손가락이 서로 지도를 잡아당기지 않게. 추적이 만드는 카메라 이동은
                     // REASON_DEVELOPER_ANIMATION/REASON_API_ANIMATION이라 여기서 걸리지 않는다.
                     map.addOnCameraMoveStartedListener { reason ->
-                        if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                        val byGesture = reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE
+                        // 이번 이동이 손가락에서 온 것인지 기록해 둔다 — 위 단계 갱신이 이 값을 본다.
+                        cameraMovedByGesture.set(byGesture)
+                        if (byGesture) {
                             state.stopFollowingCurrentLocation()
                         }
                     }

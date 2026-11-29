@@ -340,6 +340,9 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
             // 길 단위를 떠난다 — 지금 보던 자리를 기억해 두고, 동네 단위 진입 카메라로 맞춘다.
             previous == MapOverlayLevel.Road && current == MapOverlayLevel.Dong -> {
                 roadScaleCamera = mapState.currentCenter to mapState.currentZoom
+                // 카메라를 옮기기 **전에** 단계를 읍·면·동으로 되돌린다 — 이유는
+                // [MapState.resetRegionTierToDong] 주석 참고.
+                mapState.resetRegionTierToDong()
                 focusDongScaleEntry()
             }
             // 길 단위로 돌아왔다 — 기억한 자리로, 없으면 진입과 같은 자리로.
