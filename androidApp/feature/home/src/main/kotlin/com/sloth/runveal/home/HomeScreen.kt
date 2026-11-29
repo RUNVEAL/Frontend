@@ -71,12 +71,9 @@ import com.sloth.runveal.designsystem.component.overlay.RunvealLocationPermissio
 import com.sloth.runveal.designsystem.component.overlay.RunvealLocationServicesSheet
 import com.sloth.runveal.designsystem.theme.RunvealTheme
 import com.sloth.runveal.devicestate.rememberLocationServicesState
-import com.sloth.runveal.dong.DongExploreRate
 import com.sloth.runveal.feature.home.R
 import com.sloth.runveal.map.LatLon
 import com.sloth.runveal.map.MapConfig
-import com.sloth.runveal.map.snapshot.DongThumbnailGeometry
-import com.sloth.runveal.map.snapshot.center
 import com.sloth.runveal.navigation.RunVealRoute
 import com.sloth.runveal.navigation.RunvealNavTransitions
 import com.sloth.runveal.navigation.rememberRunVealNavigator
@@ -249,28 +246,8 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
         wasLocationReady = isLocationReady
     }
     val isDongLoadFailed by CurrentDongHolder.loadFailed.collectAsStateWithLifecycle()
-    // 요약 카드 퍼센트는 지도 빛을 정하는 값과 **같은 출처**를 쓴다 — 따로 세면 카드엔 8%인데
-    // 지도는 다른 단계로 빛나는 식으로 어긋난다. 아직 안 만들어졌거나 0%면 0.
+    // 동 경계·탐험률 묶음 — 지도 레이어와 홈 오버레이가 같은 출처를 쓴다.
     val overlayBundle by DongOverlayHolder.state.collectAsStateWithLifecycle()
-
-    /**
-     * 탐험률이 가장 높은 행정동 코드 — 앱을 열면 여기로 포커스하고, 요약 카드의 "내 동네" 꼬리표도
-     * 이 동에 붙는다. 0%인 동은 [DongOverlayBundle.dongPercents]에 안 들어오므로, 비어 있으면
-     * **기록이 아직 없다는 뜻**이다.
-     */
-    val topExploredDongCode = overlayBundle?.dongPercents?.let(DongExploreRate::topDongCode)
-
-    /**
-     * 내 동네(탐험률이 가장 높은 동) 중심 — 오버레이 묶음의 경계에서 뽑는다. 기록이 없으면 null.
-     *
-     * **지금 읽는 곳이 없다.** 홈 진입 기준이 "내 동네"에서 "내 위치"로 바뀌면서(사용자 결정,
-     * 사양서 A3-1을 덮음) 쓰이지 않게 됐다 — 되살릴 수 있게 남겨 뒀다.
-     */
-    val myDongCenter = remember(overlayBundle, topExploredDongCode) {
-        val bundle = overlayBundle ?: return@remember null
-        val code = topExploredDongCode ?: return@remember null
-        DongThumbnailGeometry.bounds(bundle.glowPolygonParts[code].orEmpty())?.center
-    }
 
     /**
      * 홈 진입 — **내 위치 중심에 줌 16**([MapConfig.ROAD_SCALE_ENTRY_ZOOM]). 앱 실행과 하단 GNB
@@ -280,8 +257,7 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
      * ([MapConfig.SEOUL_CITY_HALL])로 간다 — **줌은 폴백에서도 16이다.** 위치만 달라지고 줌은 안 바뀐다.
      *
      * 사양서 A3-1은 "내 동네 중심"이었는데 사용자가 "내 위치"로 바꿨다. 그래서 폴백 순서가
-     * 뒤집혔다 — 전에는 `내 동네 → 현위치`였고 지금은 `현위치 → 지도 기본 좌표`다([myDongCenter]는
-     * 이제 진입 기준에서 빠진다).
+     * 뒤집혔다 — 전에는 `내 동네 → 현위치`였고 지금은 `현위치 → 지도 기본 좌표`다.
      */
     fun focusHomeEntry() {
         mapState.recenterToCurrentLocationOrFallback(
