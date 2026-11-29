@@ -601,8 +601,15 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                                // 좌우는 화면 여백 16 그대로 — 패널에 들어갈 때와 **같은 자리**다
+                                // (패널은 좌우 10에 서고 그 안에서 6을 더해 탭바가 16에 선다).
+                                //
+                                // 예전엔 여기에 INNER_INSET(6)을 더해 22였다. 줌아웃 요약 카드 패널이
+                                // 기본이던 시절엔 단독 탭바가 예외여서 눈에 안 띄었지만, 패널을 줌인
+                                // 모양으로 통일한 뒤로는 이쪽이 기본이다 — 더하면 위치 안내 배너가
+                                // 떴다 사라질 때 탭바가 좌우로 6씩 움직인다.
                                 .padding(
-                                    horizontal = RunvealTheme.layout.marginScreen + HOME_BOTTOM_PANEL_INNER_INSET,
+                                    horizontal = RunvealTheme.layout.marginScreen,
                                     vertical = RunvealTheme.spacing.space8,
                                 ),
                         )
