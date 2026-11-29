@@ -69,10 +69,11 @@ enum RunvealMapConfig {
 
     static var sourceBaseStyle: String { config.SOURCE_BASE_STYLE }
     static var layerBaseBuilding: String { config.LAYER_BASE_BUILDING }
-    /// 베이스 타일의 POI 레이어 — 스타일에는 정의가 없고 타일에만 있어서 직접 레이어를 만든다.
-    static var sourceLayerBasePoi: String { config.SOURCE_LAYER_BASE_POI }
-    static var layerBasePoiLabel: String { config.LAYER_BASE_POI_LABEL }
-    static var basePoiLabelSubclasses: [String] { config.BASE_POI_LABEL_SUBCLASSES }
+    /// 줌 단계별로 띄울 장소 이름 묶음 — 어느 분류를 어느 줌부터 보일지가 여기 있다.
+    /// 레이어로 옮기는 건 `PlaceLabelLayers`가 한다.
+    static var placeLabelSpecs: [PlaceLabelSpec] { config.PLACE_LABEL_SPECS }
+    /// 위 레이어들에 주는 상수 sortKey — 우리 동 라벨(음수)보다 커서 충돌 때 밀린다.
+    static var placeLabelSortKey: Double { config.PLACE_LABEL_SORT_KEY }
     static var layerBaseLandusePark: String { config.LAYER_BASE_LANDUSE_PARK }
     static var layerBaseLandcoverWood: String { config.LAYER_BASE_LANDCOVER_WOOD }
     static var layerBaseLandcoverGrass: String { config.LAYER_BASE_LANDCOVER_GRASS }
