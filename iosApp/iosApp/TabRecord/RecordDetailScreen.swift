@@ -350,10 +350,14 @@ private struct SplitBar: View {
             ZStack(alignment: .leading) {
                 Capsule()
                     .fill(colors.progress.track)
-                Capsule()
-                    .fill(fillColor)
-                    .frame(width: width)
-                    .runvealDropShadow(isFastest ? RunvealEffects.glowGold : [])
+                // **0은 "막대 없음"이다** — 페이스를 낼 수 없는 구간이라 트랙만 둔다. 정상 비율은 늘
+                // 0.3 이상이어서 "아주 짧은 막대"와 섞이지 않는다(`RecordDetailSplitRow.barRatio`).
+                if ratio > 0 {
+                    Capsule()
+                        .fill(fillColor)
+                        .frame(width: width)
+                        .runvealDropShadow(isFastest ? RunvealEffects.glowGold : [])
+                }
             }
             .frame(height: Self.height)
             .frame(height: geometry.size.height, alignment: .center)

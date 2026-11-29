@@ -6,6 +6,7 @@ import com.sloth.runveal.data.local.TrackLocalStore
 import com.sloth.runveal.dong.region.RegionHierarchyParser
 import com.sloth.runveal.map.snapshot.SnapshotRequest
 import com.sloth.runveal.map.snapshot.SnapshotVariant
+import com.sloth.runveal.chart.splitBars
 import com.sloth.runveal.recording.RunSplits
 import com.sloth.runveal.result.DongRateChanges
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +18,11 @@ import kotlinx.coroutines.withContext
 /**
  * "구간 기록" 한 줄 — 1km마다 끊은 페이스. [barRatio]는 막대 길이(0~1)로, **빠른 구간일수록 길다**
  * (가장 빠른 구간이 꽉 찬다). [isFastest]면 막대를 강조해 그린다.
+ *
+ * **[barRatio]가 0이면 "막대를 그리지 않음"이다** — 페이스를 낼 수 없는 구간이고 [paceLabel]도
+ * 자리표시자([IosDateFormat.PACE_UNKNOWN_LABEL])가 들어온다. 정상 비율은 늘
+ * `SPLIT_BAR_MIN_RATIO`(0.3) 이상이라 0과 섞이지 않는다. 공용 계산은 그 경우를 `null`로 말하는데
+ * (`SplitBars.ratios`), 옵셔널을 Swift까지 끌고 가지 않으려고 이 층에서 0으로 접는다.
  */
 data class RecordDetailSplitRow(
     val label: String,
@@ -56,16 +62,6 @@ object IosRecordDetail {
 
     /** 칼로리는 아직 어디에도 저장하지 않는다 — 값이 생기기 전까지 자리만 지킨다. */
     private const val CALORIES_PLACEHOLDER = "-"
-
-    /**
-     * **가장 느린 구간의 막대 길이**(시안 `구간기록 Graph Guide`). 가장 빠른 구간이 100%, 가장 느린
-     * 구간이 이 값이고 나머지는 그 사이에 페이스대로 놓인다 — "보이게 하는 하한"이 아니라 눈금의
-     * 아래쪽 끝이다.
-     */
-    private const val SLOWEST_SPLIT_BAR_RATIO = 0.3
-
-    /** 이 차이 이내면 같은 페이스로 본다(km당 초) — 라벨도 막대도 구분이 안 가는 수준이다. */
-    private const val PACE_EQUAL_TOLERANCE_SECONDS = 1.0
 
     private val store by lazy { TrackLocalStore(RunvealDatabaseProvider.database, FileStore()) }
 
@@ -135,37 +131,31 @@ object IosRecordDetail {
      * 1km 구간별 페이스. 저장해 둔 GPX를 읽어([IosGpxPoints]) 공용 계산([RunSplits])에 넘긴다 —
      * 거리는 `track.distance_meters`가 아니라 점 사이를 다시 재서 쌓으므로 구간 경계가 실제 경로를 따른다.
      *
-     * 막대 길이는 **그 기록 안의 최고·최저 페이스를 양 끝으로 둔 상대 비교**다(시안
-     * `구간기록 Graph Guide`) — 가장 빠른 구간이 100%, 가장 느린 구간이 30%, 나머지는 그 사이에
-     * 페이스대로 놓인다. 고정된 페이스 값을 기준으로 쓰지 않으므로 눈금은 기록마다 달라진다.
-     * "가장 빠른 구간 대비 몇 %"로 재면 5~6분대 페이스에서는 차이가 몇 %에 그쳐 막대가 전부 비슷해
-     * 보인다 — 그래서 양 끝을 벌려 둔다.
+     * 막대 길이·강조·무효 구간 판정은 **공용 계산 한 곳**([splitBars])에서 받는다 — 길이가 걸린
+     * 눈금(가장 느린 30%, 가장 빠른 100%)과 예외, 톨러런스가 모두 거기 있다. 호출부가 페이스를 다시
+     * 거르지 않는 게 중요하다: 양쪽 플랫폼이 각자 필터를 걸면 한쪽이 빼먹었을 때 **조용히** 갈린다
+     * (막대 길이는 맞는데 강조만 엉뚱한 줄에 붙는 화면이 나온다).
      *
-     * 예외는 가이드에 적힌 그대로다. 구간이 하나뿐이면 100%에 강조까지, 전 구간 페이스가 같으면
-     * 전부 100%지만 **강조는 넣지 않는다**("가장 빠른 구간"이랄 게 없다).
+     * **페이스를 낼 수 없는 구간이 있어도 섹션을 비우지 않는다.** 예전에는 가장 빠른 페이스가 0 이하면
+     * 통째로 버렸는데, 그러면 멀쩡한 구간들까지 안 보인다. 그 한 줄만 막대 없이(0) 자리표시자 라벨로
+     * 둔다.
      */
     private fun loadSplits(trackId: String): List<RecordDetailSplitRow> {
         val gpx = store.filteredGpx(trackId) ?: return emptyList()
         val splits = RunSplits.of(IosGpxPoints.parse(gpx))
         if (splits.isEmpty()) return emptyList()
-        val paces = splits.map { it.paceSecondsPerKm }
-        val fastestPace = paces.min().takeIf { it > 0.0 } ?: return emptyList()
-        val paceSpan = paces.max() - fastestPace
-        // 구간이 하나뿐이거나 전부 같은 페이스면 눈금을 만들 수 없다 — 전부 100%로 둔다.
-        val hasFasterSplit = splits.size == 1 || paceSpan > PACE_EQUAL_TOLERANCE_SECONDS
-        val isFlat = paceSpan <= PACE_EQUAL_TOLERANCE_SECONDS
-        return splits.map { split ->
-            val ratio = if (isFlat) {
-                1.0
-            } else {
-                1.0 - (1.0 - SLOWEST_SPLIT_BAR_RATIO) * (split.paceSecondsPerKm - fastestPace) / paceSpan
-            }
+        val bars = splitBars(splits.map { it.paceSecondsPerKm })
+        return splits.mapIndexed { index, split ->
+            val ratio = bars.ratios[index]
             RecordDetailSplitRow(
                 label = "${split.index}km",
-                paceLabel = IosDateFormat.paceSecondsLabel(split.paceSecondsPerKm),
-                barRatio = ratio.coerceIn(SLOWEST_SPLIT_BAR_RATIO, 1.0),
-                isFastest = hasFasterSplit &&
-                    (split.paceSecondsPerKm - fastestPace) <= PACE_EQUAL_TOLERANCE_SECONDS,
+                paceLabel = if (ratio == null) {
+                    IosDateFormat.PACE_UNKNOWN_LABEL
+                } else {
+                    IosDateFormat.paceSecondsLabel(split.paceSecondsPerKm)
+                },
+                barRatio = ratio ?: 0.0,
+                isFastest = index in bars.emphasizedIndices,
             )
         }
     }

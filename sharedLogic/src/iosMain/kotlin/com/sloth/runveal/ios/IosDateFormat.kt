@@ -130,6 +130,15 @@ internal object IosDateFormat {
         return paceSecondsLabel((elapsedMs / 1000.0) / (distanceMeters / 1000.0))
     }
 
+    /**
+     * 페이스를 낼 수 없을 때 쓰는 자리표시자.
+     *
+     * `0'00″`을 쓰면 **"0분 0초에 1km를 달렸다"로 읽혀 틀린 정보**가 된다. [paceSecondsLabel]은 0·음수·
+     * NaN에 그런 값을 내므로(0과 NaN은 `0'00″`, 음수는 `pad2`가 부호를 끼워 `-1'0-30″`) 그대로 보여
+     * 줄 수 없다. 분·초 자리만 `--`로 바꿔 형식은 같게 둔다. Android도 같은 문자(`'`, `″`)를 쓴다.
+     */
+    const val PACE_UNKNOWN_LABEL = "--'--″"
+
     /** "6'05″" 형태 — km당 분'초″. 구간 기록은 이미 초/km로 계산돼 있어 이쪽을 바로 쓴다. */
     fun paceSecondsLabel(paceSecondsPerKm: Double): String {
         val minutes = (paceSecondsPerKm / 60).toInt()
