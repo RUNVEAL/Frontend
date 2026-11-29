@@ -335,10 +335,12 @@ fun CourseDetailScreen(
                         content = {
                             Column(
                                 modifier = Modifier
+                                    // 통계·그래프·목록 어디서 끌어도 시트가 움직인다. **체인 맨 앞에**
+                                    // 둔다 — 뒤에 두면 앞의 조건부 모디파이어가 붙고 떨어질 때 체인
+                                    // 모양이 바뀌어 제스처 노드가 다시 만들어질 수 있다.
+                                    .then(sheetBodyDrag)
                                     // 늘린 상태에서는 받은 높이를 꽉 채워야 아래 목록의 weight가 먹는다.
-                                    .then(if (isResized) Modifier.fillMaxHeight() else Modifier)
-                                    // 통계·그래프·목록 어디서 끌어도 시트가 움직인다.
-                                    .then(sheetBodyDrag),
+                                    .then(if (isResized) Modifier.fillMaxHeight() else Modifier),
                                 verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space16),
                             ) {
                                 StatsRow(current)

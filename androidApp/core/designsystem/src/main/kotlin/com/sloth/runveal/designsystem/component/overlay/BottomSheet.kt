@@ -34,7 +34,8 @@ private val HANDLE_HEIGHT = 4.dp
  */
 @Composable
 fun RunvealBottomSheet(
-    content: @Composable () -> Unit,
+    /** 머리 아래 본문. 버튼만 있는 시트는 넘기지 않는다 — 넘기면 그만큼 간격이 생긴다. */
+    content: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
     header: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
@@ -44,6 +45,10 @@ fun RunvealBottomSheet(
      * 찌그러진다(Column이 weight 없이 순서대로 공간을 나눠 가지기 때문).
      *
      * 기본값 false면 예전처럼 header와 content가 내용 크기만큼만 차지한다.
+     *
+     * **이 값이 바뀌어도 레이아웃 구조는 그대로다** — 달라지는 건 [Modifier.weight]뿐이다. 구조를
+     * `if`로 갈라 두면 값이 뒤집히는 순간 header·content의 서브트리가 **새 노드로 교체되어** 진행
+     * 중인 제스처가 취소된다(끌어서 높이를 조절하는 시트에서 첫 드래그가 몇 px만 먹고 죽었다).
      */
     contentFillsHeight: Boolean = false,
 ) {
@@ -89,28 +94,21 @@ fun RunvealBottomSheet(
                     .clip(RunvealTheme.shapes.full)
                     .background(colors.border.default, RunvealTheme.shapes.full),
             )
-            if (contentFillsHeight) {
-                // header는 내용 크기만, content가 남는 높이를 받는다 — 그래야 footer가 자기 높이를
-                // 지키고 content 안에서 스크롤이 생긴다.
-                val innerHorizontal = Modifier.padding(horizontal = RunvealTheme.layout.marginScreen)
-                if (header != null) {
-                    Box(modifier = innerHorizontal.padding(top = RunvealTheme.spacing.space20)) { header() }
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .then(innerHorizontal)
-                        .padding(top = RunvealTheme.spacing.space20),
-                ) {
-                    content()
-                }
-            } else {
-                Column(
-                    modifier = Modifier.padding(horizontal = RunvealTheme.layout.marginScreen).padding(top = RunvealTheme.spacing.space20),
-                    verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space20),
-                ) {
-                    if (header != null) header()
-                    content()
+            // [contentFillsHeight]로 **구조가 갈리지 않게** 한 가지 모양만 쓴다 — 달라지는 건
+            // weight를 주느냐뿐이다. header는 내용 크기만 갖고 content가 남는 높이를 받으므로
+            // footer가 자기 높이를 지키고 content 안에서 스크롤이 생긴다.
+            Column(
+                modifier = Modifier
+                    .then(if (contentFillsHeight) Modifier.weight(1f) else Modifier)
+                    .padding(horizontal = RunvealTheme.layout.marginScreen)
+                    .padding(top = RunvealTheme.spacing.space20),
+                verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space20),
+            ) {
+                if (header != null) header()
+                // content를 안 넘긴 시트에서 빈 칸이 생기지 않게 **없으면 아예 자리를 만들지 않는다**
+                // (Arrangement.spacedBy가 자식 사이 간격을 크기와 무관하게 넣기 때문).
+                if (content != null) {
+                    Box(modifier = if (contentFillsHeight) Modifier.weight(1f) else Modifier) { content() }
                 }
             }
             if (footer != null) {

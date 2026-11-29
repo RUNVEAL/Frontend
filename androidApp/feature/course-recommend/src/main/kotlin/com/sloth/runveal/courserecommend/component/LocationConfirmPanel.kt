@@ -61,8 +61,7 @@ fun LocationConfirmPanel(
                     RunvealButtonGroupSingle(label = confirmLabel, onClick = onConfirmClick)
                 }
             },
-            content = {},
-        )
+            )
 
         if (onMyLocationClick != null) {
             RunvealIconButton(
