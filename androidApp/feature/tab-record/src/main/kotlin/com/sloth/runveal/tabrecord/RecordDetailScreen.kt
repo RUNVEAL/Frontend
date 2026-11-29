@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -173,7 +174,9 @@ fun RecordDetailScreen(
                         .padding(horizontal = RunvealTheme.layout.marginScreen)
                         // 끝까지 내렸을 때 마지막 내용이 OS 내비게이션(제스처 바)에 가리지 않게 한다.
                         .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                        .padding(bottom = RunvealTheme.spacing.space24),
+                        // 앱바 아래 12를 띄운다 — 앱바는 고정 높이에 세로 패딩이 없어서 여기서 주지
+                        // 않으면 날짜 줄이 앱바에 붙는다. verticalScroll 뒤에 있어 내용과 함께 밀린다.
+                        .padding(top = RunvealTheme.spacing.space12, bottom = RunvealTheme.spacing.space24),
                     verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space24),
                 ) {
                     RunningSummary(state = readyState)
@@ -243,22 +246,32 @@ private fun RunningSummary(state: RecordDetailState.Ready, modifier: Modifier = 
             Text(state.dateTimeLabel, style = RunvealTheme.typography.captionMRegular, color = colors.text.secondary)
             Text(state.title, style = RunvealTheme.typography.heading2, color = colors.text.primary)
         }
+        // 거리 숫자와 새 길 값이 **같은 글자 베이스라인**에 놓인다(시안 주석: "text baseline에 맞춤").
+        //
+        // `Alignment.Bottom`으로는 안 된다 — 두 수치의 글자 크기가 달라 선 상자 아래 여백이 달라서,
+        // 아래 끝을 맞추면 베이스라인이 어긋난다. 그리고 새 길은 **라벨 + 값 2줄**이라 Row에
+        // verticalAlignment를 걸어도 Column의 첫 베이스라인(= 라벨)으로 맞춰진다.
+        //
+        // 그래서 두 자식에 [LastBaseline]을 건다 — Column의 마지막 베이스라인은 **값 줄**의
+        // 베이스라인이고, 수치 안에서 숫자와 단위는 이미 서로 alignByBaseline이라 한 선을 공유한다
+        // (RunvealStat의 StatValue). 자식이 alignBy를 쓰면 Row의 verticalAlignment는 안 쓰이므로
+        // 같이 지웠다.
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space24),
-            verticalAlignment = Alignment.Bottom,
         ) {
             RunvealStat(
                 value = state.distanceValue,
                 unit = stringResource(R.string.record_detail_distance_unit),
                 type = RunvealStatType.Display,
+                modifier = Modifier.alignBy(LastBaseline),
             )
             RunvealStat(
                 label = stringResource(R.string.record_detail_new_road_label),
                 value = state.newRoadValue,
                 unit = stringResource(R.string.record_detail_distance_unit),
                 accent = true,
-                modifier = Modifier.width(NEW_ROAD_STAT_WIDTH),
+                modifier = Modifier.width(NEW_ROAD_STAT_WIDTH).alignBy(LastBaseline),
             )
         }
     }
