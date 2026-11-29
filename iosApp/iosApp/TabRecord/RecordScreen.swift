@@ -75,10 +75,29 @@ struct RecordScreen: View {
     /// 월 선택 패널을 앱바 **바로 아래**에 놓으려고 재는 값 — 앱바 높이는 글꼴·안전 영역에 따라 달라진다.
     @State private var appBarHeight: CGFloat = 0
 
+    /// 상단 배경 그래픽 크기(시안 `Graphic/My Course`). **화면보다 넓어서 좌우가 잘린다** — 시안
+    /// 수치가 그렇고, 저장 이미지 템플릿(`ResultShareImage`)도 같은 480x136을 쓴다.
+    private static let heroWidth: CGFloat = 480
+    private static let heroHeight: CGFloat = 136
+
     var body: some View {
         let colors = RunvealTheme.colors
         ZStack(alignment: .top) {
             colors.bg.canvas.ignoresSafeArea()
+
+            // 상단 배경 그래픽(시안 `Graphic/My Course`, 480x136). **상태바·앱바 뒤**에 깔린다.
+            //
+            // 화면보다 넓은 480을 **고정 크기로** 주고 가운데 정렬해 좌우를 잘라 낸다 — 시안 수치가
+            // 화면 폭(보통 390 안팎)보다 커서 그게 의도다. 저장 이미지 템플릿도 같은 방식이다
+            // (`ResultShareImage`의 480x136).
+            //
+            // `RunvealImages`는 에셋 카탈로그가 아니라 **번들 PNG**를 그대로 읽어서(배율 메타데이터가
+            // 없다) 크기는 쓰는 쪽이 정해야 한다 — 생성 파일 주석에도 그렇게 적혀 있다.
+            RunvealImages.myCourse
+                .resizable()
+                .frame(width: Self.heroWidth, height: Self.heroHeight)
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
 
             ScrollView {
                 VStack(spacing: 0) {
@@ -103,6 +122,10 @@ struct RecordScreen: View {
                         newRoadValue: summary?.newRoadValue ?? "+0.00"
                     )
                     .padding(.horizontal, RunvealLayout.marginScreen)
+                    // 앱바 아래와 "이번 달 러닝 N회" 사이 13(시안). 바깥 `VStack`이 `spacing: 0`이고
+                    // 요약 뷰에도 위 여백이 없어 **0이었다**. 13에 맞는 토큰이 없어 하드코딩한다
+                    // (이 파일의 9/36·60과 같은 처리다).
+                    .padding(.top, 13)
 
                     RunvealImages.record
                         .resizable()
@@ -112,7 +135,10 @@ struct RecordScreen: View {
                         .frame(maxWidth: .infinity)
                         .clipShape(RunvealShapes.radius16)
                         .padding(.horizontal, RunvealLayout.marginScreen)
-                        .padding(.vertical, RunvealSpacing.space12)
+                        // 위는 12, **아래는 24**(시안). 예전엔 `.vertical`로 위아래 다 12였다 —
+                        // 곡선과 기록 리스트가 붙어 보였다.
+                        .padding(.top, RunvealSpacing.space12)
+                        .padding(.bottom, RunvealSpacing.space24)
 
                     let items = summary?.items ?? []
                     if !items.isEmpty {
