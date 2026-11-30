@@ -22,9 +22,7 @@ import com.sloth.runveal.designsystem.component.button.RunvealButtonGroupSingle
 import com.sloth.runveal.designsystem.component.input.RunvealChipOption
 import com.sloth.runveal.designsystem.component.input.RunvealToggleSwitch
 import com.sloth.runveal.designsystem.component.input.RunvealWheelPicker
-import com.sloth.runveal.designsystem.component.overlay.RunvealBottomSheet
-import com.sloth.runveal.designsystem.component.overlay.RunvealBottomSheetHeader
-import com.sloth.runveal.designsystem.component.overlay.RunvealBottomSheetHeaderType
+import com.sloth.runveal.designsystem.component.overlay.RunvealBackBottomSheet
 import com.sloth.runveal.designsystem.theme.RunvealTheme
 
 /** 코스 조건 설정 바텀시트 — 거리(프리셋 + 직접입력 휠), 안 가본 길 우선, 러닝 필터. */
@@ -50,18 +48,14 @@ fun FilterBottomSheet(
 ) {
     val colors = RunvealTheme.colors
 
-    RunvealBottomSheet(
+    // 뒤로가기가 있는 시트라 전용 컴포넌트를 쓴다 — 핸들과 머리 줄 사이 간격을 그 컴포넌트가
+    // 맞춘다(이유는 RunvealBackBottomSheet 주석 참고).
+    RunvealBackBottomSheet(
         modifier = modifier,
-        header = {
-            RunvealBottomSheetHeader(
-                type = RunvealBottomSheetHeaderType.Toolbar,
-                title = "코스 조건 설정하기",
-                showBack = true,
-                onBackClick = onBack,
-                actionLabel = "초기화",
-                onActionClick = onReset,
-            )
-        },
+        title = "코스 조건 설정하기",
+        onBackClick = onBack,
+        actionLabel = "초기화",
+        onActionClick = onReset,
         footer = {
             RunvealButtonGroup(
                 // 버튼만 OS BottomNav inset만큼 띄운다 — 시트 배경은 그 뒤까지 채운다(호출부에서
