@@ -7,7 +7,7 @@ import kotlin.test.assertTrue
 class ElevationAxisTest {
 
     @Test
-    fun `사용자 예시 — 20~40이면 10~40에 가운데 25`() {
+    fun `사용자 예시 20에서 40이면 10에서 40에 가운데 25`() {
         val axis = elevationAxisOf(minElevationM = 20.0, maxElevationM = 40.0)
 
         assertEquals(10.0, axis.minM)
