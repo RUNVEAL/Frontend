@@ -184,8 +184,19 @@ private fun RecordScreen(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    // 위로는 12dp, 목록과는 24dp를 띄운다(시안).
-                    .padding(top = RunvealTheme.spacing.space12, bottom = RunvealTheme.spacing.space24)
+                    // **위 패딩은 0이다 — 시안의 12는 이미지가 들고 있다.**
+                    //
+                    // 에셋(1362x304)의 **위쪽 182px(60%)이 투명**이고 곡선은 아래쪽에 붙어 있다
+                    // (보이는 곡선은 862x100, y 182~281). 가로를 꽉 채우면 360dp 화면에서 이미지
+                    // 높이가 80dp가 되고 그 **위 투명만 48dp**다. 거기에 12를 더하면 60dp가 되어
+                    // 여백이 중복된다 — 그래서 0으로 둔다.
+                    //
+                    // 48이 시안의 12보다 여전히 크지만 코드로 더 줄일 수는 없다(패딩은 음수를 못
+                    // 받는다). 더 좁히려면 **에셋에서 투명 테두리를 잘라 다시 받아야 한다.**
+                    // 에셋이 교체되면 `182 / 304 x 이미지 높이`로 다시 계산할 것.
+                    //
+                    // 아래는 그대로 24다 — 아래 투명은 22px(7%) = 약 6dp뿐이라 중복이라 할 정도가 아니다.
+                    .padding(bottom = RunvealTheme.spacing.space24)
                     .aspectRatio(curvePainter.intrinsicSize.width / curvePainter.intrinsicSize.height),
             )
 
