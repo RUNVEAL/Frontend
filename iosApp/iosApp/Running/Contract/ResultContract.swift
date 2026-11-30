@@ -15,6 +15,8 @@ enum ResultScreenState: UiState {
 }
 
 struct ResultReady {
+    /// 이 결과가 보고 있는 기록. "기록 상세보기"가 열 화면을 가리킨다 — 화면에 그리지는 않는다.
+    let trackId: String
     let dateLabel: String
     let newRoadLabel: String
     let dongStats: [ResultDongStat]
