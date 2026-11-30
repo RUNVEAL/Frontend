@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -39,7 +38,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,6 +74,14 @@ import com.sloth.runveal.map.MapConfig
 import com.sloth.runveal.result.SelectedCourseHolder
 import kotlin.math.roundToInt
 
+/**
+ * 시트 기본 높이(시안) — 내용 크기를 따르지 않고 이 값으로 고정한다.
+ *
+ * 작은 기기에서는 최대 높이([maxSheetHeight] 계산)보다 클 수 있어서 **그쪽으로 묶는다** — 기본이
+ * 최대보다 크면 스냅 두 지점이 뒤집히고 드래그 클램프(`coerceIn(기본, 최대)`)가 터진다.
+ */
+private val BASE_SHEET_HEIGHT = 530.dp
+
 /** 공용 로딩 모션 크기(시안 Z0의 80). */
 private val LOADING_SIZE = 80.dp
 
@@ -102,13 +108,15 @@ fun CourseDetailScreen(
     val mapState = LocalMapState.current
     val density = LocalDensity.current
     // 바텀시트가 화면 아래쪽을 덮는 만큼, 그 실제 높이를 측정해서 카메라 포커싱 때 아래 여백으로 더
-    // 줘야 코스가 안 덮이는 위쪽(보이는 영역)에 맞춰진다. 처음엔 아직 못 재서 0 — 측정되면 한 번 더
-    // 포커싱을 다시 맞춘다.
+    // 줘야 코스가 안 덮이는 위쪽(보이는 영역)에 맞춰진다.
     //
-    // **기본 높이만** 기억한다(최초 측정 한 번). 손잡이로 늘린 높이가 여기로 흘러들면 끌 때마다
-    // 카메라가 다시 맞춰져 지도가 출렁이고, 최대 높이에서는 보이는 지도가 24dp 띠뿐이라 맞출 의미도
-    // 없다. 늘렸다 줄이면 처음 맞춘 그대로 남는다.
-    var baseSheetHeightPx by remember { mutableIntStateOf(0) }
+    // **기본 높이만** 담는다. 손잡이로 늘린 높이가 여기로 흘러들면 끌 때마다 카메라가 다시 맞춰져
+    // 지도가 출렁이고, 최대 높이에서는 보이는 지도가 띠뿐이라 맞출 의미도 없다. 늘렸다 줄이면 처음
+    // 맞춘 그대로 남는다.
+    //
+    // 상태로 두는 이유는 **값이 아래 BoxWithConstraints 안에서 정해지기 때문**이다([BASE_SHEET_HEIGHT]를
+    // 최대 높이로 묶으려면 화면 높이가 필요하다). 0은 "아직 안 정해짐"이라 그때는 포커싱을 건너뛴다.
+    var focusSheetHeightPx by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(source) { viewModel.onIntent(CourseDetailIntent.Load(source)) }
 
@@ -129,10 +137,11 @@ fun CourseDetailScreen(
         )
     }
     MapDotMarkers(courseMarkers)
-    LaunchedEffect(readyState?.path, baseSheetHeightPx) {
+    LaunchedEffect(readyState?.path, focusSheetHeightPx) {
         val detail = readyState ?: return@LaunchedEffect
+        if (focusSheetHeightPx == 0) return@LaunchedEffect
         // 바텀시트가 덮는 만큼 아래를 더 비운다 — 기본 여백은 그대로 두고 **기본** 시트 높이만 더한다.
-        val sheetHeight = with(density) { baseSheetHeightPx.toDp() }
+        val sheetHeight = with(density) { focusSheetHeightPx.toDp() }
         mapState.focusOnBounds(detail.path, bottomPadding = BOUNDS_FOCUS_PADDING + sheetHeight)
     }
 
@@ -158,7 +167,6 @@ fun CourseDetailScreen(
             )
             is CourseDetailState.Ready -> {
                 BoxWithConstraints(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                    val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     val statusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                     // 손잡이로 늘릴 수 있는 한계 — **앱바 아래**에서 멈춘다. 그래야 뒤로가기가 안
                     // 가리고, 지도도 그만큼 보여 시트라는 게 읽힌다.
@@ -171,26 +179,23 @@ fun CourseDetailScreen(
                     // 버튼 아래에 두는 그 여백이라 따로 값을 둘 필요가 없다.
                     val maxSheetHeight = maxHeight - statusBarInset - RunvealTheme.layout.sizeTopAppBar
                     val maxSheetHeightPx = with(density) { maxSheetHeight.roundToPx() }
-                    // 기본 높이에서 "경로 정보" 목록에 줄 최대 높이 — 이 상한이 **기본 높이를 지금과
-                    // 같게** 유지한다(손잡이를 끌기 전에는 화면이 달라지지 않아야 한다).
-                    //
-                    // 늘린 뒤에는 쓰이지 않는다 — 그때는 목록이 늘어난 높이를 전부 흡수하므로
-                    // ([RouteStepsSection]의 fillAvailableHeight) 시트를 키운 만큼 경유지가 더 보인다.
-                    // 버튼이 찌그러지지 않는 건 content가 남는 높이만 받기 때문이다(contentFillsHeight).
-                    val defaultRouteStepsMaxHeight =
-                        (maxHeight * 0.85f - (360.dp + navBarInset)).coerceIn(80.dp, 280.dp)
+                    // 기본 높이는 **시안 값 고정**이고 최대보다 커질 수 없다([BASE_SHEET_HEIGHT]).
+                    // 예전엔 내용 크기대로 재서(onSizeChanged) 쓰고, 그 크기를 지금과 같게 유지하려고
+                    // 목록 상한을 화면 높이에서 역산했는데(85% - 360 - 내비 인셋, 80~280으로 자름)
+                    // **높이가 알려진 값이 되면서 그 역산이 필요 없어졌다** — 목록이 남는 높이를
+                    // 그대로 흡수하면 된다.
+                    val baseSheetHeight = minOf(BASE_SHEET_HEIGHT, maxSheetHeight).coerceAtLeast(0.dp)
+                    val baseSheetHeightPx = with(density) { baseSheetHeight.roundToPx() }
+                    // 카메라 포커싱은 이 BoxWithConstraints 밖에서 돌아서 값을 올려 보낸다.
+                    LaunchedEffect(baseSheetHeightPx) { focusSheetHeightPx = baseSheetHeightPx }
 
-                    // 손잡이로 정한 높이(px). null이면 기본 높이(= 내용 크기)다.
+                    // 손잡이로 정한 높이(px). null이면 기본 높이다.
                     var resizedHeightPx by remember { mutableStateOf<Int?>(null) }
-                    val isResized = resizedHeightPx != null
 
                     /** 지금 시트 높이(px) — 손잡이를 안 끌었으면 기본 높이다. */
                     fun currentSheetHeightPx() = resizedHeightPx ?: baseSheetHeightPx
 
-                    /**
-                     * 높이를 [targetPx]로 바꾼다. 기본 높이로 돌아가면 null로 되돌려 다시 **내용 크기**를
-                     * 따르게 한다 — 그래야 기본 높이에서 목록 상한이 다시 유효해진다.
-                     */
+                    /** 높이를 [targetPx]로 바꾼다. 기본 높이까지 내려오면 null로 되돌린다(= 기본 높이). */
                     fun setSheetHeightPx(targetPx: Int) {
                         resizedHeightPx = targetPx.takeIf { it > baseSheetHeightPx }
                     }
@@ -242,7 +247,6 @@ fun CourseDetailScreen(
                      * 높이 아래로는 줄지 않으므로 끌어서 닫히지 않는다.
                      */
                     fun consumeSheetDrag(delta: Float) {
-                        if (baseSheetHeightPx == 0) return
                         var remaining = delta
                         if (remaining < 0f) {
                             val current = currentSheetHeightPx()
@@ -281,10 +285,7 @@ fun CourseDetailScreen(
                     val sheetBodyDrag = Modifier.draggable(
                         orientation = Orientation.Vertical,
                         state = rememberDraggableState { delta -> consumeSheetDrag(delta) },
-                        onDragStopped = { velocity ->
-                            if (baseSheetHeightPx == 0) return@draggable
-                            snapSheetTo(snapTargetPx(velocity))
-                        },
+                        onDragStopped = { velocity -> snapSheetTo(snapTargetPx(velocity)) },
                     )
 
                     /**
@@ -294,34 +295,22 @@ fun CourseDetailScreen(
                     val sheetHandleDrag = Modifier.draggable(
                         orientation = Orientation.Vertical,
                         state = rememberDraggableState { delta ->
-                            if (baseSheetHeightPx == 0) return@rememberDraggableState
                             setSheetHeightPx(
                                 (currentSheetHeightPx() - delta.roundToInt())
                                     .coerceIn(baseSheetHeightPx, maxSheetHeightPx),
                             )
                         },
-                        onDragStopped = { velocity ->
-                            if (baseSheetHeightPx == 0) return@draggable
-                            snapSheetTo(snapTargetPx(velocity))
-                        },
+                        onDragStopped = { velocity -> snapSheetTo(snapTargetPx(velocity)) },
                     )
                     RunvealBottomSheet(
                         // 배경은 OS NavigationBar 뒤까지 그대로 채운다(MakeCoursePanel/LocationConfirmPanel과
                         // 같은 컨벤션) — 그래야 제스처 바 영역도 시트와 같은 색으로 보인다. inset은 버튼에만 준다.
-                        modifier = Modifier
-                            .then(
-                                resizedHeightPx
-                                    ?.let { Modifier.height(with(density) { it.toDp() }) }
-                                    ?: Modifier.heightIn(max = maxSheetHeight),
-                            )
-                            .onSizeChanged {
-                                // 기본 높이는 **한 번만** 기억한다 — 늘린 높이로 덮어쓰면 하한과 카메라가
-                                // 같이 끌려간다.
-                                if (baseSheetHeightPx == 0) baseSheetHeightPx = it.height
-                            }
-,
-                        // 늘린 상태에서는 content가 남는 높이를 받아야 버튼이 안 밀린다.
-                        contentFillsHeight = isResized,
+                        // 높이는 **항상 정해져 있다** — 기본 높이가 고정이라 내용 크기를 재는 단계가
+                        // 없어졌다(예전엔 heightIn + onSizeChanged로 재서 기억했다).
+                        modifier = Modifier.height(with(density) { currentSheetHeightPx().toDp() }),
+                        // 높이가 고정이므로 content가 남는 높이를 받아야 버튼이 안 밀리고, 내용이
+                        // 짧아도 빈칸이 안 생긴다(목록이 그 높이를 흡수한다).
+                        contentFillsHeight = true,
                         header = {
                             Text(
                                 // 저장된 코스는 저장해 둔 이름을 그대로 쓴다 — "코스 {이름}"으로
@@ -343,8 +332,8 @@ fun CourseDetailScreen(
                                     // 둔다 — 뒤에 두면 앞의 조건부 모디파이어가 붙고 떨어질 때 체인
                                     // 모양이 바뀌어 제스처 노드가 다시 만들어질 수 있다.
                                     .then(sheetBodyDrag)
-                                    // 늘린 상태에서는 받은 높이를 꽉 채워야 아래 목록의 weight가 먹는다.
-                                    .then(if (isResized) Modifier.fillMaxHeight() else Modifier),
+                                    // 받은 높이를 꽉 채워야 아래 목록의 weight가 먹는다.
+                                    .fillMaxHeight(),
                                 verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space16),
                             ) {
                                 StatsRow(current)
@@ -352,12 +341,10 @@ fun CourseDetailScreen(
                                 // 경로 정보만 스크롤한다 — 통계·그래프는 어느 높이에서든 고정으로 보인다.
                                 RouteStepsSection(
                                     steps = current.routeSteps,
-                                    fillAvailableHeight = isResized,
-                                    maxListHeight = defaultRouteStepsMaxHeight,
                                     offsetPx = listOffsetPx,
                                     onViewportHeight = { listViewportPx = it },
                                     onContentHeight = { listContentPx = it },
-                                    modifier = if (isResized) Modifier.weight(1f) else Modifier,
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                         },
@@ -446,15 +433,14 @@ private fun StatsRow(state: CourseDetailState.Ready, modifier: Modifier = Modifi
     }
 }
 
+/**
+ * 경로 정보 목록 — **남는 높이를 전부 흡수**한다. 시트 높이가 항상 정해져 있으므로(기본값 고정,
+ * 손잡이로 늘리면 더 큼) 목록이 그 남는 만큼을 받아 내용이 짧아도 빈칸이 안 생기고, 늘린 만큼
+ * 경유지가 더 보인다. 그래서 상한을 따로 받지 않는다.
+ */
 @Composable
 private fun RouteStepsSection(
     steps: List<RouteStepUiModel>,
-    /**
-     * true면 목록이 **남는 높이를 전부 흡수**한다(시트를 늘린 상태) — 늘린 만큼 경유지가 더 보인다.
-     * false면 [maxListHeight]까지만 차지한다(기본 높이).
-     */
-    fillAvailableHeight: Boolean,
-    maxListHeight: Dp,
     /**
      * 목록을 위로 밀어 올린 양(px) — 0이면 맨 위다.
      *
@@ -477,7 +463,7 @@ private fun RouteStepsSection(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (fillAvailableHeight) Modifier.weight(1f) else Modifier.heightIn(max = maxListHeight))
+                .weight(1f)
                 // 넘치는 부분은 잘라 둔다 — 밀어 올린 목록이 통계·그래프 위로 비어져 나오지 않게.
                 .clipToBounds()
                 .onSizeChanged { onViewportHeight(it.height) },
