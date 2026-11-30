@@ -212,6 +212,15 @@ class DongOverlayQuery internal constructor(
  * 그 결과를 GeoJSON 문자열로 엮는 것뿐이다. Swift로 옮기면 같은 로직을 두 번 쓰게 된다. Android가
  * `org.maplibre.geojson`으로 하는 일을 여기서는 kotlinx.serialization으로 한다.
  */
+/**
+ * 탐험률 최고 동 라벨의 세 번째 줄 문구.
+ *
+ * Swift `TabHomeStrings`에 두지 못한다 — 라벨은 GeoJSON `label` 속성에 **미리 구워 넣는 문자열**이라
+ * 지도 레이어가 그릴 때는 이미 결정돼 있어야 한다. Android도 같은 이유로 Kotlin 쪽
+ * `Expression.format`에 직접 쓴다.
+ */
+private const val MY_DONG_LABEL = "내 동네"
+
 object IosDongOverlayBuilder {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -348,6 +357,10 @@ object IosDongOverlayBuilder {
         namesByCode: Map<String, String>,
         percents: Map<String, Int>,
     ): String {
+        // "내 동네"를 붙일 동 — 홈 패널 꼬리표와 **같은 기준**(`DongExploreRate.topDongCode`)이라
+        // 지도와 패널이 같은 동을 가리킨다. `percents`는 0%인 동을 담지 않으므로 **기록이 없으면
+        // null**이고, 그때는 어느 동에도 세 번째 줄이 붙지 않는다.
+        val topCode = DongExploreRate.topDongCode(percents)
         val features = partsByCode.mapNotNull { (code, parts) ->
             val name = namesByCode[code] ?: return@mapNotNull null
             val anchor = labelAnchor(parts) ?: return@mapNotNull null
@@ -361,8 +374,22 @@ object IosDongOverlayBuilder {
                 // 표시용 `percentValue`는 문자열이라 계산에 못 쓴다.
                 put("percent", percent)
                 // iOS 라벨 레이어는 `Expression.format`(토큰마다 다른 색)을 쓸 수 없어서 한 레이어에
-                // 문자열 하나만 넣는다 — 두 줄 라벨을 여기서 미리 만들어 둔다.
-                put("label", name + "\n" + percent + "%")
+                // 문자열 하나만 넣는다 — 여러 줄 라벨을 여기서 미리 만들어 둔다.
+                // **탐험률 최고 동만 세 줄이 된다** — 이름 / 퍼센트 / "내 동네".
+                //
+                // 한 심볼이라 **줄마다 크기·색을 못 준다.** 이 레이어 글꼴 크기가 이미 11로 사양
+                // (`caption/s-regular`)과 같아서 크기는 맞고, 색은 이름·퍼센트와 같은
+                // `dongLabelPrimary`가 된다. Android는 `format` 섹션별로 퍼센트만 14를 주는데 **iOS는
+                // 그게 안 되어 셋 다 11이다** — 이미 양쪽 모양이 다른 자리다.
+                put(
+                    "label",
+                    buildString {
+                        append(name).append('\n').append(percent).append('%')
+                        // 문구를 Swift `TabHomeStrings`에서 못 가져온다 — GeoJSON 문자열에 미리 구워
+                        // 넣는 값이라 Kotlin 쪽에 있어야 한다(Android도 `format`에 직접 쓴다).
+                        if (code == topCode) append('\n').append(MY_DONG_LABEL)
+                    },
+                )
             }
         }
         return featureCollection(features)
