@@ -109,13 +109,16 @@ enum MapExpressions {
      없을 때의 기본값으로 그대로 남겨 둔다.
      */
     static func dongLabelText(colors: RunvealMapColors) -> NSExpression {
+        // **속성 값도 `NSExpression`이다** — `UIColor`를 그대로 넣으면
+        // "cannot convert value of type 'UIColor' to expected dictionary value type 'NSExpression'"로
+        // 깨진다. 데이터로 색을 바꿀 수도 있어야 해서 상수까지 표현식으로 받는다.
         let body = MLNAttributedExpression(
             NSExpression(forKeyPath: "label"),
-            attributes: [.fontColorAttribute: colors.dongLabelPrimary]
+            attributes: [.fontColorAttribute: NSExpression(forConstantValue: colors.dongLabelPrimary)]
         )
         let tag = MLNAttributedExpression(
             NSExpression(forKeyPath: "labelTag"),
-            attributes: [.fontColorAttribute: colors.dongLabelTertiary]
+            attributes: [.fontColorAttribute: NSExpression(forConstantValue: colors.dongLabelTertiary)]
         )
         return NSExpression(
             forFunction: "mgl_attributed:",

@@ -34,6 +34,7 @@ final class ResultViewModel: MviViewModel<NoIntent, ResultScreenState, NoEffect>
 
     private static func ready(from result: TrackResult) -> ResultReady {
         ResultReady(
+            trackId: result.trackId,
             dateLabel: dateLabel(epochMs: result.startedAtEpochMs),
             newRoadLabel: RunFormat.kilometers(result.newRoadMeters, fractionDigits: 1),
             dongStats: result.dongStats.map {
