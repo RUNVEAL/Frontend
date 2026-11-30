@@ -27,6 +27,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.sloth.runveal.core.map.DongOverlayGeoJson
+import com.sloth.runveal.core.map.DongOverlayResult
+import com.sloth.runveal.dong.DongPolygonPart
 import com.sloth.runveal.core.map.RunvealMap
 import com.sloth.runveal.core.map.rememberMapState
 import com.sloth.runveal.designsystem.RunvealIcons
@@ -100,6 +102,11 @@ fun TutorialHomeStage(
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
     dongOverlay: DongOverlayGeoJson? = null,
+    /** 동 빛 이미지를 만드는 데 쓰는 폴리곤([DongOverlayResult.polygonPartsByAdmCd2]). 동 오버레이를
+     * 줄 때 같이 준다 — 없으면 경계선만 그려지고 면이 안 빛난다. */
+    dongGlowPolygonParts: Map<String, List<DongPolygonPart>> = emptyMap(),
+    /** 가운데 큰 라벨이 붙을 동. 홈에서는 지도 가운데 동이고, 튜토리얼에서는 늘 내 동네다. */
+    mainDongCode: String? = null,
     mapZoom: Double = TUTORIAL_ROAD_ZOOM,
     highlight: TutorialHomeHighlight = TutorialHomeHighlight.None,
     bubbleText: String? = null,
@@ -166,8 +173,16 @@ fun TutorialHomeStage(
         TutorialHomeHighlight.DongToggle -> dongSegmentBounds
     }
 
+    mapState.mainDongCode = mainDongCode
+
     Box(modifier = modifier.fillMaxSize().onSizeChanged { containerWidthPx = it.width }) {
-        RunvealMap(modifier = Modifier.fillMaxSize(), state = mapState, dongOverlay = dongOverlay)
+        RunvealMap(
+            modifier = Modifier.fillMaxSize(),
+            state = mapState,
+            dongOverlay = dongOverlay,
+            dongGlowPolygonParts = dongGlowPolygonParts,
+            dongBoundarySourceKey = TUTORIAL_BOUNDARY_SOURCE_KEY,
+        )
 
         // 현위치 점은 실제 위치가 아니라 시안 자리에 그린다 — 튜토리얼은 권한·GPS를 타지 않는다.
         RunvealMapMarker(

@@ -18,6 +18,7 @@ fun TutorialStepContent(
     step: TutorialStep,
     playing: Boolean,
     onTap: () -> Unit,
+    onPlaybackFinished: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val firstStage = TutorialExploreRates.stages.first()
@@ -53,10 +54,17 @@ fun TutorialStepContent(
             bubbleTailEdge = TutorialBubbleTailEdge.Top,
         )
 
+        // TU_06 — 동네 단위로 넘어와 탐험률이 네 단계에 걸쳐 오른다.
+        TutorialStep.ExploreRate -> TutorialExploreRateStage(
+            playing = playing,
+            onPlaybackFinished = onPlaybackFinished,
+            onTap = onTap,
+            modifier = modifier,
+        )
+
         TutorialStep.MakeCourse,
         TutorialStep.CourseRecommend,
         TutorialStep.Running,
-        TutorialStep.ExploreRate,
         TutorialStep.Finish,
         -> Unit
     }
