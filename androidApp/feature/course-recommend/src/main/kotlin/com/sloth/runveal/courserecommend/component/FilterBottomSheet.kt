@@ -14,8 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Dp
 import com.sloth.runveal.designsystem.component.button.RunvealButtonGroup
 import com.sloth.runveal.designsystem.component.button.RunvealButtonGroupSingle
@@ -74,7 +72,7 @@ fun FilterBottomSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(chipLabelGap),
                 ) {
-                    Text("원하는 거리", style = sectionLabelStyle, color = colors.text.primary)
+                    Text("원하는 거리", style = RunvealTheme.typography.bodyLSemibold, color = colors.text.primary)
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space8),
@@ -166,9 +164,12 @@ private val chipRowGap: Dp
 /**
  * 섹션 라벨과 그 아래 **첫 칩 줄** 사이 간격 — 보이는 간격을 8로 맞춘다.
  *
- * 여기는 겹치는 원인이 둘이다. 칩 쪽 투명 여백([chipTouchInset])은 **한 겹**만 걸리고
- * ([chipRowGap]은 두 겹), 라벨 쪽은 글자 선상자 아래 여분 leading이 걸린다. 그래서 칩 쪽은 이
- * 값으로 상쇄하고 라벨 쪽은 [sectionLabelStyle]이 선상자를 잘라 없앤다 — **둘을 같이 써야** 8이 된다.
+ * 칩 쪽 투명 여백([chipTouchInset])이 **한 겹**만 걸리는 자리다([chipRowGap]은 두 겹) — 라벨은
+ * 투명 터치 영역을 두르지 않으니 그 한 겹만 상쇄하면 된다.
+ *
+ * 글자 선상자 아래 여분 leading은 **빼지 않는다.** 시안이 **상자(프레임) 경계 기준**이라 라벨
+ * 글자 상자의 아래변이 곧 측정 경계이기 때문이다 — 한때 `lineHeightStyle`에 trim을 걸어 그걸
+ * 잘라냈는데, 그러면 상자 기준보다 오히려 더 당겨진다.
  *
  * 이 간격은 거리 섹션에서 칩 줄과 **직접입력 휠** 사이에도 쓰인다. 거기도 칩 쪽 여백이 한 겹
  * 걸리는 같은 모양이라 같은 값이 맞다.
@@ -176,30 +177,6 @@ private val chipRowGap: Dp
 private val chipLabelGap: Dp
     @Composable
     get() = RunvealTheme.spacing.space8 - chipTouchInset
-
-/**
- * 섹션 라벨("원하는 거리"·"러닝 필터") 글자 스타일 — 토큰 스타일에서 **마지막 줄 아래 여분
- * leading만 잘라낸다.**
- *
- * 토큰 타이포는 전부 `trim = Trim.None`이라 16sp 글자가 24sp 선상자 가운데 놓이고, 글자 아래로
- * 보이지 않는 여백이 남는다. 그만큼 아래 칩이 멀어 보여서 간격을 숫자로 맞출 수 없다 — 폰트
- * 메트릭에서 나온 값을 박으면 폰트나 타이포 토큰이 바뀔 때 조용히 틀어진다. **선상자를 글자에
- * 맞추는** 쪽이라야 따라간다.
- *
- * **위쪽은 건드리지 않는다**([LineHeightStyle.Trim.LastLineBottom]) — 머리 줄과 라벨 사이 간격은
- * 아직 확정된 사양이 없어서, 여기서 같이 움직이면 그 자리까지 바꾸게 된다.
- *
- * **토큰(`RunvealLineHeightStyle`)을 고치지 않는 이유**: 자동 생성 파일이라 앱 전체 텍스트에 걸린다.
- * 지금 맞는 화면까지 조여지므로 이 시트의 두 라벨만 덮는다.
- */
-private val sectionLabelStyle: TextStyle
-    @Composable
-    get() = RunvealTheme.typography.bodyLSemibold.copy(
-        lineHeightStyle = LineHeightStyle(
-            alignment = LineHeightStyle.Alignment.Center,
-            trim = LineHeightStyle.Trim.LastLineBottom,
-        ),
-    )
 
 @Composable
 private fun FilterSection(title: String, options: @Composable () -> Unit) {
@@ -209,7 +186,7 @@ private fun FilterSection(title: String, options: @Composable () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(chipLabelGap),
     ) {
-        Text(title, style = sectionLabelStyle, color = colors.text.primary)
+        Text(title, style = RunvealTheme.typography.bodyLSemibold, color = colors.text.primary)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space8),
