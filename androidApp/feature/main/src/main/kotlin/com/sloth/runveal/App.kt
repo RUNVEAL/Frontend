@@ -14,6 +14,7 @@ import com.sloth.runveal.navigation.RunVealRoute
 import com.sloth.runveal.navigation.RunvealNavTransitions
 import com.sloth.runveal.navigation.rememberRunVealNavigator
 import com.sloth.runveal.onboarding.navigation.onboardingGraph
+import com.sloth.runveal.tutorial.navigation.tutorialGraph
 import com.sloth.runveal.sign.signin.navigation.signInGraph
 import com.sloth.runveal.sign.signup.navigation.nicknameGraph
 import com.sloth.runveal.sign.signup.navigation.termsGraph
@@ -44,6 +45,7 @@ internal fun App(
             ) {
                 splashGraph(navigator = navigator)
                 onboardingGraph(navigator = navigator)
+                tutorialGraph(navigator = navigator)
                 signInGraph(navigator = navigator)
                 termsGraph(navigator = navigator)
                 nicknameGraph(navigator = navigator)
