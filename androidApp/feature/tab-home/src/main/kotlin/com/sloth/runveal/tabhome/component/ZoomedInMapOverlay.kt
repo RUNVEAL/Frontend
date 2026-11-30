@@ -82,6 +82,9 @@ fun ZoomedInMapOverlay(
     onRunStartClick: () -> Unit,
     onMyLocationClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** "코스 만들기" 버튼에 얹는 수식어. 튜토리얼이 그 버튼의 화면 위 위치를 재는 데만 쓴다
+     * (`Modifier.onGloballyPositioned`) — 기본값이 비어 있어 홈 화면 동작은 그대로다. */
+    createCourseModifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier) {
         Column(
@@ -115,6 +118,7 @@ fun ZoomedInMapOverlay(
             onRunStartClick = onRunStartClick,
             onMyLocationClick = onMyLocationClick,
             modifier = Modifier.align(Alignment.BottomCenter),
+            createCourseModifier = createCourseModifier,
         )
     }
 }
@@ -126,6 +130,7 @@ private fun MapActionRow(
     onRunStartClick: () -> Unit,
     onMyLocationClick: () -> Unit,
     modifier: Modifier = Modifier,
+    createCourseModifier: Modifier = Modifier,
 ) {
     Row(
         modifier = modifier
@@ -147,7 +152,12 @@ private fun MapActionRow(
         // 시안은 100 높이 안에서 가운데 정렬이라, 러닝 시작(92)과 양옆 버튼의 아래가 안 맞는다.
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MapActionButton(icon = RunvealIcons.Course, label = "코스 만들기", onClick = onCreateCourseClick)
+        MapActionButton(
+            icon = RunvealIcons.Course,
+            label = "코스 만들기",
+            onClick = onCreateCourseClick,
+            modifier = createCourseModifier,
+        )
         RunvealRunStartButton(onClick = onRunStartClick)
         MapActionButton(icon = RunvealIcons.Locate, label = "내 위치", onClick = onMyLocationClick)
     }

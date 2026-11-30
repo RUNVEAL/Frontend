@@ -63,7 +63,12 @@ fun TutorialScreen(
                 detectTapGestures { viewModel.onIntent(TutorialIntent.Tapped) }
             },
     ) {
-        TutorialStepContent(step = state.step, playing = state.playing, modifier = Modifier.fillMaxSize())
+        TutorialStepContent(
+            step = state.step,
+            playing = state.playing,
+            onTap = { viewModel.onIntent(TutorialIntent.Tapped) },
+            modifier = Modifier.fillMaxSize(),
+        )
 
         TutorialBottomButton(
             step = state.step,

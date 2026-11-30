@@ -4,4 +4,25 @@
     <string name="tutorial_skip">튜토리얼 건너뛰기</string>
     <!-- TU_07 하단. 건너뛰기와 하는 일이 같고 버튼 모양만 다르다(금색 주 버튼). -->
     <string name="tutorial_start">시작하기</string>
+
+    <!-- 지도는 늘 성수동을 본다. 사용자의 실제 위치와 무관한 고정 값이다. -->
+    <string name="tutorial_dong_name">성수동</string>
+    <!-- TU_01~TU_04의 꼬리표. 아직 "내 동네"로 정해지기 전이다. -->
+    <string name="tutorial_tag_current_location">현위치</string>
+    <!-- TU_05 이후의 꼬리표. -->
+    <string name="tutorial_tag_my_dong">내 동네</string>
+
+    <string name="tutorial_tab_home">홈</string>
+    <string name="tutorial_tab_course">내 코스</string>
+    <string name="tutorial_tab_record">기록</string>
+    <string name="tutorial_tab_my">MY</string>
+
+    <string name="tutorial_bubble_home">달린 길만큼 동네가 밝혀져요
+먼저 코스를 만들어볼까요?</string>
+    <string name="tutorial_bubble_running_start">화면을 터치해
+직접 만든 코스를 보며 달려보세요</string>
+    <string name="tutorial_bubble_running_done">오늘 달린 새로운 길은
+노란색으로 표시돼요</string>
+    <string name="tutorial_bubble_explore_rate">달린 길이 늘어날수록
+동네가 점점 더 밝아져요</string>
 </resources>
