@@ -19,14 +19,18 @@ struct TutorialMessageCard: View {
     var body: some View {
         let colors = RunvealTheme.colors
         return VStack(alignment: .leading, spacing: RunvealSpacing.space8) {
+            // 글상자 높이는 폴더 규칙으로 시안에 맞춘다(`TutorialTextMetrics`) — 제목 24,
+            // 설명 20이 되어 카드 전체가 100이다.
             Text(title)
                 .runvealTextStyle(RunvealTheme.typography.heading3)
                 .foregroundStyle(colors.text.primary)
+                .tutorialLineHeight(TutorialTextMetrics.heading3)
             Text(description)
                 .runvealTextStyle(RunvealTheme.typography.bodyMRegular)
                 .foregroundStyle(colors.text.secondary)
                 // 줄바꿈이 생겨도 세로로 늘어나게 — 없으면 한 줄로 밀어 넣고 잘린다.
                 .fixedSize(horizontal: false, vertical: true)
+                .tutorialLineHeight(TutorialTextMetrics.bodyMRegular)
         }
         // 안쪽 8 + 바깥 16 — `RunvealDialog`와 같은 두 겹이다(시안에서 내용 상자가 8만큼 더 들어가 있다).
         .padding(RunvealSpacing.space8)
