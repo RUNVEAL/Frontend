@@ -40,6 +40,10 @@ final class CourseSnapshotRenderer {
     /// 같은 캐시 키에 요청이 겹치면 하나만 렌더링하고 나머지는 그 결과를 같이 기다린다.
     private var inFlight: [String: Task<URL?, Never>] = [:]
 
+    /// 캐시를 비울 때마다 올라가는 번호. **렌더링 도중 비워졌는지**를 가리는 데 쓴다 —
+    /// [invalidateCourseThumbnails] 참고.
+    private var generation = 0
+
     private init() {}
 
     /// 캐시가 있으면 바로 반환하고, 없으면 렌더링해서 저장한 뒤 파일 URL을 반환한다. 실패하면 nil.
@@ -54,12 +58,17 @@ final class CourseSnapshotRenderer {
         )
         if let running = inFlight[key] { return await running.value }
 
+        let startGeneration = generation
         let task = Task<URL?, Never> { [weak self] in
             guard let self else { return nil }
             defer { self.inFlight.removeValue(forKey: key) }
             guard let image = await self.snapshot(request: request, widthPx: widthPx, heightPx: heightPx) else {
                 return nil
             }
+            // **렌더링 도중 캐시가 비워졌으면 쓰지 않는다.** 파일 이름에 내용이 안 들어가므로,
+            // 옛 분할로 구운 그림을 쓰면 **새 요청이 그 파일을 캐시로 읽는다**. 버리고 nil을 돌려주면
+            // 다음 표시 때 새 분할로 다시 굽는다.
+            guard self.generation == startGeneration else { return nil }
             return CourseSnapshotDiskCache.write(
                 request: request,
                 image: image,
@@ -86,6 +95,46 @@ final class CourseSnapshotRenderer {
     func delete(ownerId: String) {
         CourseSnapshotDiskCache.deleteAll(ownerId: ownerId)
     }
+
+    /**
+     "가본 길"이 바뀌어 코스 썸네일을 다시 그려야 할 때 호출한다.
+
+     **디스크 캐시 키에 가본 길 상태가 안 들어가서**(variant + ownerId뿐) 그냥 두면 옛 그림이 계속
+     나온다. 그래서 명시적으로 지운다.
+
+     [generation]을 같이 올려 **이미 돌고 있는 렌더링의 결과를 버린다** — 그게 없으면 비운 직후에
+     끝난 옛 렌더링이 같은 파일 이름으로 써서, 새 요청이 다시 옛 그림을 읽는다.
+     */
+    func invalidateCourseThumbnails(ownerIds: [String]) {
+        guard !ownerIds.isEmpty else { return }
+        generation += 1
+        CourseSnapshotDiskCache.deleteThumbnails(ownerIds: ownerIds)
+    }
+
+    /**
+     적립 리비전이 지난번과 다르면 코스 썸네일 캐시를 비운다 — 같으면 아무것도 하지 않는다.
+
+     **러닝 종료 훅을 쓰지 않는 이유**: 적립이 바뀌는 길이 여럿이다(러닝 종료, 기록 가져오기, 기록
+     삭제 뒤 커버리지 재생성). 한 군데만 빠뜨리면 옛 그림이 조용히 남는다. 목록을 읽을 때마다
+     **결과를 보고 판단**하면 그 길들을 일일이 알 필요가 없다.
+
+     리비전은 `UserDefaults` 한 키에 둔다 — 값 하나뿐이라 DB를 쓸 이유가 없다. Android는 자기
+     `app_setting` 테이블에 두는데, **서로 보지 않는 값**이라 저장 위치가 달라도 무해하다.
+     */
+    func invalidateCourseThumbnailsIfCoverageChanged(revision: Int64, ownerIds: [String]) {
+        let defaults = UserDefaults.standard
+        // `Int`로 넣고 꺼낸다 — `UserDefaults`에 `Int64` 전용 오버로드가 없어서 `Int64`를 그대로
+        // 쓰면 `Any?` 쪽으로 넘어가 암묵 브리징에 기대게 된다. 64비트 iOS에서 `Int`는 `Int64`와
+        // 같은 폭이라 값이 깎이지 않는다.
+        let current = Int(revision)
+        // 저장된 값이 없으면 0이 나온다. 적립이 아예 없는 사용자는 리비전도 0이라 그대로 건너뛴다 —
+        // 그릴 때 쓴 적립이 없으니 묵은 그림도 없다.
+        guard defaults.integer(forKey: Self.coverageRevisionKey) != current else { return }
+        invalidateCourseThumbnails(ownerIds: ownerIds)
+        defaults.set(current, forKey: Self.coverageRevisionKey)
+    }
+
+    private static let coverageRevisionKey = "course_thumbnail_coverage_revision"
 
     private static var pixelRatio: CGFloat { UIScreen.main.scale }
 
@@ -156,7 +205,7 @@ final class CourseSnapshotRenderer {
         scale: CGFloat
     ) -> UIImage {
         let colors = RunvealTheme.colors
-        let baseColor = UIColor(request.isRunRoute ? colors.map.roadToday : colors.map.roadExplored)
+        let baseColor = UIColor(request.isTwoToneRoute ? colors.map.roadToday : colors.map.roadExplored)
         let highlightColor = UIColor(colors.map.roadNew)
         let endpointColor = UIColor(colors.map.location)
         let endpointStrokeColor = UIColor(colors.text.primary)
@@ -194,7 +243,28 @@ final class CourseSnapshotRenderer {
 
             stroke(SnapshotGeoJson.lines(from: request.routeGeoJson), color: baseColor)
             if let highlight = request.highlightGeoJson {
-                stroke(SnapshotGeoJson.lines(from: highlight), color: highlightColor)
+                let highlightLines = SnapshotGeoJson.lines(from: highlight)
+                // **"새로 탐험한 길" 글로우.** 디자인 토큰 `effect/glow-gold-strong`을 그대로 옮긴다
+                // (blur 16 @80% + blur 4 @100%) — 그 토큰 설명이 바로 "새로 탐험한 길, 활성 마커,
+                // 결과 공유 이미지"다. 수치를 짐작하지 않고 토큰에서 가져왔다.
+                //
+                // 여기서는 **실제 블러를 쓸 수 있다.** 경로를 지도 스타일 레이어가 아니라 Core
+                // Graphics로 그리기 때문이다 — 토큰 설명의 "지도 SDK가 블러를 못 쓰면 두 겹 선으로
+                // 대체"는 지도 위 실시간 레이어 이야기이고, 이 스냅샷에는 해당하지 않는다.
+                //
+                // Figma가 효과를 쌓는 것과 같은 순서로 **흐린 겹 → 덜 흐린 겹 → 본선**을 그린다.
+                // 안쪽 빛(`inset`)은 선에 쓸 수 없어 건너뛴다(이 토큰엔 없다).
+                for glow in RunvealEffects.glowGoldStrong where !glow.inset {
+                    cgContext.saveGState()
+                    cgContext.setShadow(
+                        offset: .zero,
+                        blur: glow.blur,
+                        color: UIColor(glow.color).cgColor
+                    )
+                    stroke(highlightLines, color: highlightColor)
+                    cgContext.restoreGState()
+                }
+                stroke(highlightLines, color: highlightColor)
             }
 
             func fillCircle(at coordinate: LatLon, radius: CGFloat, strokeWidth: CGFloat,

@@ -318,7 +318,13 @@ struct CourseScreen: View {
         let loaded = await Task.detached(priority: .userInitiated) {
             IosCourseList.shared.load()
         }.value
-        courses = loaded
+        // **목록을 화면에 올리기 전에** 비운다 — 뒤에 하면 카드가 옛 그림을 한 프레임 띄운다.
+        // 적립이 그대로면 아무 일도 하지 않으므로 목록을 읽을 때마다 불러도 된다.
+        CourseSnapshotRenderer.shared.invalidateCourseThumbnailsIfCoverageChanged(
+            revision: loaded.coverageRevision,
+            ownerIds: loaded.items.map(\.id)
+        )
+        courses = loaded.items
         isLoading = false
     }
 
