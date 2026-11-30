@@ -13,15 +13,18 @@ import SwiftUI
  재현된다 — 7일이면 만료되는 Figma 에셋 URL에 묶이거나 아이콘 파이프라인에 파일을 하나 더
  넣을 이유가 없다.
  */
-struct TutorialBubble: View {
-    /// 꼬리가 붙는 변 — 말풍선이 대상 **위**에 있으면 `.bottom`, **아래**에 있으면 `.top`이다.
-    enum TailEdge {
-        case top
-        case bottom
-    }
+/// 꼬리가 붙는 변 — 말풍선이 대상 **위**에 있으면 `.bottom`, **아래**에 있으면 `.top`이다.
+///
+/// `TutorialBubble` 안에 두지 않는 건 `TutorialSpotlight`가 이 타입을 인자로 받기 때문이다 —
+/// 제네릭 타입 안에 중첩하면 쓰는 쪽이 제네릭 인자까지 적어야 한다.
+enum TutorialBubbleTailEdge {
+    case top
+    case bottom
+}
 
+struct TutorialBubble: View {
     let text: String
-    var tailEdge: TailEdge = .bottom
+    var tailEdge: TutorialBubbleTailEdge = .bottom
     /// 꼬리의 가로 위치 — `0`이 왼쪽 끝, `0.5`가 가운데, `1`이 오른쪽 끝이다.
     ///
     /// 시안은 단계마다 다르다(TU_04는 가운데, TU_01은 왼쪽 치우침) — 말풍선이 강조 대상을
@@ -30,7 +33,8 @@ struct TutorialBubble: View {
 
     /// 시안 값. `RunvealRadius`에 20이 없어 그대로 쓴다(이 저장소가 13·9·60을 다루는 방식과 같다).
     private static let cornerRadius: CGFloat = 20
-    private static let tailWidth: CGFloat = 16
+    /// 꼬리 폭 — 꼬리 위치를 계산하는 쪽(`TutorialSpotlight`)이 알아야 해서 공개한다.
+    static let tailWidth: CGFloat = 16
     private static let tailHeight: CGFloat = 9
 
     /// 시안 `drop-shadow 0 4px 5px rgba(0,0,0,0.3)`.
