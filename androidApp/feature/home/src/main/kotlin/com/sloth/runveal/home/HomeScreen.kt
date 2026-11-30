@@ -468,7 +468,14 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
                             }
                         },
                     )
-                    resultOverlay(onClose = tabNavigator::popBackStack)
+                    resultOverlay(
+                        onClose = tabNavigator::popBackStack,
+                        // 기록 탭의 상세 화면을 그대로 재사용한다 — 결과 화면 위로 쌓이므로 뒤로가기로
+                        // 결과 화면("이미지 저장"이 여기에만 있다)으로 돌아온다.
+                        onRecordDetailClick = { trackId ->
+                            tabNavigator.navigate(RunVealRoute.HomeTab.RecordDetail(trackId))
+                        },
+                    )
                 }
                 courseGraph(tabNavigator)
                 savedCourseDetailOverlay(

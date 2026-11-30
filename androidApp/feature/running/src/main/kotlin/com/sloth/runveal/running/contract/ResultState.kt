@@ -12,6 +12,8 @@ sealed interface ResultState : UiState {
     data object Loading : ResultState
 
     data class Ready(
+        /** 방금 저장한 러닝의 트랙 ID — "기록 상세보기"가 그 기록 상세 화면으로 갈 때 쓴다. */
+        val trackId: String,
         val dateLabel: String,
         /**
          * 저장 이미지 우측 상단에 찍는 날짜("2026.10.25").

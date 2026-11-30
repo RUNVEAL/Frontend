@@ -275,6 +275,7 @@ private fun ResultShareImagePreview() {
     RunvealTheme {
         ResultShareImage(
             state = ResultState.Ready(
+                trackId = "preview",
                 dateLabel = "화요일 저녁",
                 shareDateLabel = "2026.10.25",
                 newRoadLabel = "1.3",

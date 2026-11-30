@@ -28,6 +28,7 @@ class ResultViewModel : MviViewModel<Nothing, ResultState, Nothing>(initialState
     private fun toReadyState(result: TrackResult): ResultState.Ready {
         val distanceKm = result.distanceMeters / 1000.0
         return ResultState.Ready(
+            trackId = result.trackId,
             dateLabel = formatDate(result.startedAtEpochMs),
             shareDateLabel = formatShareDate(result.startedAtEpochMs),
             newRoadLabel = "%.1f".format(result.newRoadMeters / 1000.0),

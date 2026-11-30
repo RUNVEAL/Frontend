@@ -79,8 +79,6 @@ import kotlinx.coroutines.withContext
 import com.sloth.runveal.feature.running.R
 import com.sloth.runveal.running.contract.ResultDongStat
 import com.sloth.runveal.running.contract.ResultState
-import com.sloth.runveal.ui.toast.NotReadyToastHost
-import com.sloth.runveal.ui.toast.rememberNotReadyToastState
 
 /** 공용 로딩 모션 크기(시안 Z0의 80). */
 private val LOADING_SIZE = 80.dp
@@ -99,11 +97,15 @@ private val LEGEND_SWATCH_LABEL_GAP = 6.dp
 /** 러닝 결과 화면 — 기록 종료 직후 들어오지만, 동별 완주율 변화는 최종 매칭(§6)이 끝나야 나와서
  * [ResultState.Loading] 동안은 로딩만 보여준다. */
 @Composable
-fun ResultScreen(onClose: () -> Unit, modifier: Modifier = Modifier, viewModel: ResultViewModel = viewModel()) {
+fun ResultScreen(
+    onClose: () -> Unit,
+    /** "기록 상세보기" — 방금 저장한 기록의 상세 화면으로 보낸다(트랙 ID를 넘긴다). */
+    onRecordDetailClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: ResultViewModel = viewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = RunvealTheme.colors
-
-    val notReadyToast = rememberNotReadyToastState()
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -189,14 +191,13 @@ fun ResultScreen(onClose: () -> Unit, modifier: Modifier = Modifier, viewModel: 
                 }
                 is ResultState.Ready -> ResultContent(
                     state = current,
-                    onNotReadyClick = notReadyToast::show,
+                    onDetailClick = { onRecordDetailClick(current.trackId) },
                     onSaveImageClick = onSaveImageClick,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             }
         }
 
-        NotReadyToastHost(notReadyToast)
 
         toastMessageRes?.let { messageRes ->
             RunvealToast(
@@ -218,7 +219,7 @@ fun ResultScreen(onClose: () -> Unit, modifier: Modifier = Modifier, viewModel: 
 @Composable
 private fun ResultContent(
     state: ResultState.Ready,
-    onNotReadyClick: () -> Unit,
+    onDetailClick: () -> Unit,
     onSaveImageClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -268,11 +269,9 @@ private fun ResultContent(
             )
         }
 
-        // TODO: 기록 상세 화면으로 이동 — 기록 탭의 상세가 생기면 그 화면을 재사용한다.
-        //  붙기 전까지는 "개발 중" 안내만 띄운다.
         RunvealButtonGroupEqual(
             firstLabel = stringResource(R.string.result_detail_button),
-            onFirstClick = onNotReadyClick,
+            onFirstClick = onDetailClick,
             secondLabel = stringResource(R.string.result_save_image_button),
             onSecondClick = onSaveImageClick,
             modifier = Modifier
@@ -448,9 +447,10 @@ private fun ResultStat(label: String, value: String, unit: String? = null, modif
 private fun ResultScreenPreview() {
     RunvealTheme {
         ResultContent(
-            onNotReadyClick = {},
+            onDetailClick = {},
             onSaveImageClick = {},
             state = ResultState.Ready(
+                trackId = "preview",
                 dateLabel = "10월 25일 일요일 저녁 러닝",
                 shareDateLabel = "2026.10.25",
                 newRoadLabel = "1.3",
