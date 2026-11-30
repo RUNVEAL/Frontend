@@ -96,6 +96,17 @@ struct RecordScreen: View {
             RunvealImages.myCourse
                 .resizable()
                 .frame(width: Self.heroWidth, height: Self.heroHeight)
+                // **컨테이너에 보고하는 폭은 화면 폭이다.** 480을 그대로 두면 `ZStack`이 **가장 큰
+                // 자식에 맞춰** 480 폭이 되고, 그 안의 앱바·제목·목록·탭바가 480 기준으로 배치된 뒤
+                // 화면은 390만 보여 줘서 **왼쪽이 잘리고 전체가 밀려 보인다**(실제로 그렇게 깨졌다).
+                //
+                // 유연 프레임을 겹쳐 **보고하는 크기만** 화면 폭으로 돌린다 — 프레임은 자르지 않으니
+                // 480은 그대로 그려지고 좌우가 화면 밖으로 넘친다(시안 의도). 뒤로가기 터치 영역을
+                // 48로 두고 행 높이만 24로 보고한 것과 **같은 수법**이다.
+                //
+                // Android `requiredSize`는 부모 제약을 무시하면서도 **부모 크기에 영향을 주지 않아**
+                // 이 문제가 없다. SwiftUI `.frame`에는 그 성질이 없어서 한 겹을 더 씌운다.
+                .frame(maxWidth: .infinity)
                 .ignoresSafeArea(edges: .top)
                 .allowsHitTesting(false)
 
