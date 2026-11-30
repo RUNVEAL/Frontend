@@ -146,7 +146,6 @@ final class CourseSnapshotRenderer {
         let size = CGSize(width: CGFloat(widthPx) / scale, height: CGFloat(heightPx) / scale)
         // 출처 표기를 잘라 내려고 위아래로 더 찍는다. 지도 내용이 들어갈 자리는 그만큼 세로로 넓어진다.
         let renderSize = CGSize(width: size.width, height: size.height + Self.attributionInset * 2)
-        let renderHeightPx = Int(renderSize.height * scale)
 
         let bounds = MLNCoordinateBounds(
             sw: CLLocationCoordinate2D(latitude: request.bounds.south, longitude: request.bounds.west),
@@ -154,24 +153,20 @@ final class CourseSnapshotRenderer {
         )
         let options = MLNMapSnapshotOptions(styleURL: styleURL, camera: MLNMapCamera(), size: renderSize)
         options.scale = scale
-
-        // `coordinateBounds`에는 최대 줌 제한이 없다 — 계산된 줌이 MAX_ZOOM을 넘으면 중심점 + 고정 줌으로
-        // 바꿔 지정한다(Android `applyRegion`과 같은 판단).
-        let fitZoom = IosSnapshot.shared.zoomToFit(
-            bounds: request.bounds,
-            widthPx: Int32(widthPx),
-            heightPx: Int32(renderHeightPx)
-        )
-        if fitZoom <= SnapshotConfig.shared.MAX_ZOOM {
-            options.coordinateBounds = bounds
-        } else {
-            let center = CLLocationCoordinate2D(
-                latitude: (request.bounds.south + request.bounds.north) / 2,
-                longitude: (request.bounds.west + request.bounds.east) / 2
-            )
-            options.camera = MLNMapCamera(lookingAtCenter: center, altitude: 0, pitch: 0, heading: 0)
-            options.zoomLevel = SnapshotConfig.shared.MAX_ZOOM
-        }
+        // **항상 bounds에 맞춘다.**
+        //
+        // 예전에는 `zoomToFit`이 낸 줌이 `MAX_ZOOM`(16)을 넘으면 **중심점 + 고정 줌 16**으로 바꿔
+        // 지정했다. 그게 "경로에 비해 너무 줌아웃"의 원인이었다 — 고정 줌에서는 bounds가 버려지고
+        // 창이 **이미지 크기에만** 비례한다. 줌 16은 위도 37.5°에서 1pt ≈ 1.9m이라 358pt 지도가
+        // **678m**를 담았다. bbox 100m짜리 러닝은 가로의 **15%**밖에 못 채웠다(Android 실측과 일치).
+        //
+        // 상한을 없애도 **과확대는 `MIN_SPAN_METERS`가 막는다** — bounds가 그 아래로 좁아지지 않으니
+        // 제자리 러닝도 일정한 실제 거리를 보여 준다. 같은 목적의 장치가 둘이어서 서로를 덮어쓰고
+        // 있었고, 좁은 쪽(고정 줌)이 이겨서 bounds 계산이 무의미해졌다.
+        //
+        // 덤으로 **밀도 의존이 사라진다**: bounds 맞춤은 밀도와 무관한데, 고정 줌 경로는 고밀도 기기가
+        // 픽셀이 많아 fit 줌이 깊게 나와 상한에 더 세게 걸렸다(같은 경로가 기기마다 다르게 보였다).
+        options.coordinateBounds = bounds
 
         let snapshotter = MLNMapSnapshotter(options: options)
         let snapshot: MLNMapSnapshot? = await withCheckedContinuation { continuation in

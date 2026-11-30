@@ -1,20 +1,17 @@
 package com.sloth.runveal.ios
 
 import com.sloth.runveal.map.LatLon
-import com.sloth.runveal.map.snapshot.GeoBounds
 import com.sloth.runveal.map.snapshot.SnapshotRequest
 import com.sloth.runveal.map.snapshot.SnapshotVariant
 import com.sloth.runveal.map.snapshot.toMultiPathSnapshotRequest
 import com.sloth.runveal.map.snapshot.toSnapshotRequest
-import com.sloth.runveal.map.snapshot.zoomToFit
 
 /**
- * 지도 스냅샷 요청·줌 계산을 iOS에서 부르기 위한 얇은 래퍼.
+ * 지도 스냅샷 요청을 iOS에서 만들기 위한 얇은 래퍼.
  *
- * 둘 다 commonMain의 **최상위 확장 함수**인데(`List<LatLon>.toSnapshotRequest`,
- * `GeoBounds.zoomToFit`), Kotlin/Native는 최상위 선언을 `<파일이름>Kt` 클래스로 묶어서 내보내 Swift
- * 쪽 이름이 파일 이름에 묶인다. 파일을 옮기거나 쪼개면 Swift 호출부가 깨지므로, 이름이 안정적인
- * 객체 하나로 감싸 둔다.
+ * commonMain의 **최상위 확장 함수**인데(`List<LatLon>.toSnapshotRequest`), Kotlin/Native는 최상위
+ * 선언을 `<파일이름>Kt` 클래스로 묶어서 내보내 Swift 쪽 이름이 파일 이름에 묶인다. 파일을 옮기거나
+ * 쪼개면 Swift 호출부가 깨지므로, 이름이 안정적인 객체 하나로 감싸 둔다.
  */
 object IosSnapshot {
 
@@ -53,8 +50,4 @@ object IosSnapshot {
         variant: SnapshotVariant,
         newRoadPaths: List<List<LatLon>>? = null,
     ): SnapshotRequest? = paths.toMultiPathSnapshotRequest(ownerId, variant, newRoadPaths)
-
-    /** [bounds]를 (widthPx x heightPx) 뷰포트에 맞춰 보여줄 때 필요한 줌 레벨. */
-    fun zoomToFit(bounds: GeoBounds, widthPx: Int, heightPx: Int): Double =
-        bounds.zoomToFit(widthPx, heightPx)
 }
