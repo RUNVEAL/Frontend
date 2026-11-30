@@ -33,6 +33,12 @@ enum RunvealBundleAsset {
     ///
     /// 번들이 평평해서 `dong/` 접두어가 없다.
     static let tutorialDongGeoJson = Name("tutorial_dong", "geojson")
+    /// 튜토리얼 TU_04가 지도에 깔아 두는 추천 코스 — `LineString` 폐곡선 139점, 5,206m.
+    /// Android `core/map/assets/dong/tutorial_course.geojson`.
+    ///
+    /// 손으로 그린 선이 아니라 **앱이 쓰는 OpenFreeMap z14 타일의 `transportation` 레이어**에서
+    /// 달릴 수 있는 class만 뽑아 만든 루프라, 사용자가 보는 도로 위에 그대로 얹힌다.
+    static let tutorialCourseGeoJson = Name("tutorial_course", "geojson")
     /// 시도 → 시군구 → 행정동 계층 — Android `dong/korea_region_hierarchy.json`.
     static let koreaRegionHierarchy = Name("korea_region_hierarchy", "json")
     /// 공용 로딩 모션 — Android `res/raw/runveal_loading_common.json`.
