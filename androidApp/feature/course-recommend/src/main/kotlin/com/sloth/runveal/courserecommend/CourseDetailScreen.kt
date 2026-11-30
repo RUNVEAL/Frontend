@@ -79,9 +79,6 @@ import kotlin.math.roundToInt
 /** 공용 로딩 모션 크기(시안 Z0의 80). */
 private val LOADING_SIZE = 80.dp
 
-/** 손잡이로 시트를 최대로 늘렸을 때 위에 남기는 띠 — 지도가 살짝 보여야 "시트"로 읽힌다. */
-private val SHEET_TOP_GAP = 24.dp
-
 /**
  * 손잡이를 끌 수 있는 줄의 높이 — 시트 위쪽 끝에서 이만큼이다(가로는 시트 전체).
  *
@@ -163,9 +160,16 @@ fun CourseDetailScreen(
                 BoxWithConstraints(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                     val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     val statusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-                    // 손잡이로 늘릴 수 있는 한계 — 위로 [SHEET_TOP_GAP]만 남긴다. 화면을 꽉 채우면
-                    // 시트인지 알 수 없어서 지도가 살짝 보이는 지점에서 멈춘다.
-                    val maxSheetHeight = maxHeight - statusBarInset - SHEET_TOP_GAP
+                    // 손잡이로 늘릴 수 있는 한계 — **앱바 아래**에서 멈춘다. 그래야 뒤로가기가 안
+                    // 가리고, 지도도 그만큼 보여 시트라는 게 읽힌다.
+                    //
+                    // `상태바 인셋 + 앱바 높이`로 잡는 이유: 이 화면의 앱바는 상태바 인셋만큼 내려와
+                    // `height(sizeTopAppBar)`로 놓이므로([RunvealTopAppBar], 위 TopAppBar 호출의
+                    // `windowInsetsPadding(statusBars)`) 그 합이 곧 **앱바 아래변**이다. 뒤로가기는
+                    // 지도 스타일이라 아이콘 버튼 M(44)이고 56 안에 세로 가운데로 놓여, 아이콘
+                    // 아래변보다 (56 - 44) / 2 = 6만큼 더 아래에서 시트가 시작한다 — 앱바가 자기
+                    // 버튼 아래에 두는 그 여백이라 따로 값을 둘 필요가 없다.
+                    val maxSheetHeight = maxHeight - statusBarInset - RunvealTheme.layout.sizeTopAppBar
                     val maxSheetHeightPx = with(density) { maxSheetHeight.roundToPx() }
                     // 기본 높이에서 "경로 정보" 목록에 줄 최대 높이 — 이 상한이 **기본 높이를 지금과
                     // 같게** 유지한다(손잡이를 끌기 전에는 화면이 달라지지 않아야 한다).
