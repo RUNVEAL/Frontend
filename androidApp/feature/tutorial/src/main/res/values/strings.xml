@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- TU_01~TU_06 하단. 누르면 "봤다"로 적고 홈으로 간다 — 끝까지 본 것과 같은 처리다. -->
+    <string name="tutorial_skip">튜토리얼 건너뛰기</string>
+    <!-- TU_07 하단. 건너뛰기와 하는 일이 같고 버튼 모양만 다르다(금색 주 버튼). -->
+    <string name="tutorial_start">시작하기</string>
+</resources>
