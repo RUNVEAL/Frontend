@@ -1,3 +1,4 @@
+import SharedLogic
 import SwiftUI
 
 /**
@@ -28,11 +29,7 @@ struct TutorialScreen: View {
         ZStack {
             RunvealTheme.colors.bg.canvas.ignoresSafeArea()
 
-            // TODO(다음 커밋): 단계별 화면 — 지도(고정 카메라 + 주입 데이터) + 말풍선 + 강조 링.
-            //  `Running`·`ExploreRate`는 그 안에서 컷을 재생한다.
-            Text(verbatim: "\(step)")
-                .runvealTextStyle(RunvealTheme.typography.heading3)
-                .foregroundStyle(RunvealTheme.colors.text.primary)
+            stageContent
 
             VStack {
                 Spacer()
@@ -44,6 +41,25 @@ struct TutorialScreen: View {
         // 화면 아무 데나 탭하면 진행한다. 자동 재생으로 단계가 넘어가지는 않는다.
         .contentShape(Rectangle())
         .onTapGesture { advance() }
+    }
+
+    /// 지금 단계의 무대. **아직 TU_02만 있다** — 나머지는 단계 이름만 띄우는 자리로 둔다.
+    ///
+    /// 공용 `TutorialStep`은 Kotlin enum이라 Swift에는 **클래스로** 건너온다. `switch`의 패턴
+    /// 매칭도 되지만 그건 `Equatable`을 타는 것이라 결국 같은 비교다 — 단계가 늘면 `else if`로
+    /// 이어 붙인다.
+    @ViewBuilder
+    private var stageContent: some View {
+        if step == .makeCourse {
+            // TU_02 — 코스 만들기 패널에서 "경로 추천 받기"를 가리킨다.
+            TutorialMakeCourseStage(onTap: advance)
+        } else {
+            // TODO(다음 커밋): 나머지 단계 — 지도(고정 카메라 + 주입 데이터) + 말풍선 + 강조 링.
+            //  `Running`·`ExploreRate`는 그 안에서 컷을 재생한다.
+            Text(verbatim: "\(step)")
+                .runvealTextStyle(RunvealTheme.typography.heading3)
+                .foregroundStyle(RunvealTheme.colors.text.primary)
+        }
     }
 
     /// 하단 버튼 — 시안의 `Tutorial btn` 자리다. **마지막 단계에서만 모양이 바뀐다.**
@@ -90,4 +106,13 @@ enum TutorialStrings {
     static let skip = "튜토리얼 건너뛰기"
     /// 마지막 단계의 금색 버튼.
     static let start = "시작하기"
+
+    /// TU_02 말풍선.
+    static let bubbleMakeCourse = "안 가본 길 위주로\n5km 코스를 추천받아 보세요"
+    /// TU_02 거리 칩 — 시안이 박아 둔 값이다(앱에서는 사용자가 고른 거리가 온다).
+    ///
+    /// 패널에 들어가는 나머지 글자는 **앱의 기본값을 그대로 가져다 쓴다**
+    /// (`CourseRecommendStrings`) — 앱이 "현위치"를 다르게 쓰기 시작하면 튜토리얼도 따라가야
+    /// 한다. Android는 모듈이 갈려 문자열을 복제했지만 iOS는 한 타깃이라 그럴 이유가 없다.
+    static let makeCourseDistance = "5km"
 }
