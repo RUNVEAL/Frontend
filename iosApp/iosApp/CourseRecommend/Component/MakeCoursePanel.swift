@@ -41,6 +41,9 @@ struct MakeCoursePanel: View {
                 Rectangle()
                     .fill(colors.border.default)
                     .frame(height: 1)
+                    // **점 아래로는 깔지 않는다**(사양) — 왼쪽 끝을 "출발"/"도착" 글자 시작점에
+                    // 맞춘다. 오른쪽은 그대로 끝까지다.
+                    .padding(.leading, routeRowDividerInset)
                 RouteSettingRow(
                     // **테두리만 있는 원.** 값이 `icon.primary`와 정확히 같으니(둘 다 `neutral50`)
                     // 토큰을 건다 — 디자인이 아이콘 색을 조정하면 이쪽도 같이 따라간다.
@@ -129,19 +132,13 @@ private struct RouteSettingRow: View {
     let locationColor: Color
     let onClick: () -> Void
 
-    /// 점은 **8pt**로 그린다. 원본 SVG는 8x8이었는데 iOS 생성기가 viewBox를 읽지 않고 24를
-    /// 가정해서(`RunvealIconSpec.viewBox`) 24x24로 정규화해 뒀다 — 그래서 크기를 여기서 준다.
-    /// 정규화 수치가 정확히 8로 떨어진다: 채운 원은 r12 → r4(지름 8), 테두리 원은 r10.5 → r3.5에
-    /// 선 1pt가 붙어 외경 8이다.
-    private static let dotSize: CGFloat = 8
-
     var body: some View {
         let colors = RunvealTheme.colors
         return Button(action: onClick) {
             // 간격은 이 `HStack`의 `spacing: space8`이 그대로 맡는다 — 점과 라벨 사이 8을 따로
             // 줄 필요가 없다.
             HStack(spacing: RunvealSpacing.space8) {
-                RunvealIcon(icon, tint: iconTint, size: Self.dotSize)
+                RunvealIcon(icon, tint: iconTint, size: routeRowDotSize)
                 Text(label)
                     .runvealTextStyle(RunvealTheme.typography.bodyMRegular)
                     .foregroundStyle(colors.text.tertiary)
@@ -165,6 +162,25 @@ private struct RouteSettingRow: View {
         .buttonStyle(.plain)
     }
 }
+
+/// 출발·도착 줄 앞에 붙는 점의 크기 — **8pt**.
+///
+/// 원본 SVG는 8x8이었는데 iOS 생성기가 viewBox를 읽지 않고 24를 가정해서(`RunvealIconSpec.viewBox`)
+/// 24x24로 정규화해 뒀다 — 그래서 크기를 쓰는 쪽에서 준다. 정규화 수치가 정확히 8로 떨어진다:
+/// 채운 원은 r12 → r4(지름 8), 테두리 원은 r10.5 → r3.5에 선 1pt가 붙어 외경 8이다.
+///
+/// **타입 안이 아니라 파일 수준에 둔다** — 구분선 들여쓰기([routeRowDividerInset])가 이 값을 써야
+/// 하는데, `private static`은 같은 파일의 **다른 타입**에서 볼 수 없다.
+private let routeRowDotSize: CGFloat = 8
+
+/// 출발·도착 사이 구분선의 왼쪽 들여쓰기 — **"출발"/"도착" 글자 시작점**에 맞춘다.
+///
+/// 구분선은 두 줄의 **형제**라 왼쪽 변이 줄의 왼쪽 변과 같다. 줄 안에서 라벨 글자까지는
+/// `줄 안쪽 가로 패딩(4) + 점(8) + 점↔라벨 간격(8)` = **20**이다.
+///
+/// **숫자를 박지 않고 그 셋에서 계산한다** — 점 크기나 간격 토큰이 바뀌면 선도 따라가야 하는데,
+/// 20을 박아 두면 그때 조용히 어긋난다.
+private let routeRowDividerInset = RunvealSpacing.space4 + routeRowDotSize + RunvealSpacing.space8
 
 /// 출발/도착 위치 선택 모드일 때 지도 위에 뜨는 하단 시트 — 선택한 지점 정보 + 확정 버튼.
 ///
