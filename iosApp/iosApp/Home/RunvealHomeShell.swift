@@ -275,7 +275,13 @@ struct RunvealHomeShell: View {
                 onDiscarded: { navigator.popToTab() }
             )
         case .result:
-            ResultScreen(onClose: { navigator.popToTab() })
+            // **상세를 결과 위에 쌓는다**(같은 오버레이 경로). 그래서 상세의 뒤로가기(`pop()`)가
+            // 결과로 돌아오고, 결과의 X(`popToTab()`)가 흐름 전체를 닫는다 — 결과에만 있는
+            // "이미지 저장"에 다시 닿을 수 있어야 해서 결과를 치우지 않는다.
+            ResultScreen(
+                onClose: { navigator.popToTab() },
+                onDetailClick: { navigator.push(.recordDetail(trackId: $0)) }
+            )
         case .recordDetail(let trackId):
             RecordDetailScreen(trackId: trackId, onBack: { navigator.pop() })
         case .termsDetail(let item):
