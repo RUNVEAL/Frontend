@@ -2065,7 +2065,7 @@
           "alpha": 0.85,
           "hex": "#272626"
         },
-        "$description": "쓰지 않는다 - Android는 OS 버전과 무관하게 뒤 배경을 흐리게 할 수 없어(Compose의 blur/RenderEffect는 자기 내용만, 창 뒤 블러는 같은 창의 지도를 대상으로 하지 않음) 이 fallback 대신 semantic.surface.floating-aos(불투명)를 쓴다. iOS는 effect.glass.blur를 쓴다"
+        "$description": "이름과 달리 OS 버전 분기가 아니다 - Android는 버전과 무관하게 뒤 배경을 흐리게 할 수 없어(Compose의 blur/RenderEffect는 자기 내용만, 창 뒤 블러는 같은 창의 지도를 대상으로 하지 않음) 떠 있는 면은 semantic.surface.floating-aos(불투명)로 갔다. 이 값은 지금 Secondary/Danger 버튼 배경으로만 남아 있다 - 그 버튼은 바텀시트/다이얼로그 안에도 나와서 시트 면보다 어두워지지 않아야 한다. iOS는 effect.glass.blur를 쓴다"
       },
       "$description": "계속 떠 있는 요소(GNB, 지도 버튼, 토글, 홈 패널, 다이얼로그). 토스트, 바텀시트는 불투명(surface.raised). **iOS 전용** - Android는 블러를 쓸 수 없어 semantic.surface.floating-aos로 간다"
     },

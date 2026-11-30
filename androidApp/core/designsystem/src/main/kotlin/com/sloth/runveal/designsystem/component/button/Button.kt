@@ -105,11 +105,9 @@ fun RunvealButton(
             .then(
                 when (style) {
                     RunvealButtonStyle.Gold -> Modifier.background(colors.accent.default, shape)
-                    // 떠 있는 면이 불투명 `surface/floating-aos`로 바뀌었는데([runvealGlass]) 이 버튼은
-                    // **아직 옛 반투명 fallback을 쓴다.** 바텀시트·다이얼로그 **안**에도 나오는 버튼이라
-                    // 불투명으로 바꾸면 시트 면(`surface.raised` #272626)보다 어두워진다(#202020) —
-                    // 그게 의도인지 확인 대기 중이다. 같이 가기로 정해지면 이 분기를 지우고
-                    // `Modifier.runvealGlass(shape)`로 되돌리면 된다.
+                    // 떠 있는 면이 불투명 `surface/floating-aos`로 갔지만([runvealGlass]) **이 버튼은
+                    // 그대로 둔다** — 사용자 규칙이 "표시된 면의 배경만 바꾸고 그 안의 버튼 같은 내부
+                    // 컴포넌트는 유지"다. 바꾸면 바텀시트 안에서 시트 면보다 어두워지기도 한다.
                     RunvealButtonStyle.Secondary, RunvealButtonStyle.Danger -> Modifier.runvealGlassLegacy(shape)
                     RunvealButtonStyle.Text -> Modifier
                 },
