@@ -73,6 +73,9 @@ enum class TutorialHomeHighlight {
     /** 없음 — 스크림도 안 깔린다. */
     None,
 
+    /** 스크림만. 다시 그릴 대상도 링도 없다(TU_07 — 화면 전체가 어두워지고 그 위에 카드가 선다). */
+    ScrimOnly,
+
     /** TU_01 — "코스 만들기" 버튼과 그 아래 라벨(둘 다 밝아진다. 시안이 `MapAction` 통째로 다시 그린다). */
     CreateCourse,
 
@@ -162,13 +165,13 @@ fun TutorialHomeStage(
     }
 
     val highlighted = when (highlight) {
-        TutorialHomeHighlight.None -> emptyList()
+        TutorialHomeHighlight.None, TutorialHomeHighlight.ScrimOnly -> emptyList()
         TutorialHomeHighlight.CreateCourse -> listOfNotNull(createCourseBounds)
         TutorialHomeHighlight.DongToggle -> listOfNotNull(summaryBounds, dongSegmentBounds)
     }
     // 여럿을 밝히는 단계에서도 **링과 말풍선은 하나**를 가리킨다(시안).
     val ringTarget = when (highlight) {
-        TutorialHomeHighlight.None -> null
+        TutorialHomeHighlight.None, TutorialHomeHighlight.ScrimOnly -> null
         TutorialHomeHighlight.CreateCourse -> createCourseBounds
         TutorialHomeHighlight.DongToggle -> dongSegmentBounds
     }
@@ -194,7 +197,11 @@ fun TutorialHomeStage(
 
         if (highlight != TutorialHomeHighlight.None) {
             TutorialScrim()
-            Box(modifier = Modifier.fillMaxSize().clipToHighlights(highlighted)) { chrome(false) }
+            // 다시 그릴 대상이 있을 때만 두 번째 copy를 올린다 — 자를 사각형이 없는데 그리면
+            // 화면 전체가 스크림 위로 올라와 어두워진 효과가 사라진다.
+            if (highlighted.isNotEmpty()) {
+                Box(modifier = Modifier.fillMaxSize().clipToHighlights(highlighted)) { chrome(false) }
+            }
 
             ringTarget?.let { target ->
                 val density = LocalDensity.current

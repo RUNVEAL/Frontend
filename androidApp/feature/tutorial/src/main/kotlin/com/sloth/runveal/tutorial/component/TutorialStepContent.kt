@@ -62,10 +62,12 @@ fun TutorialStepContent(
             modifier = modifier,
         )
 
+        // TU_07 — 마무리. 지도는 0%로 돌아가고 가운데 카드가 선다.
+        TutorialStep.Finish -> TutorialFinishStage(onTap = onTap, modifier = modifier)
+
         TutorialStep.MakeCourse,
         TutorialStep.CourseRecommend,
         TutorialStep.Running,
-        TutorialStep.Finish,
         -> Unit
     }
 }

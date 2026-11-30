@@ -99,6 +99,21 @@ object TutorialExploreRates {
 
     private val CUMULATIVE_KM_BY_STAGE = listOf(5.2, 16.0, 33.0, 49.1)
 
+    /**
+     * 아직 아무것도 안 달린 상태 — 25개 동이 전부 0%이고 누적도 0km다.
+     *
+     * 마무리 단계(TU_07)가 쓴다. 거기서 카드가 "이제 0%에서 시작해요"라고 말하는데, 바로 앞
+     * 단계에서 52%까지 밝아진 지도가 그대로 남아 있으면 말과 그림이 어긋난다 — 튜토리얼 동안
+     * 보여 준 진행은 **연출이지 사용자의 기록이 아니라는 것**을 지도로도 말한다.
+     */
+    val emptyStage: TutorialExploreStage by lazy {
+        TutorialExploreStage(
+            myDongPercent = 0,
+            cumulativeKm = 0.0,
+            percents = stages.first().percents.mapValues { 0 },
+        )
+    }
+
     /** 네 단계. 첫 단계부터 차례로 보여주고, 마지막에서 멈춘다. */
     val stages: List<TutorialExploreStage> = BY_STAGE.indices.map { index ->
         val percents = buildMap {

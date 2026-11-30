@@ -23,4 +23,8 @@
     <string name="tutorial_bubble_running_start">화면을 터치해\n직접 만든 코스를 보며 달려보세요</string>
     <string name="tutorial_bubble_running_done">오늘 달린 새로운 길은\n노란색으로 표시돼요</string>
     <string name="tutorial_bubble_explore_rate">달린 길이 늘어날수록\n동네가 점점 더 밝아져요</string>
+
+    <!-- TU_07 마무리 카드. 말풍선이 아니라 가운데에 서는 카드다. -->
+    <string name="tutorial_finish_title">이제 0%에서 시작해요</string>
+    <string name="tutorial_finish_description">첫 러닝으로 우리 동네를 밝혀보세요</string>
 </resources>
