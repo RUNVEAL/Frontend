@@ -65,13 +65,20 @@ struct TutorialBubble: View {
 
     private var tail: some View {
         GeometryReader { geometry in
-            Path { path in
-                path.move(to: .zero)
-                path.addLine(to: CGPoint(x: Self.tailWidth, y: 0))
-                path.addLine(to: CGPoint(x: Self.tailWidth / 2, y: Self.tailHeight))
-                path.closeSubpath()
+            ZStack {
+                // 채움 — 본체와 같은 면 색이라 맞닿는 변에 이음선이 생기지 않는다.
+                TailShape()
+                    .fill(RunvealTheme.colors.surface.inverse)
+                // 테두리는 **비스듬한 두 변에만** 긋는다.
+                //
+                // Android는 본체와 꼬리를 **path 하나**로 그려서 테두리가 꼬리를 돌아 나간다.
+                // 여기서는 꼬리를 `.overlay`로 따로 얹는데, 닫힌 삼각형을 그대로 stroke하면
+                // **밑변이 본체 테두리 위에 겹쳐 그어진다.** 그 선은 본체 면과 같은 색 위에
+                // 6%로 얹히는 것이라 눈에 안 띄지만, 굳이 두 번 그을 이유가 없다. 열린 경로로
+                // 두 변만 그으면 **보이는 결과가 Android와 같다.**
+                TailShape(sidesOnly: true)
+                    .stroke(RunvealTheme.colors.border.subtle, lineWidth: 1)
             }
-            .fill(RunvealTheme.colors.surface.inverse)
             .frame(width: Self.tailWidth, height: Self.tailHeight)
             // 아래를 가리키는 모양으로 그려 두고, 위쪽 변이면 뒤집는다(시안도 같은 조각을
             // `-scale-y-100`으로 돌려 쓴다).
@@ -80,6 +87,27 @@ struct TutorialBubble: View {
                 x: (geometry.size.width - Self.tailWidth) * tailPosition,
                 y: tailEdge == .bottom ? geometry.size.height : -Self.tailHeight
             )
+        }
+    }
+}
+
+/// 말풍선 꼬리 — 아래를 가리키는 16x9 삼각형. 시안 에셋이 `M0 0 H16 L8 9 Z` 하나뿐이라
+/// 그림을 쓰지 않고 좌표로 그린다.
+private struct TailShape: Shape {
+    /// `true`면 **비스듬한 두 변만** 그린다(밑변 없음) — 테두리용 열린 경로.
+    var sidesOnly = false
+
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+            if sidesOnly {
+                path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+                path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+            } else {
+                path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+                path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+                path.closeSubpath()
+            }
         }
     }
 }

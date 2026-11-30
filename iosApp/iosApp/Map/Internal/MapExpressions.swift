@@ -91,41 +91,63 @@ enum MapExpressions {
     }
 
     /**
-     동 라벨 — **색이 다른 두 섹션**으로 조립한다.
+     동 라벨 — **섹션 넷**으로 조립한다. 조건 판단과 줄바꿈은 GeoJSON을 만드는 Kotlin 쪽에 있다
+     (`IosDongOverlay.buildDongLabelGeoJson`) — 여기서는 문자열을 만지지 않는다.
 
-     - `label` : 이름 + 줄바꿈 + 퍼센트 (`dongLabelPrimary`)
-     - `labelTag` : 줄바꿈 + "내 동네" — **탐험률 최고 동에서만** 값이 있고 나머지는 빈 문자열이다
-       (`dongLabelTertiary`). 조건 판단과 줄바꿈은 GeoJSON을 만드는 Kotlin 쪽에 있다
-       (`IosDongOverlay.buildDongLabelGeoJson`).
+     | 섹션 | 내용 | 색 | 크기 |
+     |---|---|---|---|
+     | `labelName` | 동 이름 + 줄바꿈 | primary | `scaleName` |
+     | `labelNum` | 퍼센트 숫자 | primary | `scaleNum` |
+     | `labelUnit` | `%` | primary | `scaleUnit` |
+     | `labelTag` | 줄바꿈 + "내 동네" — **최고 동에서만**, 아니면 빈 문자열 | **tertiary** | 기본 |
+
+     **크기 배수를 GeoJSON 속성에서 읽는 게 핵심이다.** 평소에는 전부 1.0이라 지금 보이는 모양
+     그대로고, 튜토리얼이 "메인 라벨"을 켠 동에서만 이름 14 / 숫자 32 / `%` 20으로 커진다 —
+     레이어를 건드리지 않으므로 **홈 지도는 영향을 받지 않는다.**
 
      `MLNAttributedExpression`은 한 심볼 안에서 섹션마다 글꼴·크기 배수·색을 다르게 주는 타입이다
      (Android `Expression.format` + `formatTextColor`의 대응물). **레이어 하나로 끝나는 게 중요하다** —
      꼬리표를 별도 심볼 레이어로 띄우면 충돌 판정이 따로 돌아, 본문 라벨이 겹침으로 사라질 때
      **어느 동 것인지 모를 "내 동네"만 지도에 남는다.**
 
-     ⚠ **컴파일로 검증하지 못한 코드다.** 작업 환경(Windows)에 SPM 체크아웃이 없어 MapLibre 헤더를
-     읽을 수 없었고, 타입·속성 키 이름을 문서 기억에 의존해 썼다. **처음 빌드에서 심볼 이름이 틀릴 수
-     있다** — 그때는 이름만 고치면 된다(구조는 바뀌지 않는다). 레이어의 `textColor`는 섹션에 색이
-     없을 때의 기본값으로 그대로 남겨 둔다.
+     레이어의 `textColor`·`textFontSize`는 **섹션이 값을 안 줄 때의 기본값**으로 그대로 남겨 둔다.
      */
     static func dongLabelText(colors: RunvealMapColors) -> NSExpression {
         // **속성 값도 `NSExpression`이다** — `UIColor`를 그대로 넣으면
         // "cannot convert value of type 'UIColor' to expected dictionary value type 'NSExpression'"로
         // 깨진다. 데이터로 색을 바꿀 수도 있어야 해서 상수까지 표현식으로 받는다.
-        let body = MLNAttributedExpression(
-            NSExpression(forKeyPath: "label"),
-            attributes: [.fontColorAttribute: NSExpression(forConstantValue: colors.dongLabelPrimary)]
-        )
-        let tag = MLNAttributedExpression(
-            NSExpression(forKeyPath: "labelTag"),
-            attributes: [.fontColorAttribute: NSExpression(forConstantValue: colors.dongLabelTertiary)]
-        )
-        return NSExpression(
+        NSExpression(
             forFunction: "mgl_attributed:",
             arguments: [
-                NSExpression(forConstantValue: body),
-                NSExpression(forConstantValue: tag),
+                section("labelName", scaleKey: "scaleName", color: colors.dongLabelPrimary),
+                section("labelNum", scaleKey: "scaleNum", color: colors.dongLabelPrimary),
+                section("labelUnit", scaleKey: "scaleUnit", color: colors.dongLabelPrimary),
+                section("labelTag", scale: 1, color: colors.dongLabelTertiary),
             ]
         )
+    }
+
+    /// 라벨 한 섹션 — 글자 크기 배수를 **GeoJSON 속성에서** 읽는다(동마다 다를 수 있다).
+    private static func section(_ textKey: String, scaleKey: String, color: UIColor) -> NSExpression {
+        NSExpression(forConstantValue: MLNAttributedExpression(
+            NSExpression(forKeyPath: textKey),
+            attributes: [
+                .fontScaleAttribute: NSExpression(forKeyPath: scaleKey),
+                // **속성 값도 `NSExpression`이다** — `UIColor`를 그대로 넣으면 "cannot convert value
+                // of type 'UIColor' to expected dictionary value type 'NSExpression'"로 깨진다.
+                .fontColorAttribute: NSExpression(forConstantValue: color),
+            ]
+        ))
+    }
+
+    /// 크기가 고정인 섹션.
+    private static func section(_ textKey: String, scale: Double, color: UIColor) -> NSExpression {
+        NSExpression(forConstantValue: MLNAttributedExpression(
+            NSExpression(forKeyPath: textKey),
+            attributes: [
+                .fontScaleAttribute: NSExpression(forConstantValue: scale),
+                .fontColorAttribute: NSExpression(forConstantValue: color),
+            ]
+        ))
     }
 }
