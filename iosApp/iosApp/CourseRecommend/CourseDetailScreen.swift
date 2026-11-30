@@ -136,14 +136,23 @@ struct CourseDetailScreen: View {
             // (사양의 "하한 = 지금 높이").
             let otherContentEstimate: CGFloat = 360
             let baseMaxListHeight = min(max(baseCap - otherContentEstimate, 80), 280)
-            // **손잡이로 끌어 올릴 수 있는 상한.** 위에 24pt만 남겨 지도가 띠로 보이게 한다.
+            // **손잡이로 끌어 올릴 수 있는 상한 — 앱바 아래까지다.**
+            //
+            // 앱바 높이(`sizeTopAppBar` = 56)만큼 남긴다. 예전에는 24만 남겨서 **뒤로가기 버튼을
+            // 덮었다.** 이 화면의 뒤로가기는 지도 위에 뜨는 둥근 버튼(`RunvealIconButton(size: .m)`,
+            // 44)이고 56 바에 가운데 놓이므로 바 안에서 y 6~50을 차지한다 — **바 아래(56)로 내리면
+            // 버튼 전체가 6pt 여유로 비껴난다.** 버튼 아래변(50)에 딱 맞추지 않는 이유는 둘이다:
+            // 시트 윗변이 버튼 테두리에 닿아 답답하고, 그 버튼은 **보이는 원**이라 경계가 겹치면
+            // 눌리는 자리까지 가린다.
+            //
+            // 토큰에서 가져오므로 앱바 높이가 바뀌면 상한도 따라간다 — 숫자를 박지 않는다.
             //
             // `safeAreaInsets`는 **아직 적용되지 않은** 인셋을 알려준다 — 이 화면이 세이프에어리어
             // 안쪽에 놓였으면 `top`이 0이고, 바깥이면 그만큼 들어 있다. 그래서 이 식 하나가 두 경우
             // 모두 맞는다. 어느 쪽인지는 기기에서만 알 수 있는 값이라, **재지 않아도 되는 식**으로
             // 쓴다(추측으로 한쪽을 고르지 않는다).
             let maxSheetHeight = max(
-                geometry.size.height - geometry.safeAreaInsets.top - RunvealSpacing.space24,
+                geometry.size.height - geometry.safeAreaInsets.top - RunvealLayout.sizeTopAppBar,
                 0
             )
 
