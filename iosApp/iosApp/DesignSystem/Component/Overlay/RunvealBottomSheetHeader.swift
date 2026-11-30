@@ -57,6 +57,18 @@ struct RunvealBottomSheetHeader: View {
                                     height: RunvealLayout.sizeTouchTargetMin
                                 )
                                 .contentShape(Rectangle())
+                                // **행 높이는 아이콘만큼만 보고한다.** 48을 그대로 두면 이 줄이
+                                // 48 높이가 되고, 제목이 그 안에 가운데 놓여 위아래로 각 ~13이
+                                // 생긴다 — 핸들↔제목이 20이 아니라 ~36으로, 제목↔내용도 20이
+                                // 아니라 ~33으로 보였다(시안은 **상자 경계** 기준 20이다).
+                                //
+                                // **터치 영역 48은 그대로다.** 프레임을 줄여도 안쪽 48은 그려지고
+                                // 눌린다(프레임은 자르지 않는다) — 접근성을 깎지 않는다.
+                                //
+                                // **가로는 48을 유지해야 한다.** 아래 `offset(x:)`이 48−24의 절반을
+                                // 당겨 아이콘을 다른 화면 뒤로가기와 같은 16pt 자리에 맞추는데,
+                                // 가로까지 줄이면 그 보정이 두 번 걸린다.
+                                .frame(height: RunvealLayout.sizeIcon)
                         }
                         .buttonStyle(.plain)
                     }
