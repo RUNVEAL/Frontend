@@ -217,7 +217,7 @@ internal object DongOverlayLayer {
                 Expression.literal(LINE_BREAK + myDongLabel),
                 Expression.literal(""),
             ),
-            Expression.FormatOption.formatTextColor(colors.dongLabelSecondary),
+            Expression.FormatOption.formatTextColor(colors.dongLabelTertiary),
         )
 
     private fun mainLabelTextField(colors: MapColors, myDongLabel: String): Expression = Expression.format(

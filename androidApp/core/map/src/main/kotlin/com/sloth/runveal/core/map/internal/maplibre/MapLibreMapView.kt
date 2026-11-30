@@ -85,6 +85,7 @@ internal fun MapLibreMapView(
             visitedRoadCore = colors.map.roadExplored.toArgb(),
             dongLabelPrimary = colors.text.primary.toArgb(),
             dongLabelSecondary = colors.text.secondary.toArgb(),
+            dongLabelTertiary = colors.text.tertiary.toArgb(),
             sigunguLabel = colors.text.secondary.toArgb(),
             poiLabel = colors.text.tertiary.toArgb(),
             poiLabelHalo = colors.bg.map.toArgb(),
