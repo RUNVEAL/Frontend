@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.sloth.runveal.feature.tutorial.R
+import com.sloth.runveal.tutorial.TutorialExploreRates
 import com.sloth.runveal.tutorial.TutorialStep
 
 /**
@@ -19,6 +20,8 @@ fun TutorialStepContent(
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val firstStage = TutorialExploreRates.stages.first()
+
     when (step) {
         // TU_01 — 홈(길 단위). 아직 아무것도 안 달린 상태(0%)에서 "코스 만들기"를 가리킨다.
         TutorialStep.Home -> TutorialHomeStage(
@@ -26,26 +29,38 @@ fun TutorialStepContent(
             dongName = stringResource(R.string.tutorial_dong_name),
             ratePercent = 0,
             exploredKm = 0.0,
-            totalKm = TUTORIAL_TOTAL_KM,
+            totalKm = TutorialExploreRates.TOTAL_KM,
             toggleIndex = TUTORIAL_TOGGLE_ROAD,
             onTap = onTap,
             modifier = modifier,
-            highlightCreateCourse = true,
+            highlight = TutorialHomeHighlight.CreateCourse,
             bubbleText = stringResource(R.string.tutorial_bubble_home),
+        )
+
+        // TU_05 — 러닝을 마치고 돌아온 홈. **아직 길 단위**이고, "동네 단위"로 넘어가 보라고 가리킨다
+        // (동 지도가 실제로 나오는 건 다음 단계다). 말풍선은 토글 **아래**에 서고 꼬리가 위를 본다.
+        TutorialStep.HomeDong -> TutorialHomeStage(
+            tagLabel = stringResource(R.string.tutorial_tag_my_dong),
+            dongName = stringResource(R.string.tutorial_dong_name),
+            ratePercent = firstStage.myDongPercent,
+            exploredKm = firstStage.cumulativeKm,
+            totalKm = TutorialExploreRates.TOTAL_KM,
+            toggleIndex = TUTORIAL_TOGGLE_ROAD,
+            onTap = onTap,
+            modifier = modifier,
+            highlight = TutorialHomeHighlight.DongToggle,
+            bubbleText = stringResource(R.string.tutorial_bubble_dong_toggle, firstStage.myDongPercent),
+            bubbleTailEdge = TutorialBubbleTailEdge.Top,
         )
 
         TutorialStep.MakeCourse,
         TutorialStep.CourseRecommend,
         TutorialStep.Running,
-        TutorialStep.HomeDong,
         TutorialStep.ExploreRate,
         TutorialStep.Finish,
         -> Unit
     }
 }
-
-/** 시안이 모든 단계에서 같은 값을 쓴다(`전체 94.4km`). */
-const val TUTORIAL_TOTAL_KM: Double = com.sloth.runveal.tutorial.TutorialExploreRates.TOTAL_KM
 
 /** 홈 토글 인덱스 — 0 길 단위, 1 동네 단위(`ZoomedInMapOverlay`와 같은 순서). */
 const val TUTORIAL_TOGGLE_ROAD: Int = 0

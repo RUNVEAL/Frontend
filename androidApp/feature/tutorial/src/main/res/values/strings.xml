@@ -17,12 +17,10 @@
     <string name="tutorial_tab_record">기록</string>
     <string name="tutorial_tab_my">MY</string>
 
-    <string name="tutorial_bubble_home">달린 길만큼 동네가 밝혀져요
-먼저 코스를 만들어볼까요?</string>
-    <string name="tutorial_bubble_running_start">화면을 터치해
-직접 만든 코스를 보며 달려보세요</string>
-    <string name="tutorial_bubble_running_done">오늘 달린 새로운 길은
-노란색으로 표시돼요</string>
-    <string name="tutorial_bubble_explore_rate">달린 길이 늘어날수록
-동네가 점점 더 밝아져요</string>
+    <string name="tutorial_bubble_home">달린 길만큼 동네가 밝혀져요\n먼저 코스를 만들어볼까요?</string>
+    <!-- %1$d 는 TutorialExploreRates.stages[0] 의 탐험률(시안 4%). -->
+    <string name="tutorial_bubble_dong_toggle">달린만큼 탐험률이 %1$d%% 올랐어요\n동네 단위도 확인해볼까요?</string>
+    <string name="tutorial_bubble_running_start">화면을 터치해\n직접 만든 코스를 보며 달려보세요</string>
+    <string name="tutorial_bubble_running_done">오늘 달린 새로운 길은\n노란색으로 표시돼요</string>
+    <string name="tutorial_bubble_explore_rate">달린 길이 늘어날수록\n동네가 점점 더 밝아져요</string>
 </resources>

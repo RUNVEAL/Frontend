@@ -85,6 +85,10 @@ fun ZoomedInMapOverlay(
     /** "코스 만들기" 버튼에 얹는 수식어. 튜토리얼이 그 버튼의 화면 위 위치를 재는 데만 쓴다
      * (`Modifier.onGloballyPositioned`) — 기본값이 비어 있어 홈 화면 동작은 그대로다. */
     createCourseModifier: Modifier = Modifier,
+    /** 요약 줄("N% 탐험했어요")에 얹는 수식어. [createCourseModifier]와 같은 용도다. */
+    summaryModifier: Modifier = Modifier,
+    /** 보기 단위 토글의 세그먼트 하나에 얹는 수식어. [createCourseModifier]와 같은 용도다. */
+    toggleSegmentModifier: (index: Int) -> Modifier = { Modifier },
 ) {
     Box(modifier = modifier) {
         Column(
@@ -101,6 +105,7 @@ fun ZoomedInMapOverlay(
                 totalKm = totalKm,
                 onClick = onDongClick,
                 modifier = Modifier.fillMaxWidth(),
+                summaryModifier = summaryModifier,
             )
             RunvealSegmentedToggle(
                 options = listOf(
@@ -110,6 +115,7 @@ fun ZoomedInMapOverlay(
                 selectedIndex = selectedToggleIndex,
                 onSelect = onToggleSelect,
                 modifier = Modifier.padding(start = RunvealTheme.layout.marginScreen),
+                segmentModifier = toggleSegmentModifier,
             )
         }
 
@@ -173,6 +179,7 @@ private fun ExploreSummaryCard(
     totalKm: Double,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    summaryModifier: Modifier = Modifier,
 ) {
     val colors = RunvealTheme.colors
     val shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
@@ -209,7 +216,7 @@ private fun ExploreSummaryCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+            Row(modifier = summaryModifier.weight(1f), verticalAlignment = Alignment.Bottom) {
                 Text(
                     "$ratePercent",
                     style = RunvealTheme.typography.numL,
