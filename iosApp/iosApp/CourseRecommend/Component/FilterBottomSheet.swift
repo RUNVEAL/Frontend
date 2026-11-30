@@ -17,17 +17,14 @@ struct FilterBottomSheet: View {
     let onApply: () -> Void
 
     var body: some View {
-        RunvealBottomSheet(
-            header: {
-                RunvealBottomSheetHeader(
-                    type: .toolbar,
-                    title: CourseRecommendStrings.filterSheetTitle,
-                    showBack: true,
-                    onBackClick: onBack,
-                    actionLabel: CourseRecommendStrings.filterSheetReset,
-                    onActionClick: onReset
-                )
-            },
+        // **뒤로가기 전용 시트**를 쓴다 — 공용 `RunvealBottomSheet`/헤더는 그대로 두고, 핸들↔제목
+        // 20을 그 컴포넌트가 자기 안에서 책임진다. 공용 `.toolbar` 헤더를 쓰면 뒤로가기 터치 영역
+        // 48이 머리 줄 높이를 밀어 간격이 ~36/~33이 된다(`RunvealBackBottomSheet` doc 참고).
+        RunvealBackBottomSheet(
+            title: CourseRecommendStrings.filterSheetTitle,
+            actionLabel: CourseRecommendStrings.filterSheetReset,
+            onBackClick: onBack,
+            onActionClick: onReset,
             content: {
                 content
             },
