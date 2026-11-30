@@ -10,9 +10,12 @@ private const val METERS_PER_DEGREE_LAT = 111_320.0
 
 private fun metersPerDegreeLon(latDegrees: Double): Double = METERS_PER_DEGREE_LAT * cos(latDegrees / 180.0 * PI)
 
-/** 경로 bbox → 여백(§2 `PADDING_RATIO`) → 최소 범위(§2 `MIN_SPAN_METERS`) 순서로 적용한다
- * (`docs/running/COURSE_MAP_SNAPSHOT.md` §2). 최소 범위는 위도에 따른 경도 보정을 거쳐 적용된다 —
- * 그래서 짧은 코스나 제자리 러닝도 일정한 "실제 거리" 만큼은 화면에 보인다. */
+/** 경로 bbox → 여백([SnapshotConfig.PADDING_RATIO]) → 최소 범위([SnapshotConfig.MIN_SPAN_METERS])
+ * 순서로 적용한다(`docs/running/COURSE_MAP_SNAPSHOT.md` §2). 최소 범위는 **두 축에 각각**, 위도에
+ * 따른 경도 보정을 거쳐 적용된다 — 그래서 짧은 코스나 제자리 러닝도 일정한 "실제 거리" 만큼은
+ * 화면에 보인다.
+ *
+ * **여기가 과확대를 막는 유일한 자리다** — 렌더러의 줌 상한 가지는 없앴다(그쪽 주석 참고). */
 fun List<LatLon>.snapshotBounds(): GeoBounds {
     require(isNotEmpty()) { "snapshotBounds() requires at least one point" }
 
