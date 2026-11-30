@@ -6,41 +6,37 @@ import SwiftUI
  **실제 화면을 재사용하지 않는 독립 화면이다.** 홈·러닝 화면에 "튜토리얼 모드" 분기를 넣지 않는다
  (2026-11-30 사용자 확정). 지도만 진짜 MapLibre를 쓰고 카메라·데이터는 고정값을 주입한다 —
  시안의 동 빛·라벨이 실제 컴포넌트가 `percents` 맵으로 그리는 그림이라, 그림 20장을 굽는 것보다
- 데이터를 먹이는 쪽이 작고 선명하다.
+ 데이터를 먹이는 쪽이 작고 선명하다. 경계는 번들 파일 하나를 쓴다
+ (`RunvealBundleAsset.tutorialDongGeoJson`) — 서버를 타지 않으므로 네트워크와 무관하다.
 
- **단계당 탭 1회다.** TU_04(러닝)·TU_06(탐험률)은 한 단계 안에서 여러 컷이 **자동 재생**되고,
- 재생이 끝나야 다음 단계로 간다 — 컷마다 탭하지 않는다(사용자 확정).
+ **단계당 탭 1회다.** `Running`·`ExploreRate`는 한 단계 안에서 여러 컷이 **자동 재생**되고,
+ 재생 중에 탭하면 **그 단계의 끝 상태로 점프**한다(한 번 더 탭하면 다음 단계). 두 번째로 보는
+ 사람이 컷에 갇히지 않게 — Android와 같은 판단이다. `Running` 첫 컷의 말풍선이 "화면을 터치해"라고
+ 직접 요구하는 자리라, 탭을 먹어 버리면 안내와 어긋나기도 한다.
 
- 어느 단계에서든 하단 `튜토리얼 건너뛰기`로 끝낼 수 있고, 끝까지 보든 건너뛰든 "봤다"로 적고
- 홈으로 간다.
-
- ---
- **아직 비어 있다.** 공용 `TutorialStore`·`TutorialStep`(Android가 `commonMain`에 올리는 중)이
- 오기 전까지는 **라우팅과 껍데기만** 둔다. 단계 내용·말풍선·지도 주입은 그 핀을 받은 뒤에 넣는다 —
- 단계 모델을 여기서 먼저 만들면 핀이 올 때 통째로 바뀐다.
+ 끝까지 보든 "튜토리얼 건너뛰기"를 누르든 **"봤다"로 적고**(`IosTutorial.markCompleted`) 홈으로 간다.
+ 적기 전에 앱을 끄면 다음 실행에 **다시 이 화면으로 돌아온다**(`SplashScreen.resolveStartDestination`).
  */
 struct TutorialScreen: View {
     let onFinished: () -> Void
 
-    /// 화면 수. 공용 `TutorialStep`이 오면 그 enum의 개수로 바꾼다 — 지금은 라우팅만 확인하려고
-    /// 숫자로 둔다. `OnboardingScreen`은 단계 enum을 iOS 쪽에 따로 뒀지만, 이쪽은 Android가
-    /// **공용에** 올리기로 해서 양쪽이 같은 것을 쓴다.
-    private static let stepCount = 7
-
-    @State private var stepIndex = 0
+    /// 지금 단계. 공용 `TutorialStep`(commonMain)을 그대로 쓴다 — Android와 순서·개수가 한 벌이다.
+    /// `OnboardingScreen`은 단계 enum을 iOS 쪽에 따로 뒀지만, 이쪽은 공용에 있어 복제하지 않는다.
+    @State private var step: TutorialStep = .home
 
     var body: some View {
         ZStack {
             RunvealTheme.colors.bg.canvas.ignoresSafeArea()
 
-            // TODO(공용 핀): 단계별 화면(지도 + 말풍선 + 강조 링)을 여기 넣는다.
-            Text(verbatim: "TU_0\(stepIndex + 1)")
+            // TODO(다음 커밋): 단계별 화면 — 지도(고정 카메라 + 주입 데이터) + 말풍선 + 강조 링.
+            //  `Running`·`ExploreRate`는 그 안에서 컷을 재생한다.
+            Text(verbatim: "\(step)")
                 .runvealTextStyle(RunvealTheme.typography.heading3)
                 .foregroundStyle(RunvealTheme.colors.text.primary)
 
             VStack {
                 Spacer()
-                Button(action: onFinished) {
+                Button(action: finish) {
                     Text(TutorialStrings.skip)
                         .runvealTextStyle(RunvealTheme.typography.bodyMRegular)
                         .foregroundStyle(RunvealTheme.colors.text.secondary)
@@ -51,15 +47,31 @@ struct TutorialScreen: View {
             // 배경만 `ignoresSafeArea`라 이 `VStack`은 safe area 안에 남는다 — 홈 인디케이터를
             // 따로 피할 필요가 없다(Android가 `navigationBars` 인셋을 직접 더하는 자리와 다르다).
         }
-        // **화면 아무 데나 탭하면 다음 단계.** 자동 재생이 아니다(사용자 확정).
+        // 화면 아무 데나 탭하면 진행한다. 자동 재생으로 단계가 넘어가지는 않는다.
         .contentShape(Rectangle())
         .onTapGesture { advance() }
     }
 
     private func advance() {
-        if stepIndex + 1 < Self.stepCount {
-            stepIndex += 1
+        // `next()`는 마지막 단계에서 nil — 그때가 끝이다(`isLast`와 같은 판단을 한 번만 한다).
+        if let next = step.next() {
+            step = next
         } else {
+            finish()
+        }
+    }
+
+    /// 끝까지 봤든 건너뛰었든 같은 처리 — "봤다"로 적고 홈으로.
+    private func finish() {
+        Task {
+            // **적기를 기다렸다가 넘어간다.** 먼저 넘어가면 그 사이에 앱이 죽었을 때 다음 실행에
+            // 튜토리얼이 또 뜬다. 적기에 실패해도 홈으로는 보낸다 — 여기서 막히는 게 더 나쁘고,
+            // 다음 실행에 한 번 더 보는 건 감수할 수 있다(`IosOnboarding` 쪽과 같은 판단).
+            do {
+                try await IosTutorial.shared.markCompleted()
+            } catch {
+                print("[Tutorial] 완료를 못 적었다: \(error)")
+            }
             onFinished()
         }
     }
