@@ -68,3 +68,29 @@ enum TutorialStyle {
      */
     static let scrim = Color(red: 14.0 / 255, green: 14.0 / 255, blue: 14.0 / 255, opacity: 0.4)
 }
+
+/**
+ 한 단계 안에서 컷이 자동 재생되는 자리(`Running`·`ExploreRate`)의 타이밍 — Android와 같은 값이다.
+
+ **시안에 있는 시간 값은 시작 대기 600ms 하나뿐이다.** 단계 간격 800ms는 Android가 정했다 —
+ 말풍선을 읽는 동안 끝나면서 숫자가 튀지 않는 선이다. 탐험률 네 단계면 0.6 + 0.8x4 ≈ 3.8초다.
+ */
+enum TutorialTiming {
+    /// 화면이 뜨고 재생을 시작하기까지.
+    static let startDelay: Duration = .milliseconds(600)
+    /// 컷 하나가 머무는 시간.
+    static let stepInterval: Duration = .milliseconds(800)
+}
+
+/*
+ 탐험률 연출 — **단계 전환(불연속)으로 간다. 크로스페이드가 아니다.**
+
+ 시안에 `--stage-N/map-current-opacity` / `map-next-opacity` 변수가 있어 두 장을 겹쳐 흐리게
+ 넘기는 연출로 읽히지만, **지금은 양쪽 다 단계 전환으로 맞춘다**(2026-12-01 결정).
+
+ 근거: **아무도 기기에서 이 장면을 본 적이 없다.** 네 단계를 0.8초 간격으로 넘길 때 끊겨 보일지는
+ 추측이고, 안 보일 수도 있는 문제에 소스·레이어를 두 세트 드는 건 선행 투자다. 데이터 쪽
+ (`TutorialExploreRates.stages`)은 **이미 크로스페이드를 지원한다** — `stages[i]`와 `stages[i+1]`을
+ 같이 쥘 수 있으므로, 기기에서 튀어 보이면 그때 소스를 하나 더 얹고 `fillOpacity`만 교차시키면
+ 된다. **지금 안 한다고 길이 막히지 않는다.**
+ */
