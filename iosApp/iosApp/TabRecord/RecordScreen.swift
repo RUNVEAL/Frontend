@@ -115,14 +115,27 @@ struct RecordScreen: View {
 
                     RunvealImages.record
                         .resizable()
-                        // 가로를 채우고 높이는 비율로 — `.fill`은 제안 공간을 덮도록 키워서
-                        // 세로가 넉넉한 자리에선 가로로 터진다(CourseScreen 히어로 주석 참고).
-                        .aspectRatio(1816.0 / 405.0, contentMode: .fit)
+                        // **비율을 박아 두지 않는다 — 에셋 치수로 따라간다.**
+                        // 전에는 `1816.0 / 405.0`이 적혀 있었는데 에셋이 **1362x304**로 바뀌어
+                        // 조용히 낡아 있었다. `RunvealImages`는 에셋 카탈로그가 아니라 번들 PNG를
+                        // 그대로 읽어서 intrinsic 크기가 **픽셀 치수**라, `.scaledToFit()`이 그
+                        // 비율을 그대로 쓴다. 에셋이 또 바뀌어도 코드가 따라갈 필요가 없다.
+                        //
+                        // `.fit`이어야 한다 — `.fill`은 제안 공간을 덮도록 키워서 세로가 넉넉한
+                        // 자리에선 가로로 터진다(CourseScreen 히어로 주석 참고).
+                        .scaledToFit()
+                        // **좌우 여백도, 둥근 모서리도 시안에 없다** — 화면 가로를 꽉 채운다.
+                        // 걷어낸 것: `.padding(.horizontal, marginScreen)`, `.clipShape(radius16)`.
+                        // 모서리를 깎을 자리가 화면 밖이라 둥글릴 이유도 없어진다.
                         .frame(maxWidth: .infinity)
-                        .clipShape(RunvealShapes.radius16)
-                        .padding(.horizontal, RunvealLayout.marginScreen)
                         // 위는 12, **아래는 24**(시안). 예전엔 `.vertical`로 위아래 다 12였다 —
                         // 곡선과 기록 리스트가 붙어 보였다.
+                        //
+                        // ⚠ **이 값은 "이미지 프레임" 기준이다.** 에셋 1362x304 중 실제로 보이는
+                        // 곡선은 862x100뿐이고 **위 182px(60%)·아래 22px(7%)이 투명**이다. 그래서
+                        // 눈에 보이는 간격은 위가 12보다 한참 넓다(393pt 화면에서 투명분만 52.5).
+                        // 상쇄를 넣을지는 "프레임 기준이냐 곡선이 보이는 변 기준이냐"를 디자인이
+                        // 정해야 하는 문제라 여기서는 시안 값을 그대로 둔다.
                         .padding(.top, RunvealSpacing.space12)
                         .padding(.bottom, RunvealSpacing.space24)
 
