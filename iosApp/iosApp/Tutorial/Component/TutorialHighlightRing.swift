@@ -1,44 +1,62 @@
 import SwiftUI
 
 /**
- 튜토리얼이 가리키는 원형 버튼을 감싸는 금색 링 — 시안 `Ellipse 1627`(TU_01 `3072:34472`).
+ 튜토리얼이 가리키는 대상을 감싸는 금색 테두리 — 시안 TU_01 `3072:34472`, TU_05 `3072:34282`.
 
- **강조 방식은 "구멍 뚫기"가 아니라 "다시 그리기"다.** 시안은 화면 전체를 `bg/scrim`으로 덮은 뒤,
- 강조할 컴포넌트를 **스크림 위에 같은 좌표로 한 번 더** 올리고 그 위에 이 링을 얹는다. 마스크로
- 구멍을 내면 스크림 아래 컴포넌트가 그대로 비쳐 눌린 상태·그림자까지 같이 보이는데, 다시 그리면
- 강조 대상만 온전히 밝다.
+ **강조 방식은 "구멍 뚫기"가 아니라 "다시 그리기"다.** 시안은 화면 전체를 어둡게 덮은 뒤
+ (`TutorialStyle.scrim`, **40%**), 강조할 것을 **그 위에 같은 좌표로 한 번 더** 올리고 이 테두리를
+ 얹는다. 마스크로 구멍을 내면 아래 깔린 컴포넌트가 눌린 상태·그림자까지 비쳐 보이는데, 다시
+ 그리면 강조 대상만 온전히 밝다.
 
- 수치는 시안 SVG 그대로다 — 원 지름 50에 선 2라 외경이 52이고, 빛은 `effect/glow-gold-strong`
- (= [RunvealEffects.glowGoldStrong], `#F2E096CC` blur 16 + `#F2E096` blur 4)이다.
+ **원이 아니라 알약이다 — 크기를 대상에 맞춘다.**
+
+ | 대상 | 크기 |
+ |---|---|
+ | 코스 만들기 버튼(TU_01) | 52 x 52 → 정원 |
+ | `동네 단위` 세그먼트(TU_05) | 84 x 40 → 알약 |
+
+ 시안 둘 다 모서리가 `radius/full`이라 `Capsule` **하나로 양쪽이 나온다** — 정사각형이면 원이 된다.
+ 그래서 호출하는 쪽은 **잰 대상 사각형**만 넘기면 되고 모양을 고르지 않는다.
  */
 struct TutorialHighlightRing: View {
-    /// 링 **외경**. 시안의 원형 버튼(52)에 맞춘 기본값이다.
-    var diameter: CGFloat = 52
+    /// 강조할 대상의 크기 — 레이아웃에서 **재서** 넘긴다. 시안 비율을 박지 않는다.
+    let size: CGSize
 
-    /// 선 두께. 외경 안쪽으로 그려지므로 원의 지름은 `diameter - lineWidth`다.
+    /// 선 두께. 시안 `border-2`.
     private static let lineWidth: CGFloat = 2
 
     var body: some View {
-        Circle()
+        Capsule()
             // `stroke`는 경로 **가운데**를 기준으로 그려서 절반이 밖으로 나간다 — `inset`으로
-            // 들여놓아야 시안의 외경 52가 맞는다.
+            // 들여놓아야 시안의 바깥 치수(52, 84x40)가 맞는다.
             .inset(by: Self.lineWidth / 2)
-            .stroke(ringColor, lineWidth: Self.lineWidth)
-            .frame(width: diameter, height: diameter)
+            .stroke(RunvealTheme.colors.accent.glow, lineWidth: Self.lineWidth)
+            .frame(width: size.width, height: size.height)
             .runvealDropShadow(RunvealEffects.glowGoldStrong)
-            // 강조 표시일 뿐이라 탭을 먹지 않는다 — 아래 깔린 "다시 그린 버튼"이 받아야 한다.
+            // 강조 표시일 뿐이라 탭을 먹지 않는다 — 아래 깔린 "다시 그린 대상"이 받아야 한다.
             .allowsHitTesting(false)
     }
-
-    /// `#F2E096`. **의미가 맞는 시맨틱 토큰이 없어** 원시 토큰을 직접 쓴다 — `accent/default`는
-    /// `gold100`이라 값이 다르고, 값이 같은 `accent/glow`는 "빛 번짐 색"이라 선 색으로 쓰기엔
-    /// 의미가 어긋난다(`MakeCoursePanel`의 출발 점과 같은 판단).
-    private var ringColor: Color { RunvealPalette.gold200 }
 }
+
+/*
+ 색·빛 메모
+
+ **선 색은 `accent/glow`다.** 시안이 `var(--accent/glow, #f2e096)`로 그 토큰을 직접 가리킨다.
+ 값이 같다고 원시 토큰(`RunvealPalette.gold200`)을 쓸 이유가 없다 — 처음엔 "의미가 맞는 시맨틱
+ 토큰이 없다"고 보고 원시 토큰을 썼는데, 시안을 열어 보니 디자인 쪽이 바로 이 토큰을 쓰고 있었다.
+
+ **빛은 TU_01과 TU_05가 같다.** TU_05 쪽이 CSS로 `0 0 2px #f2e096, 0 0 8px rgba(242,224,150,.8)`로
+ 적혀 있어 달라 보이는데, **CSS drop-shadow의 반지름은 Figma blur의 절반**이라 각각 blur 4·16이다 —
+ `effect/glow-gold-strong`(= `RunvealEffects.glowGoldStrong`, blur 16 @80% + blur 4 @100%)와 같은
+ 값이고, 시안 응답도 그 토큰을 함께 내려 준다. **두 자리에 다른 빛을 만들 필요가 없다.**
+ */
 
 #Preview {
     ZStack {
         RunvealTheme.colors.bg.canvas.ignoresSafeArea()
-        TutorialHighlightRing()
+        VStack(spacing: 40) {
+            TutorialHighlightRing(size: CGSize(width: 52, height: 52))
+            TutorialHighlightRing(size: CGSize(width: 84, height: 40))
+        }
     }
 }
