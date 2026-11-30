@@ -80,33 +80,6 @@ struct CourseScreen: View {
         ZStack(alignment: .top) {
             colors.bg.canvas.ignoresSafeArea()
 
-            // 화면 맨 위부터 깔리는 히어로 이미지 — **시안 수치(480x136)를 고정 크기로** 준다.
-            // 화면(보통 390 안팎)보다 넓어서 좌우가 잘리는데 그게 시안 의도이고, 기록 탭과 저장
-            // 이미지 템플릿(`ResultShareImage`)이 같은 480x136을 쓴다.
-            //
-            // 예전에는 `.aspectRatio(1920/544, .fit) + .frame(maxWidth: .infinity)`로 **화면 폭에**
-            // 맞췄다(≈390x110). 같은 그래픽이 탭마다 다른 크기로 보여서 고정 크기로 통일했다.
-            //
-            // **`.fill`은 쓰지 않는다**(크기를 고정하기 전 기록이지만 그대로 둔다). SwiftUI의 fill은
-            // 제안된 공간을 *덮도록* 키우는데, ZStack이 화면 세로 전체를 제안하므로 비율을 맞추려고
-            // 가로가 수천 pt까지 커진다 — 화면을 몇 배 확대한 꼴이 된다.
-            RunvealImages.myCourse
-                .resizable()
-                .frame(width: Self.heroWidth, height: Self.heroHeight)
-                // **컨테이너에 보고하는 폭은 화면 폭이다.** 480을 그대로 두면 `ZStack`이 **가장 큰
-                // 자식에 맞춰** 480 폭이 되고, 그 안의 앱바·제목·목록·탭바가 480 기준으로 배치된 뒤
-                // 화면은 390만 보여 줘서 **왼쪽이 잘리고 전체가 밀려 보인다**(실제로 그렇게 깨졌다).
-                //
-                // 유연 프레임을 겹쳐 **보고하는 크기만** 화면 폭으로 돌린다 — 프레임은 자르지 않으니
-                // 480은 그대로 그려지고 좌우가 화면 밖으로 넘친다(시안 의도). 뒤로가기 터치 영역을
-                // 48로 두고 행 높이만 24로 보고한 것과 **같은 수법**이다.
-                //
-                // Android `requiredSize`는 부모 제약을 무시하면서도 **부모 크기에 영향을 주지 않아**
-                // 이 문제가 없다. SwiftUI `.frame`에는 그 성질이 없어서 한 겹을 더 씌운다.
-                .frame(maxWidth: .infinity)
-                .ignoresSafeArea(edges: .top)
-                .allowsHitTesting(false)
-
             ScrollView {
                 VStack(spacing: 0) {
                     RunvealTopAppBarLarge(
@@ -172,6 +145,30 @@ struct CourseScreen: View {
                 .frame(maxWidth: .infinity)
                 // 하단 플로팅 탭바에 가리지 않게 — 탭바 높이 + 위아래 여백만큼 띄운다.
                 .padding(.bottom, Self.tabBarInset)
+            }
+            // **상단 배경 그래픽을 형제가 아니라 배경으로 깐다**(시안 `Graphic/My Course`, 480x136).
+            // **상태바·앱바 뒤**까지 올라간다.
+            //
+            // **형제로 두면 화면이 깨진다.** `ZStack`은 가장 큰 자식에 맞춰 크기가 정해지므로, 390
+            // 화면에 480짜리 형제를 넣으면 ZStack이 480 폭이 되고 그 안의 앱바·제목·목록·탭바가
+            // 480 기준으로 배치된다 — 왼쪽이 잘리고 전체가 밀려 보인다(실제로 그렇게 깨졌다).
+            // **배경은 레이아웃에 영향을 주지 않아** 그 문제가 없다.
+            //
+            // **같은 480 글로우를 `ResultScreen`이 이미 배경으로 깔고 있다** — 거기 주석에 같은
+            // 증상("닫기 버튼이 사라지고 글자가 양옆으로 잘리던 원인")과 해법이 적혀 있다. 이 파일을
+            // 먼저 고칠 때 그걸 못 보고 형제로 뒀다가 같은 함정에 걸렸다. **셋이 같은 수법을 쓴다.**
+            //
+            // Android는 `requiredSize`로 같은 일을 한다 — 부모 제약을 무시하면서 부모 크기에는
+            // 영향을 주지 않는다. SwiftUI `.frame`에는 그 성질이 없어서 배경으로 돌린다.
+            //
+            // `RunvealImages`는 에셋 카탈로그가 아니라 **번들 PNG**를 그대로 읽어서(배율 메타데이터가
+            // 없다) 크기는 쓰는 쪽이 정해야 한다 — 생성 파일 주석에도 그렇게 적혀 있다.
+            .background(alignment: .top) {
+                RunvealImages.myCourse
+                    .resizable()
+                    .frame(width: Self.heroWidth, height: Self.heroHeight)
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
             }
 
             if courses.isEmpty && !isLoading {
