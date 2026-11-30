@@ -6,6 +6,8 @@ import UIKit
 /// 그때까지는 로딩만 보여준다.
 struct ResultScreen: View {
     let onClose: () -> Void
+    /// "기록 상세보기" — 방금 끝낸 러닝의 **기록 상세**로 보낸다. 넘기는 값은 그 러닝의 `trackId`다.
+    let onDetailClick: (String) -> Void
 
     @StateObject private var viewModel = ResultViewModel()
     /// 떠 있는 안내 문구 — nil이면 안 떠 있다. "개발 중"과 이미지 저장 결과가 같은 자리를 쓴다.
@@ -41,7 +43,8 @@ struct ResultScreen: View {
                 case .ready(let ready):
                     ResultContent(
                         state: ready,
-                        onNotReadyClick: { toastMessage = RunningStrings.notReady },
+                        // `trackId`는 여기서만 꺼낸다 — 내용 뷰는 식별자를 모르는 상태로 둔다.
+                        onDetailClick: { onDetailClick(ready.trackId) },
                         onSaveImageClick: { saveImage(state: ready) }
                     )
                 }
@@ -138,8 +141,8 @@ struct ResultScreen: View {
 
 private struct ResultContent: View {
     let state: ResultReady
-    /// 기록 상세가 아직 없어서 누르면 안내만 띄운다(Android와 같다).
-    let onNotReadyClick: () -> Void
+    /// "기록 상세보기" — 화면이 `trackId`를 붙여 넘긴다.
+    let onDetailClick: () -> Void
     let onSaveImageClick: () -> Void
 
     private static let mapCardHeight: CGFloat = 268
@@ -183,11 +186,9 @@ private struct ResultContent: View {
                 .frame(maxWidth: .infinity)
             }
 
-            // TODO: 기록 상세 화면으로 이동 — 기록 탭의 상세를 재사용한다.
-            //  붙기 전까지는 "개발 중" 안내만 띄운다(Android도 같은 상태다).
             RunvealButtonGroupEqual(
                 firstLabel: RunningStrings.resultDetailButton,
-                onFirstClick: onNotReadyClick,
+                onFirstClick: onDetailClick,
                 secondLabel: RunningStrings.resultSaveImageButton,
                 onSecondClick: onSaveImageClick
             )
