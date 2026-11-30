@@ -36,13 +36,7 @@ struct TutorialScreen: View {
 
             VStack {
                 Spacer()
-                Button(action: finish) {
-                    Text(TutorialStrings.skip)
-                        .runvealTextStyle(RunvealTheme.typography.bodyMRegular)
-                        .foregroundStyle(RunvealTheme.colors.text.secondary)
-                        .padding(RunvealSpacing.space12)
-                }
-                .buttonStyle(.plain)
+                bottomButton
             }
             // 배경만 `ignoresSafeArea`라 이 `VStack`은 safe area 안에 남는다 — 홈 인디케이터를
             // 따로 피할 필요가 없다(Android가 `navigationBars` 인셋을 직접 더하는 자리와 다르다).
@@ -50,6 +44,21 @@ struct TutorialScreen: View {
         // 화면 아무 데나 탭하면 진행한다. 자동 재생으로 단계가 넘어가지는 않는다.
         .contentShape(Rectangle())
         .onTapGesture { advance() }
+    }
+
+    /// 하단 버튼 — 시안의 `Tutorial btn` 자리다. **마지막 단계에서만 모양이 바뀐다.**
+    ///
+    /// TU_01~06은 "튜토리얼 건너뛰기" **텍스트 버튼**이고, TU_07(`Finish`)은 **금색 `시작하기`**다
+    /// (시안 `3072:34574`). 누르면 둘 다 같은 일을 한다 — "봤다"로 적고 홈으로.
+    @ViewBuilder
+    private var bottomButton: some View {
+        if step.isLast {
+            RunvealButtonGroupSingle(label: TutorialStrings.start, onClick: finish)
+        } else {
+            RunvealButtonGroup {
+                RunvealButton(label: TutorialStrings.skip, style: .text, fillWidth: true, onClick: finish)
+            }
+        }
     }
 
     private func advance() {
@@ -79,4 +88,6 @@ struct TutorialScreen: View {
 
 enum TutorialStrings {
     static let skip = "튜토리얼 건너뛰기"
+    /// 마지막 단계의 금색 버튼.
+    static let start = "시작하기"
 }
