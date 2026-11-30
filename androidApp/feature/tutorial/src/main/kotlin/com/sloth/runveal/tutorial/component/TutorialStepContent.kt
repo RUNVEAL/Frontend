@@ -77,7 +77,9 @@ fun TutorialStepContent(
         // TU_07 — 마무리. 지도는 0%로 돌아가고 가운데 카드가 선다.
         TutorialStep.Finish -> TutorialFinishStage(onTap = onTap, modifier = modifier)
 
-        TutorialStep.MakeCourse,
+        // TU_02 — 코스 만들기 패널에서 "경로 추천 받기"를 가리킨다.
+        TutorialStep.MakeCourse -> TutorialMakeCourseStage(onTap = onTap, modifier = modifier)
+
         TutorialStep.CourseRecommend,
         TutorialStep.Running,
         -> Unit

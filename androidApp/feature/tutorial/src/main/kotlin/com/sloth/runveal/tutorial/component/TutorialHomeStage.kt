@@ -15,7 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.CompositionLocalProvider
 import com.sloth.runveal.core.map.DongOverlayGeoJson
+import com.sloth.runveal.core.map.LocalMapOverlayBottomInset
 import com.sloth.runveal.core.map.RunvealMap
 import com.sloth.runveal.core.map.rememberMapState
 import com.sloth.runveal.designsystem.RunvealIcons
@@ -122,6 +124,9 @@ fun TutorialHomeStage(
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
+            // 하단 컨트롤 줄을 들어올리는 건 앱이 이미 가진 장치를 그대로 쓴다 — 홈에서 위치 안내
+            // 배너가 탭바 위에 얹힐 때 쓰는 값이다.
+            CompositionLocalProvider(LocalMapOverlayBottomInset provides TutorialStyle.homeBottomLift) {
             ZoomedInMapOverlay(
                 dongName = dongName,
                 tagLabel = tagLabel,
@@ -146,6 +151,7 @@ fun TutorialHomeStage(
                     }
                 },
             )
+            }
             RunvealTabBar(
                 items = tabItems,
                 selectedIndex = 0,
@@ -156,7 +162,8 @@ fun TutorialHomeStage(
                     .padding(
                         horizontal = RunvealTheme.layout.marginScreen,
                         vertical = RunvealTheme.spacing.space8,
-                    ),
+                    )
+                    .padding(bottom = TutorialStyle.homeBottomLift),
             )
         }
     }

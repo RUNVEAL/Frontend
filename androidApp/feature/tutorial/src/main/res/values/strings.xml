@@ -20,6 +20,12 @@
     <string name="tutorial_bubble_home">달린 길만큼 동네가 밝혀져요\n먼저 코스를 만들어볼까요?</string>
     <!-- %1$d 는 TutorialExploreRates.stages[0] 의 탐험률(시안 4%). -->
     <string name="tutorial_bubble_dong_toggle">달린만큼 탐험률이 %1$d%% 올랐어요\n동네 단위도 확인해볼까요?</string>
+    <!-- TU_02 코스 만들기 패널에 들어가는 고정 값. 앱의 기본값과 같은 문구다. -->
+    <string name="tutorial_make_course_title">코스 만들기</string>
+    <string name="tutorial_make_course_end">출발지로 돌아오기</string>
+    <string name="tutorial_make_course_distance">5km</string>
+    <string name="tutorial_bubble_make_course">안 가본 길 위주로\n5km 코스를 추천받아 보세요</string>
+
     <string name="tutorial_bubble_running_start">화면을 터치해\n직접 만든 코스를 보며 달려보세요</string>
     <string name="tutorial_bubble_running_done">오늘 달린 새로운 길은\n노란색으로 표시돼요</string>
     <string name="tutorial_bubble_explore_rate">달린 길이 늘어날수록\n동네가 점점 더 밝아져요</string>
