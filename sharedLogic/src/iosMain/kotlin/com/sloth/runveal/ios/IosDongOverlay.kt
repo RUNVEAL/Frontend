@@ -212,6 +212,15 @@ class DongOverlayQuery internal constructor(
  * 그 결과를 GeoJSON 문자열로 엮는 것뿐이다. Swift로 옮기면 같은 로직을 두 번 쓰게 된다. Android가
  * `org.maplibre.geojson`으로 하는 일을 여기서는 kotlinx.serialization으로 한다.
  */
+/**
+ * 탐험률 최고 동 라벨의 세 번째 줄 문구.
+ *
+ * Swift `TabHomeStrings`에 두지 못한다 — 라벨은 GeoJSON `label` 속성에 **미리 구워 넣는 문자열**이라
+ * 지도 레이어가 그릴 때는 이미 결정돼 있어야 한다. Android도 같은 이유로 Kotlin 쪽
+ * `Expression.format`에 직접 쓴다.
+ */
+private const val MY_DONG_LABEL = "내 동네"
+
 object IosDongOverlayBuilder {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -348,6 +357,10 @@ object IosDongOverlayBuilder {
         namesByCode: Map<String, String>,
         percents: Map<String, Int>,
     ): String {
+        // "내 동네"를 붙일 동 — 홈 패널 꼬리표와 **같은 기준**(`DongExploreRate.topDongCode`)이라
+        // 지도와 패널이 같은 동을 가리킨다. `percents`는 0%인 동을 담지 않으므로 **기록이 없으면
+        // null**이고, 그때는 어느 동에도 세 번째 줄이 붙지 않는다.
+        val topCode = DongExploreRate.topDongCode(percents)
         val features = partsByCode.mapNotNull { (code, parts) ->
             val name = namesByCode[code] ?: return@mapNotNull null
             val anchor = labelAnchor(parts) ?: return@mapNotNull null
@@ -360,9 +373,24 @@ object IosDongOverlayBuilder {
                 // 라벨끼리 겹칠 때 탐험률 높은 쪽을 살리는 데 쓴다(라벨 레이어의 symbolSortKey).
                 // 표시용 `percentValue`는 문자열이라 계산에 못 쓴다.
                 put("percent", percent)
-                // iOS 라벨 레이어는 `Expression.format`(토큰마다 다른 색)을 쓸 수 없어서 한 레이어에
-                // 문자열 하나만 넣는다 — 두 줄 라벨을 여기서 미리 만들어 둔다.
+                // 본문 두 줄 — 이름 / 퍼센트. **색이 같아서** 한 문자열로 묶어 둔다.
+                //
+                // 예전 주석은 "iOS는 `Expression.format`을 쓸 수 없어 한 문자열만 넣는다"고 적혀
+                // 있었는데 **틀렸다.** MapLibre iOS 6.x에는 `MLNAttributedExpression`이 있어 섹션마다
+                // 색·크기를 줄 수 있다. 꼬리표 색을 맞추려고 확인하면서 드러났다.
+                //
+                // **크기는 아직 섹션별로 주지 않는다** — Android는 퍼센트만 14를 주는데 iOS는 셋 다
+                // 레이어 기본 11이다(사양에 없어 범위에서 뺐다). 이제 **줄 수 있는 자리**가 됐으니
+                // 맞추려면 이 문자열을 이름/퍼센트로 쪼개고 섹션을 늘리면 된다.
                 put("label", name + "\n" + percent + "%")
+                // 세 번째 줄 — **색이 본문과 달라서**(`text/tertiary`) 같은 문자열에 못 섞는다.
+                // Swift가 이 속성을 **별도 섹션**으로 받아 색만 다르게 그린다
+                // (`MapExpressions.dongLabelText`). 줄바꿈까지 여기 넣어 둬서 Swift는 문자열을
+                // 만지지 않는다 — 최고 동이 아니면 **빈 문자열**이라 섹션에 글자가 없다.
+                //
+                // 문구를 Swift `TabHomeStrings`에서 못 가져온다 — GeoJSON에 미리 구워 넣는 값이라
+                // 지도 레이어가 그릴 때는 이미 결정돼 있어야 한다(Android도 `format`에 직접 쓴다).
+                put("labelTag", if (code == topCode) "\n" + MY_DONG_LABEL else "")
             }
         }
         return featureCollection(features)
