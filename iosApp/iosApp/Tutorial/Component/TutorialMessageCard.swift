@@ -1,0 +1,50 @@
+import SwiftUI
+
+/**
+ 마지막 단계(TU_07)가 화면 가운데에 띄우는 안내 카드 — 시안 `3072:34619`.
+
+ **말풍선이 아니다.** 꼬리가 없고 가리키는 대상도 없다. 시안이 쓰는 컴포넌트도
+ `Overlay/Dialog`(296x100, `RunvealLayout.sizeDialogWidth`와 같은 값)여서, 말풍선이 아니라
+ **다이얼로그 카드**의 모양이다.
+
+ **`RunvealDialog`를 그대로 쓰지 못하는 이유**: 그쪽은 확인/취소 버튼 줄이 필수다. 이 카드는
+ **버튼이 없다**(진행은 화면 탭과 하단 `시작하기`가 맡는다). 버튼 없는 변형을 디자인시스템에
+ 추가하는 건 호출부가 여기 하나뿐이라 과하다 — 대신 **같은 토큰을 같은 순서로** 쓴다
+ (`runvealGlass` + 여백 16/8 + heading3 + bodyMRegular). 카드 모양이 바뀌면 둘 다 고쳐야 한다.
+ */
+struct TutorialMessageCard: View {
+    let title: String
+    let description: String
+
+    var body: some View {
+        let colors = RunvealTheme.colors
+        return VStack(alignment: .leading, spacing: RunvealSpacing.space8) {
+            Text(title)
+                .runvealTextStyle(RunvealTheme.typography.heading3)
+                .foregroundStyle(colors.text.primary)
+            Text(description)
+                .runvealTextStyle(RunvealTheme.typography.bodyMRegular)
+                .foregroundStyle(colors.text.secondary)
+                // 줄바꿈이 생겨도 세로로 늘어나게 — 없으면 한 줄로 밀어 넣고 잘린다.
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        // 안쪽 8 + 바깥 16 — `RunvealDialog`와 같은 두 겹이다(시안에서 내용 상자가 8만큼 더 들어가 있다).
+        .padding(RunvealSpacing.space8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(RunvealSpacing.space16)
+        .frame(width: RunvealLayout.sizeDialogWidth)
+        // `effect/glass` — 다이얼로그도 유리 면이다(토큰 설명에 "다이얼로그"가 들어 있다).
+        .runvealGlass(RunvealShapes.radius24)
+        .clipShape(RunvealShapes.radius24)
+    }
+}
+
+#Preview {
+    ZStack {
+        RunvealTheme.colors.bg.canvas.ignoresSafeArea()
+        TutorialMessageCard(
+            title: "이제 0%에서 시작해요",
+            description: "첫 러닝으로 우리 동네를 밝혀보세요"
+        )
+    }
+}

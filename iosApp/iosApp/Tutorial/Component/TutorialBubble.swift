@@ -53,6 +53,14 @@ struct TutorialBubble: View {
     /// 나눠 갖는데 SwiftUI `.lineSpacing`은 **사이에만** 넣는다. 그 절반씩을 여백으로 되돌린다.
     private static let halfLeading = (designLineHeight - naturalLineHeight) / 2
 
+    /// 시안 `drop-shadow 0 4px 5px rgba(0,0,0,0.3)`.
+    ///
+    /// `RunvealEffects`에 없다 — 토큰이 아니라 이 컴포넌트에 직접 걸린 효과여서 생성 파일에
+    /// 안 들어온다. 그래서 여기서 만든다.
+    private static let dropShadow = [
+        RunvealShadow(color: Color(.sRGB, white: 0, opacity: 0.3), blur: 5, offsetY: 4),
+    ]
+
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Self.cornerRadius) }
 
     var body: some View {
@@ -69,6 +77,9 @@ struct TutorialBubble: View {
             // 꼬리는 **본체 밖**에 그린다 — `.overlay`는 레이아웃 크기를 바꾸지 않으므로 말풍선이
             // 차지하는 자리는 본체 그대로다. 부모가 꼬리까지 포함해 배치할 필요가 없다.
             .overlay { tail }
+            // **꼬리까지 같이** 그림자를 받는다 — 본체에만 걸면 꼬리가 종이처럼 떠 보인다.
+            // 그래서 꼬리를 얹은 **뒤에** 건다.
+            .runvealDropShadow(Self.dropShadow)
     }
 
     private var tail: some View {
