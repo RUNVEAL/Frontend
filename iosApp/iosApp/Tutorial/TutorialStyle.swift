@@ -81,8 +81,26 @@ enum TutorialStyle {
 enum TutorialTiming {
     /// 화면이 뜨고 재생을 시작하기까지.
     static let startDelay: Duration = .milliseconds(600)
-    /// 컷 하나가 머무는 시간.
+    /// 컷 하나가 머무는 시간 — 탐험률(`ExploreRate`) 네 단계용.
     static let stepInterval: Duration = .milliseconds(800)
+
+    /**
+     러닝(`Running`) 경로가 자라는 연출 — **시안 8컷을 그대로 8단계로 쓰지 않는다.**
+
+     8컷은 **키프레임이지 재생 단위가 아니다.** 선이 자라는 건 연속 동작이라 여덟 번에 나눠 그리면
+     뚝뚝 끊겨 보인다. 그래서 같은 4초를 **40단계 x 100ms**로 쪼갠다 — 초당 10번이면 GeoJSON을
+     다시 먹여도 부담이 없고 눈에는 이어져 보인다. 코스가 139점이니 한 단계에 3~4점씩 늘어난다.
+
+     **말풍선 문구는 시안 컷을 따른다.** 8컷에 문구가 **둘뿐이고**(1컷 / 2~8컷) 2컷에서 한 번
+     바뀐다 — 시안의 말풍선 인스턴스 폭이 1컷만 218이고 2~8컷이 전부 154로 같아서 확인했다.
+     그래서 **40단계 중 5단계째**(= 8분의 1 지점)에서 문구를 바꾼다. 선은 매끄럽게 자라고 글자만
+     그 지점에서 교체된다.
+     */
+    static let runTotal: Duration = .milliseconds(4000)
+    static let runSteps = 40
+    static let runStepInterval: Duration = .milliseconds(100)
+    /// 말풍선 문구가 바뀌는 단계 — 시안 2컷에 해당한다.
+    static let runBubbleSwitchStep = runSteps / 8
 }
 
 /*

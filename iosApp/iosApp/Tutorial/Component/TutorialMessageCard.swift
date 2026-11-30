@@ -27,7 +27,10 @@ struct TutorialMessageCard: View {
                 .tutorialLineHeight(TutorialTextMetrics.heading3)
             Text(description)
                 .runvealTextStyle(RunvealTheme.typography.bodyMRegular)
-                .foregroundStyle(colors.text.secondary)
+                // 시안 생색은 `#9E9E99`인데 **`text/tertiary`(neutral400 `#A79C98`)와 거의 같다** —
+                // RGB 거리 9.3이다. `secondary`(neutral200 `#D8CFCB`)는 90.9로 열 배 멀어 눈에
+                // 띄게 밝다. 처음에 `secondary`로 뒀다가 Android가 재서 잡았다.
+                .foregroundStyle(colors.text.tertiary)
                 // 줄바꿈이 생겨도 세로로 늘어나게 — 없으면 한 줄로 밀어 넣고 잘린다.
                 .fixedSize(horizontal: false, vertical: true)
                 .tutorialLineHeight(TutorialTextMetrics.bodyMRegular)
