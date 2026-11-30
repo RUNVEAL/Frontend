@@ -26,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -173,21 +172,21 @@ private fun RecordScreen(
                     .padding(horizontal = RunvealTheme.layout.marginScreen),
             )
 
+            // 화면 가로를 **꽉** 채운다 — 좌우 여백도, 둥근 모서리도 없다(시안). 화면 끝까지 가는
+            // 띠에 모서리가 깎여 있으면 어색해서 둘을 같이 뺐다.
+            //
+            // 비율은 **에셋에서 읽는다** — 숫자를 박아 두면(예전엔 `1816f / 405f`였다) 디자이너가
+            // 에셋을 다시 내보낼 때 조용히 틀어진다. 실제로 1362x304로 교체되면서 그 값이 낡았다.
+            val curvePainter = painterResource(R.drawable.record)
             Image(
-                painter = painterResource(R.drawable.record),
+                painter = curvePainter,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
                     // 위로는 12dp, 목록과는 24dp를 띄운다(시안).
-                    .padding(
-                        start = RunvealTheme.layout.marginScreen,
-                        end = RunvealTheme.layout.marginScreen,
-                        top = RunvealTheme.spacing.space12,
-                        bottom = RunvealTheme.spacing.space24,
-                    )
-                    .clip(RunvealTheme.shapes.radius16)
-                    .aspectRatio(1816f / 405f),
+                    .padding(top = RunvealTheme.spacing.space12, bottom = RunvealTheme.spacing.space24)
+                    .aspectRatio(curvePainter.intrinsicSize.width / curvePainter.intrinsicSize.height),
             )
 
             if (state.records.isNotEmpty()) {
