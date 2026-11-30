@@ -637,6 +637,7 @@
       "floating-aos": {
         "$type": "color",
         "$value": "{primitive.color.neutral.850}",
+        "$description": "Android 전용 - 계속 떠 있는 요소의 불투명 면. Android는 뒤 배경 블러를 쓸 수 없어 effect/glass 대신 이 색을 쓴다(iOS는 effect/glass 그대로). 테두리는 semantic.border.subtle 1px",
         "$extensions": {
           "com.runveal": {
             "figma": "surface/floating-aos"
@@ -2064,9 +2065,9 @@
           "alpha": 0.85,
           "hex": "#272626"
         },
-        "$description": "Android 12 미만 - 블러 대신 neutral/800 85% + 테두리 semantic.border.subtle 1px"
+        "$description": "쓰지 않는다 - Android는 OS 버전과 무관하게 뒤 배경을 흐리게 할 수 없어(Compose의 blur/RenderEffect는 자기 내용만, 창 뒤 블러는 같은 창의 지도를 대상으로 하지 않음) 이 fallback 대신 semantic.surface.floating-aos(불투명)를 쓴다. iOS는 effect.glass.blur를 쓴다"
       },
-      "$description": "계속 떠 있는 요소(GNB, 지도 버튼, 토글, 홈 패널, 다이얼로그). 토스트, 바텀시트는 불투명(surface.raised)"
+      "$description": "계속 떠 있는 요소(GNB, 지도 버튼, 토글, 홈 패널, 다이얼로그). 토스트, 바텀시트는 불투명(surface.raised). **iOS 전용** - Android는 블러를 쓸 수 없어 semantic.surface.floating-aos로 간다"
     },
     "dong": {
       "$description": "동 면 빛, 키 = 탐험률 단계. 0단계는 효과 없음. 안쪽 빛(inset)은 동 면을 앱이 직접 그릴 때만 가능",

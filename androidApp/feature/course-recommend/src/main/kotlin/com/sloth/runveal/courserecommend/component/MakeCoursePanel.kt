@@ -43,20 +43,6 @@ import com.sloth.runveal.feature.courserecommend.R
  * [onMyLocationClick]을 주면 패널 우측 상단 바로 위에 "내 위치" 아이콘 버튼이 떠 있는 형태로 추가된다
  * (`RunvealHomeBottomPanel`과 같은 자리·같은 방식 — 패널 바깥, 위로 띄운다).
  */
-/**
- * 패널 배경 불투명도 — 토큰(`surface.default`)의 50%보다 진하다.
- *
- * **지도 위에 뜨는 패널인데 Android에서는 뒤를 흐리게 할 수 없다.** `Modifier.blur`와
- * `View.setRenderEffect`는 자기 내용만 흐리고, 창 뒤 블러는 같은 창 안의 지도를 대상으로 하지
- * 않는다. 지도가 `SurfaceView`라 Compose 레이어로 캡처되지도 않는다. 그래서 **흐림 대신 불투명도로**
- * 지도가 덜 비치게 한다.
- *
- * **토큰을 고치지 않는 이유**: `surface.default`는 입력창·카드·목록·탭바·다이얼로그 등 열 곳 넘게
- * 쓰고(자동 생성 토큰이라 iOS까지 같이 바뀐다), 그쪽은 지도 위가 아니라 지금 값이 맞다. 여기만
- * 덮는 게 맞는 범위다.
- */
-private const val PANEL_BACKGROUND_ALPHA = 0.75f
-
 /** "내 위치" 버튼이 차지하는 칸(터치 영역)과, 보이는 원(44)과의 차이. */
 private val MY_LOCATION_TOUCH_SIZE = 48.dp
 private val MY_LOCATION_TOUCH_INSET = 2.dp
@@ -108,7 +94,7 @@ fun MakeCoursePanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .background(colors.surface.default.copy(alpha = PANEL_BACKGROUND_ALPHA), shape)
+                .background(colors.surface.floatingAos, shape)
                 .border(1.dp, colors.border.default, shape)
                 .padding(start = 6.dp, top = RunvealTheme.spacing.space16, end = 6.dp, bottom = 6.dp),
         ) {
