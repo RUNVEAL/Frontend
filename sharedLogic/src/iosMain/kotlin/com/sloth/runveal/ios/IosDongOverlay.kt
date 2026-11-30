@@ -373,23 +373,24 @@ object IosDongOverlayBuilder {
                 // 라벨끼리 겹칠 때 탐험률 높은 쪽을 살리는 데 쓴다(라벨 레이어의 symbolSortKey).
                 // 표시용 `percentValue`는 문자열이라 계산에 못 쓴다.
                 put("percent", percent)
-                // iOS 라벨 레이어는 `Expression.format`(토큰마다 다른 색)을 쓸 수 없어서 한 레이어에
-                // 문자열 하나만 넣는다 — 여러 줄 라벨을 여기서 미리 만들어 둔다.
-                // **탐험률 최고 동만 세 줄이 된다** — 이름 / 퍼센트 / "내 동네".
+                // 본문 두 줄 — 이름 / 퍼센트. **색이 같아서** 한 문자열로 묶어 둔다.
                 //
-                // 한 심볼이라 **줄마다 크기·색을 못 준다.** 이 레이어 글꼴 크기가 이미 11로 사양
-                // (`caption/s-regular`)과 같아서 크기는 맞고, 색은 이름·퍼센트와 같은
-                // `dongLabelPrimary`가 된다. Android는 `format` 섹션별로 퍼센트만 14를 주는데 **iOS는
-                // 그게 안 되어 셋 다 11이다** — 이미 양쪽 모양이 다른 자리다.
-                put(
-                    "label",
-                    buildString {
-                        append(name).append('\n').append(percent).append('%')
-                        // 문구를 Swift `TabHomeStrings`에서 못 가져온다 — GeoJSON 문자열에 미리 구워
-                        // 넣는 값이라 Kotlin 쪽에 있어야 한다(Android도 `format`에 직접 쓴다).
-                        if (code == topCode) append('\n').append(MY_DONG_LABEL)
-                    },
-                )
+                // 예전 주석은 "iOS는 `Expression.format`을 쓸 수 없어 한 문자열만 넣는다"고 적혀
+                // 있었는데 **틀렸다.** MapLibre iOS 6.x에는 `MLNAttributedExpression`이 있어 섹션마다
+                // 색·크기를 줄 수 있다. 꼬리표 색을 맞추려고 확인하면서 드러났다.
+                //
+                // **크기는 아직 섹션별로 주지 않는다** — Android는 퍼센트만 14를 주는데 iOS는 셋 다
+                // 레이어 기본 11이다(사양에 없어 범위에서 뺐다). 이제 **줄 수 있는 자리**가 됐으니
+                // 맞추려면 이 문자열을 이름/퍼센트로 쪼개고 섹션을 늘리면 된다.
+                put("label", name + "\n" + percent + "%")
+                // 세 번째 줄 — **색이 본문과 달라서**(`text/tertiary`) 같은 문자열에 못 섞는다.
+                // Swift가 이 속성을 **별도 섹션**으로 받아 색만 다르게 그린다
+                // (`MapExpressions.dongLabelText`). 줄바꿈까지 여기 넣어 둬서 Swift는 문자열을
+                // 만지지 않는다 — 최고 동이 아니면 **빈 문자열**이라 섹션에 글자가 없다.
+                //
+                // 문구를 Swift `TabHomeStrings`에서 못 가져온다 — GeoJSON에 미리 구워 넣는 값이라
+                // 지도 레이어가 그릴 때는 이미 결정돼 있어야 한다(Android도 `format`에 직접 쓴다).
+                put("labelTag", if (code == topCode) "\n" + MY_DONG_LABEL else "")
             }
         }
         return featureCollection(features)

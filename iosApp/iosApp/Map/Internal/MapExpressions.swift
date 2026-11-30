@@ -90,7 +90,39 @@ enum MapExpressions {
         )
     }
 
-    static var dongLabelText: NSExpression {
-        NSExpression(forKeyPath: "label")
+    /**
+     동 라벨 — **색이 다른 두 섹션**으로 조립한다.
+
+     - `label` : 이름 + 줄바꿈 + 퍼센트 (`dongLabelPrimary`)
+     - `labelTag` : 줄바꿈 + "내 동네" — **탐험률 최고 동에서만** 값이 있고 나머지는 빈 문자열이다
+       (`dongLabelTertiary`). 조건 판단과 줄바꿈은 GeoJSON을 만드는 Kotlin 쪽에 있다
+       (`IosDongOverlay.buildDongLabelGeoJson`).
+
+     `MLNAttributedExpression`은 한 심볼 안에서 섹션마다 글꼴·크기 배수·색을 다르게 주는 타입이다
+     (Android `Expression.format` + `formatTextColor`의 대응물). **레이어 하나로 끝나는 게 중요하다** —
+     꼬리표를 별도 심볼 레이어로 띄우면 충돌 판정이 따로 돌아, 본문 라벨이 겹침으로 사라질 때
+     **어느 동 것인지 모를 "내 동네"만 지도에 남는다.**
+
+     ⚠ **컴파일로 검증하지 못한 코드다.** 작업 환경(Windows)에 SPM 체크아웃이 없어 MapLibre 헤더를
+     읽을 수 없었고, 타입·속성 키 이름을 문서 기억에 의존해 썼다. **처음 빌드에서 심볼 이름이 틀릴 수
+     있다** — 그때는 이름만 고치면 된다(구조는 바뀌지 않는다). 레이어의 `textColor`는 섹션에 색이
+     없을 때의 기본값으로 그대로 남겨 둔다.
+     */
+    static func dongLabelText(colors: RunvealMapColors) -> NSExpression {
+        let body = MLNAttributedExpression(
+            NSExpression(forKeyPath: "label"),
+            attributes: [.fontColorAttribute: colors.dongLabelPrimary]
+        )
+        let tag = MLNAttributedExpression(
+            NSExpression(forKeyPath: "labelTag"),
+            attributes: [.fontColorAttribute: colors.dongLabelTertiary]
+        )
+        return NSExpression(
+            forFunction: "mgl_attributed:",
+            arguments: [
+                NSExpression(forConstantValue: body),
+                NSExpression(forConstantValue: tag),
+            ]
+        )
     }
 }

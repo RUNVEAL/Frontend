@@ -68,7 +68,7 @@ enum DongOverlayLayer {
             geoJson: overlay?.labelGeoJson
         ) { source in
             let layer = MLNSymbolStyleLayer(identifier: RunvealMapConfig.layerDongLabel, source: source)
-            layer.text = MapExpressions.dongLabelText
+            layer.text = MapExpressions.dongLabelText(colors: colors)
             layer.textFontNames = NSExpression(forConstantValue: labelFontNames)
             layer.textFontSize = NSExpression(forConstantValue: labelSize)
             layer.textColor = NSExpression(forConstantValue: colors.dongLabelPrimary)
