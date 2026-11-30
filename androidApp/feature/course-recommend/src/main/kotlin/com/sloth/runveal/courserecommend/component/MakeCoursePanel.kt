@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sloth.runveal.designsystem.RunvealIcons
 import com.sloth.runveal.designsystem.component.button.RunvealButton
@@ -52,6 +53,20 @@ private val MY_LOCATION_TOUCH_INSET = 2.dp
  * 좌상단에 1/3 크기로 찍힌다. 보이는 크기는 원본과 같다.
  */
 private val ROUTE_DOT_SIZE = 8.dp
+
+/**
+ * [RouteSettingRow] 안에서 **라벨 글자가 시작하는 위치** — Row 바깥 변 기준이다.
+ *
+ * Row가 `padding(horizontal = space4)`를 두고, 그 안에 점([ROUTE_DOT_SIZE])이 먼저 오고,
+ * `spacedBy(space8)`로 라벨과 떨어진다. 그래서 `space4 + 8 + space8 = 20`이다.
+ *
+ * 구분선은 그 Row의 **형제**라 Row의 좌우 패딩을 물려받지 않는다 — 같은 자리에 맞추려면 이 값을
+ * 직접 들여써야 한다. **토큰에서 계산한다** — 20을 박아 두면 Row의 패딩이나 점 크기가 바뀔 때
+ * 선만 어긋난다.
+ */
+private val routeRowLabelStart: Dp
+    @Composable
+    get() = RunvealTheme.spacing.space4 + ROUTE_DOT_SIZE + RunvealTheme.spacing.space8
 
 @Composable
 fun MakeCoursePanel(
@@ -101,7 +116,15 @@ fun MakeCoursePanel(
                     locationColor = colors.text.primary,
                     onClick = onStartLocationClick,
                 )
-                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.border.default))
+                // 선은 **라벨 글자부터** 시작한다(점 아래로는 안 깔린다) — 왼쪽 끝을 "출발"/"도착"
+                // 글자 시작점에 맞춘다. 오른쪽은 그대로 끝까지다(chevron 끝).
+                Box(
+                    modifier = Modifier
+                        .padding(start = routeRowLabelStart)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(colors.border.default),
+                )
                 RouteSettingRow(
                     label = "도착",
                     icon = RunvealIcons.EmptyDot,
