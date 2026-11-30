@@ -313,7 +313,15 @@ struct HomeMapOverlayScreen: View {
 
 }
 
-private struct ZoomedInMapOverlay: View {
+/// **튜토리얼이 이 뷰를 그대로 쓴다** — 그래서 `private`이 아니다.
+///
+/// 상태를 들지 않고 값과 클로저만 받는 **순수 표현 컴포넌트**라, 튜토리얼이 가짜 값을 먹여
+/// 같은 모양을 띄울 수 있다. 베껴 두면 홈이 바뀔 때 튜토리얼이 조용히 갈리고, "튜토리얼에서 본
+/// 모양이 앱에 그대로 있어야 한다"는 전제가 깨진다(Android도 같은 판단).
+///
+/// 사용자가 막은 건 **실제 화면 ViewModel에 "튜토리얼 모드" 분기를 넣는 것**이고, 이건 그와 다르다 —
+/// 여기에는 분기가 들어가지 않는다.
+struct ZoomedInMapOverlay: View {
     let dongName: String
     /// 동 이름 앞에 붙는 꼬리표("내 동네" / "현위치"). nil이면 안 붙는다.
     let tagLabel: String?
@@ -386,7 +394,9 @@ private struct MapActionRow: View {
     }
 }
 
-private struct MapActionButton: View {
+/// 튜토리얼이 **스크림 위에 한 번 더** 그려 강조한다 — 그래서 `private`이 아니다.
+/// 버튼과 아래 라벨이 한 덩어리라 시안처럼 글자까지 같이 밝아진다.
+struct MapActionButton: View {
     let icon: RunvealIconSpec
     let label: String
     let onClick: () -> Void
