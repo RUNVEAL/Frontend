@@ -8,27 +8,14 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInParent
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.sloth.runveal.core.map.DongOverlayGeoJson
-import com.sloth.runveal.core.map.DongOverlayResult
-import com.sloth.runveal.dong.DongPolygonPart
 import com.sloth.runveal.core.map.RunvealMap
 import com.sloth.runveal.core.map.rememberMapState
 import com.sloth.runveal.designsystem.RunvealIcons
@@ -37,10 +24,10 @@ import com.sloth.runveal.designsystem.component.map.RunvealMapMarkerType
 import com.sloth.runveal.designsystem.component.navigation.RunvealTabBar
 import com.sloth.runveal.designsystem.component.navigation.RunvealTabItemSpec
 import com.sloth.runveal.designsystem.theme.RunvealTheme
+import com.sloth.runveal.dong.DongPolygonPart
 import com.sloth.runveal.feature.tutorial.R
 import com.sloth.runveal.map.LatLon
 import com.sloth.runveal.tabhome.component.ZoomedInMapOverlay
-import kotlin.math.roundToInt
 
 /** 튜토리얼 지도는 **항상 같은 자리**를 본다 — 성수동. 사용자의 실제 위치·권한과 무관하다. */
 val TUTORIAL_MAP_CENTER: LatLon = LatLon(lat = 37.5434, lon = 127.0499)
@@ -68,31 +55,13 @@ const val TUTORIAL_DONG_ZOOM: Double = 12.5
 /** 시안에서 현위치 점이 화면 한가운데보다 조금 아래에 있다(헤더가 위를 가려서). */
 private val CURRENT_LOCATION_OFFSET_Y = 19.dp
 
-/** 홈 단계에서 스크림 위로 다시 그릴 대상. */
-enum class TutorialHomeHighlight {
-    /** 없음 — 스크림도 안 깔린다. */
-    None,
-
-    /** 스크림만. 다시 그릴 대상도 링도 없다(TU_07 — 화면 전체가 어두워지고 그 위에 카드가 선다). */
-    ScrimOnly,
-
-    /** TU_01 — "코스 만들기" 버튼과 그 아래 라벨(둘 다 밝아진다. 시안이 `MapAction` 통째로 다시 그린다). */
-    CreateCourse,
-
-    /** TU_05 — 요약 줄("4% 탐험했어요")과 "동네 단위" 세그먼트 **둘 다**. 링은 세그먼트에만 붙는다. */
-    DongToggle,
-}
-
 /**
  * 홈 화면 단계(TU_01 · TU_05 · TU_06 · TU_07)가 공통으로 쓰는 무대.
  *
  * **홈 화면을 베끼지 않고 [ZoomedInMapOverlay]를 그대로 가져다 쓴다** — 튜토리얼에서 본 모양이
  * 앱에 그대로 있어야 가르친 게 맞아떨어지고, 복사해 두면 홈이 바뀔 때 조용히 갈린다.
  *
- * 강조는 **스크림 위에 같은 화면을 한 번 더 그리고** 대상만 남기고 잘라 내는 방식이다
- * ([clipToHighlights]). 구멍을 뚫는 게 아니라 다시 그리는 것이라, 밝아진 대상이 탭도 받는다.
- * 자를 사각형은 아래 copy에서 **실제로 잰 값**이다 — 좌표를 손으로 계산하면 기기·인셋에 따라
- * 어긋난다.
+ * 강조·스크림·말풍선은 [TutorialSpotlight]가 맡는다(단계마다 같은 틀이라 거기 모았다).
  */
 @Composable
 fun TutorialHomeStage(
@@ -105,25 +74,53 @@ fun TutorialHomeStage(
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
     dongOverlay: DongOverlayGeoJson? = null,
-    /** 동 빛 이미지를 만드는 데 쓰는 폴리곤([DongOverlayResult.polygonPartsByAdmCd2]). 동 오버레이를
-     * 줄 때 같이 준다 — 없으면 경계선만 그려지고 면이 안 빛난다. */
+    /** 동 빛 이미지를 만드는 데 쓰는 폴리곤. 동 오버레이를 줄 때 같이 준다 — 없으면 경계선만
+     * 그려지고 면이 안 빛난다. */
     dongGlowPolygonParts: Map<String, List<DongPolygonPart>> = emptyMap(),
     /** 가운데 큰 라벨이 붙을 동. 홈에서는 지도 가운데 동이고, 튜토리얼에서는 늘 내 동네다. */
     mainDongCode: String? = null,
     mapZoom: Double = TUTORIAL_ROAD_ZOOM,
-    highlight: TutorialHomeHighlight = TutorialHomeHighlight.None,
+    scrim: Boolean = false,
+    highlightKeys: List<String> = emptyList(),
+    ringKey: String? = null,
     bubbleText: String? = null,
+    bubbleKey: String? = null,
     bubbleTailEdge: TutorialBubbleTailEdge = TutorialBubbleTailEdge.Bottom,
+    bubbleTarget: Rect? = null,
 ) {
     val mapState = rememberMapState(TUTORIAL_MAP_CENTER, mapZoom)
-    var createCourseBounds by remember { mutableStateOf<Rect?>(null) }
-    var summaryBounds by remember { mutableStateOf<Rect?>(null) }
-    var dongSegmentBounds by remember { mutableStateOf<Rect?>(null) }
-    var containerWidthPx by remember { mutableIntStateOf(0) }
-
+    mapState.mainDongCode = mainDongCode
     val tabItems = tutorialTabItems()
 
-    val chrome: @Composable (measure: Boolean) -> Unit = { measure ->
+    TutorialSpotlight(
+        modifier = modifier,
+        scrim = scrim,
+        highlightKeys = highlightKeys,
+        ringKey = ringKey,
+        bubbleText = bubbleText,
+        bubbleKey = bubbleKey,
+        bubbleTailEdge = bubbleTailEdge,
+        bubbleTarget = bubbleTarget,
+    ) { measure ->
+        // 안쪽 Box가 BoxScope를 덮어쓰므로 측정 수식어는 명시적 수신자로 부른다.
+        val anchors = this
+        if (measure) {
+            // 지도와 현위치 점은 **한 번만** 그린다 — 두 번째 copy는 강조 영역만 남기고 잘릴 뿐이라
+            // 지도를 또 띄우면 MapLibre 뷰가 하나 더 생긴다.
+            RunvealMap(
+                modifier = Modifier.fillMaxSize(),
+                state = mapState,
+                dongOverlay = dongOverlay,
+                dongGlowPolygonParts = dongGlowPolygonParts,
+                dongBoundarySourceKey = TUTORIAL_BOUNDARY_SOURCE_KEY,
+            )
+            // 현위치 점은 실제 위치가 아니라 시안 자리에 그린다 — 튜토리얼은 권한·GPS를 타지 않는다.
+            RunvealMapMarker(
+                type = RunvealMapMarkerType.Current,
+                modifier = Modifier.align(Alignment.Center).offset(y = CURRENT_LOCATION_OFFSET_Y),
+            )
+        }
+
         Box(modifier = Modifier.fillMaxSize()) {
             ZoomedInMapOverlay(
                 dongName = dongName,
@@ -139,11 +136,11 @@ fun TutorialHomeStage(
                 onRunStartClick = onTap,
                 onMyLocationClick = onTap,
                 modifier = Modifier.fillMaxSize(),
-                createCourseModifier = measureBounds(measure) { createCourseBounds = it },
-                summaryModifier = measureBounds(measure) { summaryBounds = it },
+                createCourseModifier = anchors.measure(TutorialAnchors.CREATE_COURSE, measure),
+                summaryModifier = anchors.measure(TutorialAnchors.SUMMARY, measure),
                 toggleSegmentModifier = { index ->
                     if (index == TUTORIAL_TOGGLE_DONG) {
-                        measureBounds(measure) { dongSegmentBounds = it }
+                        anchors.measure(TutorialAnchors.DONG_SEGMENT, measure)
                     } else {
                         Modifier
                     }
@@ -163,71 +160,7 @@ fun TutorialHomeStage(
             )
         }
     }
-
-    val highlighted = when (highlight) {
-        TutorialHomeHighlight.None, TutorialHomeHighlight.ScrimOnly -> emptyList()
-        TutorialHomeHighlight.CreateCourse -> listOfNotNull(createCourseBounds)
-        TutorialHomeHighlight.DongToggle -> listOfNotNull(summaryBounds, dongSegmentBounds)
-    }
-    // 여럿을 밝히는 단계에서도 **링과 말풍선은 하나**를 가리킨다(시안).
-    val ringTarget = when (highlight) {
-        TutorialHomeHighlight.None, TutorialHomeHighlight.ScrimOnly -> null
-        TutorialHomeHighlight.CreateCourse -> createCourseBounds
-        TutorialHomeHighlight.DongToggle -> dongSegmentBounds
-    }
-
-    mapState.mainDongCode = mainDongCode
-
-    Box(modifier = modifier.fillMaxSize().onSizeChanged { containerWidthPx = it.width }) {
-        RunvealMap(
-            modifier = Modifier.fillMaxSize(),
-            state = mapState,
-            dongOverlay = dongOverlay,
-            dongGlowPolygonParts = dongGlowPolygonParts,
-            dongBoundarySourceKey = TUTORIAL_BOUNDARY_SOURCE_KEY,
-        )
-
-        // 현위치 점은 실제 위치가 아니라 시안 자리에 그린다 — 튜토리얼은 권한·GPS를 타지 않는다.
-        RunvealMapMarker(
-            type = RunvealMapMarkerType.Current,
-            modifier = Modifier.align(Alignment.Center).offset(y = CURRENT_LOCATION_OFFSET_Y),
-        )
-
-        chrome(true)
-
-        if (highlight != TutorialHomeHighlight.None) {
-            TutorialScrim()
-            // 다시 그릴 대상이 있을 때만 두 번째 copy를 올린다 — 자를 사각형이 없는데 그리면
-            // 화면 전체가 스크림 위로 올라와 어두워진 효과가 사라진다.
-            if (highlighted.isNotEmpty()) {
-                Box(modifier = Modifier.fillMaxSize().clipToHighlights(highlighted)) { chrome(false) }
-            }
-
-            ringTarget?.let { target ->
-                val density = LocalDensity.current
-                // 링은 대상 크기 그대로다 — 코스 만들기는 원(52), 동네 단위 세그먼트는 알약(84x40).
-                val ringSize = with(density) { target.size.toDpSize() }
-                TutorialHighlightRing(
-                    modifier = Modifier
-                        .offset { IntOffset(target.left.roundToInt(), target.top.roundToInt()) }
-                        .size(ringSize.width, ringSize.height),
-                )
-                if (bubbleText != null) {
-                    TutorialAnchoredBubble(
-                        text = bubbleText,
-                        target = target,
-                        containerWidthPx = containerWidthPx,
-                        tailEdge = bubbleTailEdge,
-                    )
-                }
-            }
-        }
-    }
 }
-
-/** [measure]일 때만 위치를 알려주는 수식어 — 두 번 그리는 copy 중 아래 것만 잰다. */
-private fun measureBounds(measure: Boolean, onBounds: (Rect) -> Unit): Modifier =
-    if (measure) Modifier.onGloballyPositioned { onBounds(it.boundsInParent()) } else Modifier
 
 /** 탭바는 홈과 같은 네 칸이고 홈이 선택돼 있다. */
 @Composable

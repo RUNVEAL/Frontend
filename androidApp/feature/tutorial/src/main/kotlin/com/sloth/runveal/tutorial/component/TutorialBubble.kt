@@ -21,7 +21,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -78,13 +77,6 @@ private val BUBBLE_SHADOW = Shadow(
     offset = DpOffset(0.dp, 4.dp),
 )
 
-/** 시안 값: 모서리 20(토큰에 없는 값이다 — 8·16·24·32·full뿐), 꼬리 16 × 9. */
-private val BUBBLE_RADIUS = 20.dp
-
-/** 꼬리 크기. 말풍선을 대상 위에 앉히는 쪽([TutorialAnchoredBubble])이 간격 계산에 쓴다. */
-val TUTORIAL_BUBBLE_TAIL_WIDTH = 16.dp
-val TUTORIAL_BUBBLE_TAIL_HEIGHT = 9.dp
-
 /** 본체 둥근 사각형 + 꼬리 삼각형을 **합집합**으로 묶은 윤곽. 꼬리는 본체 밖으로 나간다. */
 private class BubbleShape(
     private val tailEdge: TutorialBubbleTailEdge,
@@ -92,9 +84,9 @@ private class BubbleShape(
 ) : Shape {
 
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val radius = with(density) { BUBBLE_RADIUS.toPx() }
-        val tailWidth = with(density) { TUTORIAL_BUBBLE_TAIL_WIDTH.toPx() }
-        val tailHeight = with(density) { TUTORIAL_BUBBLE_TAIL_HEIGHT.toPx() }
+        val radius = with(density) { TutorialStyle.bubbleRadius.toPx() }
+        val tailWidth = with(density) { TutorialStyle.bubbleTailWidth.toPx() }
+        val tailHeight = with(density) { TutorialStyle.bubbleTailHeight.toPx() }
 
         val body = Path().apply {
             addRoundRect(RoundRect(Rect(0f, 0f, size.width, size.height), CornerRadius(radius)))

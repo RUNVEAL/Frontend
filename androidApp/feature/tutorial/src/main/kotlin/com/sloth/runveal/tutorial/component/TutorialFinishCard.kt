@@ -20,8 +20,8 @@ import com.sloth.runveal.designsystem.theme.RunvealTheme
  * [com.sloth.runveal.designsystem.component.overlay.RunvealDialog]를 쓰지 않는 건 그쪽이 확인·취소
  * 버튼을 **반드시** 받기 때문이다 — 이 카드엔 버튼이 없다(하단 "시작하기"는 화면 버튼 묶음이다).
  *
- * 설명 글자색은 시안이 토큰이 아니라 생색 `#9E9E99`를 쓰는데, `text/tertiary`(#A79C98)와 사실상
- * 같은 회색이라 토큰 쪽을 쓴다.
+ * 설명 글자색은 시안이 토큰이 아니라 생색 `#9E9E99`를 쓰는데, `text/tertiary`(#A79C98)와 거의 같은
+ * 회색이다(`text/secondary` #D8CFCB와는 10배 멀다). 눈에 구별되지 않는 차이에 원시 색을 박지 않는다.
  */
 @Composable
 fun TutorialFinishCard(title: String, description: String, modifier: Modifier = Modifier) {

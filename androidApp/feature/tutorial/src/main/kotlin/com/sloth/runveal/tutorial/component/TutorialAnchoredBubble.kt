@@ -12,21 +12,16 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import com.sloth.runveal.designsystem.theme.RunvealTheme
 import kotlin.math.roundToInt
 
-/** 꼬리 끝과 가리키는 대상 사이 간격(시안 — 말풍선과 대상 사이 18 = 꼬리 9 + 틈 9). */
-private val TAIL_GAP = 9.dp
-
 /**
- * [target](강조한 대상의 화면 위 사각형) 옆에 말풍선을 놓고 **꼬리가 그 대상 가운데를 가리키게**
- 한다.
+ * [target](강조한 대상의 화면 위 사각형) 옆에 말풍선을 놓고 **꼬리가 그 대상 가운데를 가리키게** 한다.
  *
  * **배치 규칙은 하나다: 대상 가운데에 말풍선 가운데를 맞추고, 화면 밖으로 나가면 여백까지만 민다.**
- * 시안 세 자리가 전부 이 규칙으로 재현된다 — TU_06은 대상이 화면 가운데라 그대로 가운데, TU_05는
- * 대상이 토글이라 왼쪽 29쯤, TU_01은 대상이 왼쪽 끝이라 여백에 걸려 29다. 여백 값은
- * `marginMapControls`(28)인데, 시안의 세 말풍선이 모두 그 자리에 서 있다.
+ * 시안 네 자리가 전부 이 규칙으로 재현된다 — TU_02는 대상이 가운데라 그대로 가운데, TU_06도 지도
+ * 한가운데, TU_05는 토글이 왼쪽이라 왼쪽 29쯤, TU_01은 대상이 왼쪽 끝이라 여백에 걸려 29다.
+ * 여백 값은 `marginMapControls`(28)인데, 시안의 말풍선들이 전부 그 자리에 서 있다.
  *
  * 꼬리 위치는 **잰 너비로 계산한다** — 글꼴·기기에 따라 너비가 달라지면 고정 비율은 꼬리를 대상에서
  * 벗어나게 한다. [TutorialBubble]의 `tailPosition`(0 왼쪽 ~ 1 오른쪽) API는 그대로 쓰고, 여기서 그
@@ -47,8 +42,8 @@ fun TutorialAnchoredBubble(
     var heightPx by remember { mutableIntStateOf(0) }
 
     val sideMarginPx = with(density) { RunvealTheme.layout.marginMapControls.toPx() }
-    val tailWidthPx = with(density) { TUTORIAL_BUBBLE_TAIL_WIDTH.toPx() }
-    val gapPx = with(density) { (TAIL_GAP + TUTORIAL_BUBBLE_TAIL_HEIGHT).toPx() }
+    val tailWidthPx = with(density) { TutorialStyle.bubbleTailWidth.toPx() }
+    val gapPx = with(density) { (TutorialStyle.bubbleTailGap + TutorialStyle.bubbleTailHeight).toPx() }
 
     val maxLeft = (containerWidthPx - widthPx - sideMarginPx).coerceAtLeast(sideMarginPx)
     val left = (target.center.x - widthPx / 2f).coerceIn(sideMarginPx, maxLeft)

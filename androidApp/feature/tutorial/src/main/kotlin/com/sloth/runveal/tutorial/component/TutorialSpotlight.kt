@@ -1,0 +1,127 @@
+package com.sloth.runveal.tutorial.component
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+
+/** 강조 대상 이름 — [TutorialBoundsScope.measure]와 [TutorialSpotlight]가 같은 문자열을 써야 한다. */
+object TutorialAnchors {
+    const val CREATE_COURSE = "createCourse"
+    const val SUMMARY = "summary"
+    const val DONG_SEGMENT = "dongSegment"
+    const val RECOMMEND = "recommend"
+}
+
+/**
+ * 강조할 요소가 **화면 어디에 있는지**를 모으는 그릇.
+ *
+ * 좌표를 **루트 기준**으로 재고([boundsInRoot]) 무대의 루트 위 위치를 빼서 무대 기준으로 옮긴다.
+ * `boundsInParent`를 쓰면 **바로 위 부모 기준**이라, 하단 버튼 줄 안의 버튼처럼 깊이 박힌 요소에서
+ * 좌표가 통째로 어긋난다.
+ */
+class TutorialBoundsScope internal constructor(boxScope: BoxScope) : BoxScope by boxScope {
+
+    internal var origin by mutableStateOf(Offset.Zero)
+    private val bounds = mutableStateMapOf<String, Rect>()
+
+    /** [key] 요소의 위치를 재는 수식어. [measure]가 false면 아무것도 안 한다(두 번째 copy). */
+    fun measure(key: String, measure: Boolean): Modifier =
+        if (measure) Modifier.onGloballyPositioned { bounds[key] = it.boundsInRoot() } else Modifier
+
+    /** 잰 사각형(무대 기준). 아직 못 쟀으면 null. */
+    operator fun get(key: String): Rect? = bounds[key]?.translate(-origin.x, -origin.y)
+}
+
+/**
+ * 튜토리얼이 화면 하나를 "가리키는" 방식 — 단계마다 같은 틀이다.
+ *
+ * 1. [content]를 그린다. 이때 강조할 요소의 사각형을 **잰다**(`measure(key, it)`).
+ * 2. 스크림 40%를 덮는다([scrim]).
+ * 3. **[content]를 한 번 더 그리고** [highlightKeys]의 사각형들만 남기고 잘라 낸다 — 두 copy가 같은
+ *    컴포저블·같은 수식어라 픽셀이 정확히 겹친다. 구멍 뚫기가 아니라 다시 그리기이고(시안도
+ *    그렇다), 그래서 밝아진 요소가 탭도 받는다.
+ * 4. [ringKey]가 있으면 그 둘레에 금색 링, [bubbleText]가 있으면 말풍선.
+ *
+ * 스크림만 깔고 아무것도 다시 그리지 않는 단계(TU_07)가 있어서 [scrim]과 [highlightKeys]가 따로다 —
+ * **다시 그릴 게 없는데 두 번째 copy를 올리면 화면 전체가 스크림 위로 올라와 어두워진 효과가
+ * 사라진다.**
+ *
+ * @param bubbleTarget 말풍선이 가리킬 자리를 좌표로 직접 줄 때(TU_06처럼 대상이 UI 요소가 아니라
+ *   지도 위 한 점일 때). 주지 않으면 [bubbleKey]로 잰 사각형을 쓴다.
+ */
+@Composable
+fun TutorialSpotlight(
+    modifier: Modifier = Modifier,
+    scrim: Boolean = true,
+    highlightKeys: List<String> = emptyList(),
+    ringKey: String? = null,
+    bubbleText: String? = null,
+    bubbleKey: String? = null,
+    bubbleTailEdge: TutorialBubbleTailEdge = TutorialBubbleTailEdge.Bottom,
+    bubbleTarget: Rect? = null,
+    content: @Composable TutorialBoundsScope.(measure: Boolean) -> Unit,
+) {
+    var containerWidthPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+
+    Box(modifier = modifier.fillMaxSize()) {
+        // 무대 안에서 BoxScope를 쓸 수 있게 감싼다 — 단계 화면이 `Modifier.align`으로 요소를
+        // 세우기 때문이다.
+        val scope = remember { TutorialBoundsScope(this) }
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .onGloballyPositioned {
+                    scope.origin = it.positionInRoot()
+                    containerWidthPx = it.size.width
+                },
+        )
+        scope.content(true)
+
+        val highlights = highlightKeys.mapNotNull { scope[it] }
+        if (scrim) {
+            TutorialScrim()
+            if (highlights.isNotEmpty()) {
+                Box(modifier = Modifier.fillMaxSize().clipToHighlights(highlights)) { scope.content(false) }
+            }
+        }
+
+        ringKey?.let { scope[it] }?.let { target ->
+            // 링은 대상 크기 그대로다 — 코스 만들기는 원(52x52), 토글 세그먼트는 알약(84x40).
+            val ringSize = with(density) { target.size.toDpSize() }
+            TutorialHighlightRing(
+                modifier = Modifier
+                    .offset { IntOffset(target.left.roundToInt(), target.top.roundToInt()) }
+                    .size(ringSize.width, ringSize.height),
+            )
+        }
+
+        val anchor = bubbleTarget ?: bubbleKey?.let { scope[it] }
+        if (bubbleText != null && anchor != null && containerWidthPx > 0) {
+            TutorialAnchoredBubble(
+                text = bubbleText,
+                target = anchor,
+                containerWidthPx = containerWidthPx,
+                tailEdge = bubbleTailEdge,
+            )
+        }
+    }
+}

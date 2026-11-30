@@ -9,12 +9,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.sloth.runveal.feature.tutorial.R
 import com.sloth.runveal.tutorial.TutorialExploreRates
-
-/** 시안 카드는 좌우 32에 선다 — 화면 여백(16)보다 안쪽이라 토큰을 쓰지 않는다. */
-private val CARD_SIDE_MARGIN = 32.dp
 
 /**
  * TU_07 — 마무리. 동네 단위 홈 위에 스크림을 깔고 가운데 카드를 세운다.
@@ -45,7 +41,8 @@ fun TutorialFinishStage(onTap: () -> Unit, modifier: Modifier = Modifier) {
             dongGlowPolygonParts = overlay?.polygonPartsByAdmCd2.orEmpty(),
             mainDongCode = TutorialExploreRates.MY_DONG_CODE,
             mapZoom = TUTORIAL_DONG_ZOOM,
-            highlight = TutorialHomeHighlight.ScrimOnly,
+            // 다시 그릴 대상이 없다 — 화면 전체가 어두워지고 그 위에 카드만 선다.
+            scrim = true,
         )
 
         TutorialFinishCard(
@@ -54,7 +51,7 @@ fun TutorialFinishStage(onTap: () -> Unit, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .align(Alignment.Center)
                 .fillMaxWidth()
-                .padding(horizontal = CARD_SIDE_MARGIN),
+                .padding(horizontal = TutorialStyle.finishCardSideMargin),
         )
     }
 }

@@ -7,6 +7,10 @@ import com.sloth.runveal.feature.tutorial.R
 import com.sloth.runveal.tutorial.TutorialExploreRates
 import com.sloth.runveal.tutorial.TutorialStep
 
+/** 홈 토글 인덱스 — 0 길 단위, 1 동네 단위(`ZoomedInMapOverlay`와 같은 순서). */
+const val TUTORIAL_TOGGLE_ROAD: Int = 0
+const val TUTORIAL_TOGGLE_DONG: Int = 1
+
 /**
  * 단계 하나가 보여 줄 그림.
  *
@@ -25,6 +29,7 @@ fun TutorialStepContent(
 
     when (step) {
         // TU_01 — 홈(길 단위). 아직 아무것도 안 달린 상태(0%)에서 "코스 만들기"를 가리킨다.
+        // 버튼과 그 아래 라벨이 함께 밝아진다(시안이 `MapAction`을 통째로 다시 그린다).
         TutorialStep.Home -> TutorialHomeStage(
             tagLabel = stringResource(R.string.tutorial_tag_current_location),
             dongName = stringResource(R.string.tutorial_dong_name),
@@ -34,12 +39,16 @@ fun TutorialStepContent(
             toggleIndex = TUTORIAL_TOGGLE_ROAD,
             onTap = onTap,
             modifier = modifier,
-            highlight = TutorialHomeHighlight.CreateCourse,
+            scrim = true,
+            highlightKeys = listOf(TutorialAnchors.CREATE_COURSE),
+            ringKey = TutorialAnchors.CREATE_COURSE,
             bubbleText = stringResource(R.string.tutorial_bubble_home),
+            bubbleKey = TutorialAnchors.CREATE_COURSE,
         )
 
         // TU_05 — 러닝을 마치고 돌아온 홈. **아직 길 단위**이고, "동네 단위"로 넘어가 보라고 가리킨다
-        // (동 지도가 실제로 나오는 건 다음 단계다). 말풍선은 토글 **아래**에 서고 꼬리가 위를 본다.
+        // (동 지도가 실제로 나오는 건 다음 단계다). 요약 줄과 세그먼트가 **둘 다** 밝아지고, 링은
+        // 세그먼트에만 붙는다. 말풍선은 토글 **아래**에 서고 꼬리가 위를 본다.
         TutorialStep.HomeDong -> TutorialHomeStage(
             tagLabel = stringResource(R.string.tutorial_tag_my_dong),
             dongName = stringResource(R.string.tutorial_dong_name),
@@ -49,8 +58,11 @@ fun TutorialStepContent(
             toggleIndex = TUTORIAL_TOGGLE_ROAD,
             onTap = onTap,
             modifier = modifier,
-            highlight = TutorialHomeHighlight.DongToggle,
+            scrim = true,
+            highlightKeys = listOf(TutorialAnchors.SUMMARY, TutorialAnchors.DONG_SEGMENT),
+            ringKey = TutorialAnchors.DONG_SEGMENT,
             bubbleText = stringResource(R.string.tutorial_bubble_dong_toggle, firstStage.myDongPercent),
+            bubbleKey = TutorialAnchors.DONG_SEGMENT,
             bubbleTailEdge = TutorialBubbleTailEdge.Top,
         )
 
@@ -71,7 +83,3 @@ fun TutorialStepContent(
         -> Unit
     }
 }
-
-/** 홈 토글 인덱스 — 0 길 단위, 1 동네 단위(`ZoomedInMapOverlay`와 같은 순서). */
-const val TUTORIAL_TOGGLE_ROAD: Int = 0
-const val TUTORIAL_TOGGLE_DONG: Int = 1

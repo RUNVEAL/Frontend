@@ -1,0 +1,56 @@
+package com.sloth.runveal.tutorial.component
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+/**
+ * 튜토리얼에서만 쓰는 수치. **디자인 토큰에 없는 값들**이라 한자리에 모은다(iOS `TutorialStyle.swift`와
+ * 같은 자리). 토큰에 있는 값은 여기 두지 않는다 — 색·간격·글자는 `RunvealTheme`에서 가져온다.
+ */
+object TutorialStyle {
+
+    /**
+     * 화면을 어둡게 덮는 농도.
+     *
+     * **`bg/scrim` 토큰(60%)을 쓰면 안 된다 — 40%다.** 시안의 레이어 이름이 `bg/scrim`이라 헷갈리기
+     * 쉬운데 값은 `rgba(14,14,14,0.4)`이고(`3072:34470`·`3072:34275`·`3072:33671`에서 모두 확인),
+     * 아래 화면이 "지금 쓰는 앱"으로 읽혀야 해서 다이얼로그만큼 어둡게 덮지 않는다.
+     */
+    val scrim: Color = Color(0xFF0E0E0E).copy(alpha = 0.4f)
+
+    /** 강조 링 선 두께. 모양은 `radius/full`이라 대상 크기에 따라 원도 되고 알약도 된다. */
+    val ringStroke = 2.dp
+
+    /** 말풍선 모서리 — 토큰에 없는 값이다(8·16·24·32·full뿐). */
+    val bubbleRadius = 20.dp
+
+    /** 말풍선 꼬리. 레이아웃 크기에는 안 들어가고 본체 밖으로 나간다. */
+    val bubbleTailWidth = 16.dp
+    val bubbleTailHeight = 9.dp
+
+    /** 꼬리 끝과 가리키는 대상 사이 틈(시안 7~11, 가운데값). */
+    val bubbleTailGap = 9.dp
+
+    /** TU_07 마무리 카드의 좌우 여백 — 화면 여백(16)보다 안쪽이라 토큰을 쓰지 않는다. */
+    val finishCardSideMargin = 32.dp
+
+    /** TU_06 — 첫 그림을 그대로 두고 기다리는 시간. 시안이 적어 둔 유일한 시간 값이다. */
+    const val EXPLORE_START_HOLD_MILLIS = 600L
+
+    /**
+     * TU_06 — 단계 하나가 머무는 시간. **시안에 없는 값이라 정한 것이다.** 네 단계가 3.2초에 끝나
+     * 말풍선을 읽는 동안 지도가 다 밝아진다. 길면 두 번째로 보는 사람이 기다리고, 짧으면 숫자가
+     * 튄다.
+     */
+    const val EXPLORE_STAGE_MILLIS = 800L
+
+    /**
+     * TU_04 — 경로가 자라는 총 시간과 분할.
+     *
+     * **시안 8컷을 그대로 8단계로 쓰지 않는다** — 그건 키프레임이지 재생 단위가 아니고, 선이 자라는
+     * 건 연속 동작이라 8번에 나눠 그리면 끊겨 보인다. 100ms(초당 10번)면 경로 GeoJSON을 다시 먹여도
+     * 부담이 없고 눈에는 이어진다.
+     */
+    const val RUN_GROW_TOTAL_MILLIS = 4_000L
+    const val RUN_GROW_STEPS = 40
+}

@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -15,18 +14,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 
-/**
- * 튜토리얼이 화면을 어둡게 덮는 농도.
- *
- * **`bg/scrim` 토큰(60%)을 쓰면 안 된다 — 40%다.** 시안의 레이어 이름이 `bg/scrim`이라 헷갈리기
- * 쉬운데 값은 `rgba(14,14,14,0.4)`이고(`3072:34470`에서 재확인), 아래 화면이 "지금 쓰는 앱"으로
- * 읽혀야 해서 다이얼로그만큼 어둡게 덮지 않는다.
- */
-private val TUTORIAL_SCRIM = Color(0xFF0E0E0E).copy(alpha = 0.4f)
-
+/** 화면을 어둡게 덮는다. 농도는 [TutorialStyle.scrim] — **토큰(60%)이 아니라 40%다.** */
 @Composable
 fun TutorialScrim(modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxSize().background(TUTORIAL_SCRIM))
+    Box(modifier = modifier.fillMaxSize().background(TutorialStyle.scrim))
 }
 
 /**
