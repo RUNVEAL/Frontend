@@ -115,6 +115,19 @@ jobs:
           chmod +x ./gradlew
           ./gradlew :sharedLogic:compileKotlinIosSimulatorArm64 :generateRunvealIosResources --no-daemon
 
+      - name: 공용 테스트 · Kotlin/Native에서 실행
+        # `commonTest`가 **JVM에서만** 돌고 있었다 — Kotlin/Native는 컴파일(klib)까지는 어느
+        # 호스트에서나 되지만 **테스트 링크·시뮬레이터 실행은 macOS가 필요**해서, Windows에서는
+        # Gradle이 두 태스크를 조용히 건너뛴다(`SKIPPED`인데 `BUILD SUCCESSFUL`이 찍힌다).
+        # 그래서 macOS 러너가 이미 떠 있는 이 자리가 **유일한 실행처**다.
+        #
+        # 왜 중요한가: `SplitBars`·`ElevationAxis`·`CoverageRevision`·`SnapshotBounds`처럼
+        # **양쪽이 같은 숫자를 내야 해서** 공용에 둔 계산들이 한쪽에서만 검증되고 있었다.
+        # 부동소수 반올림·Long 오버플로·해시처럼 두 런타임이 갈릴 수 있는 자리가 섞여 있다.
+        #
+        # 태스크 하나만 부르면 된다 — 컴파일·링크·실행을 의존으로 끌고 간다.
+        run: ./gradlew :sharedLogic:iosSimulatorArm64Test --no-daemon
+
       - name: SPM 캐시
         uses: actions/cache@v4
         with:
