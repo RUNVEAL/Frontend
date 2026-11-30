@@ -86,8 +86,8 @@ struct RunvealCourseCard: View {
             .padding(.bottom, 20)
             .padding(.leading, 20)
             .frame(width: Self.width, alignment: .leading)
-            .background(colors.surface.default, in: RunvealShapes.radius16)
-            .overlay { RunvealShapes.radius16.stroke(borderColor, lineWidth: 1) }
+            // 선택 상태에서 테두리만 강조색이 되므로 `border:`로 넘긴다 — 블러·면 색은 공통이다.
+            .runvealGlass(RunvealShapes.radius16, border: borderColor)
             .contentShape(RunvealShapes.radius16)
         }
         .buttonStyle(.plain)

@@ -95,19 +95,11 @@ struct MakeCoursePanel: View {
         .padding(.trailing, 6)
         .padding(.bottom, 6)
         .frame(maxWidth: .infinity)
-        .background(colors.surface.default, in: RunvealShapes.radius32)
-        // **뒤 지도를 흐리게 한다**("블러 20").
-        //
-        // iOS에는 **배경 블러에 수치 반지름을 주는 수단이 없다** — `.blur(radius:)`는 자기 내용만
-        // 흐리게 하고(Android `Modifier.blur`와 같은 한계) 뒤를 흐리게 하는 건 `Material` 다섯 단계
-        // 뿐이다. 그래서 "20"을 재질 단계로 읽었다.
-        //
-        // **가장 얇은 단계를 쓴다**: 어둡게 하는 몫은 위의 `surface.default`(이미 50% 반투명)가 이미
-        // 하고 있어서, 두꺼운 재질을 겹치면 블러가 아니라 불투명도가 올라가 지도가 안 보인다. 여기서
-        // 더해야 하는 건 **흐림뿐**이다. 더 서리 낀 느낌이 필요하면 `.thinMaterial`·`.regularMaterial`
-        // 로 한 단계만 올리면 된다.
-        .background(.ultraThinMaterial, in: RunvealShapes.radius32)
-        .overlay { RunvealShapes.radius32.stroke(colors.border.default, lineWidth: 1) }
+        // 시안 `effect/glass` — 배경 블러 + `surface/default` + `border/default` 1pt.
+        // **이 자리가 그 조합을 손으로 조립하고 있었다**(여기서만 `.ultraThinMaterial`을 직접 썼다).
+        // `runvealGlass`가 같은 일을 하게 됐으니 거기로 모았다 — 자리마다 재질 단계가 흩어지면
+        // 나중에 못 맞춘다.
+        .runvealGlass(RunvealShapes.radius32)
         .clipShape(RunvealShapes.radius32)
         .overlay(alignment: .topTrailing) {
             if let onMyLocationClick {

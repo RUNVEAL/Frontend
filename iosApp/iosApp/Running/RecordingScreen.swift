@@ -235,7 +235,8 @@ private struct NewRoadBadge: View {
         }
         .padding(.horizontal, RunvealSpacing.space12)
         .padding(.vertical, RunvealSpacing.space8)
-        .background(colors.surface.raised, in: RunvealShapes.full)
+        // 지도 위에 계속 떠 있는 칩이라 `effect/glass`다 — 불투명 `surface/raised`였다.
+        .runvealGlass(RunvealShapes.full)
     }
 }
 
@@ -315,8 +316,7 @@ private struct MapLegendRow: View {
             Button(action: onLocateClick) {
                 RunvealIcon(RunvealIcons.locate, tint: colors.icon.primary, size: RunvealLayout.sizeIcon)
                     .frame(width: Self.locateVisibleSize, height: Self.locateVisibleSize)
-                    .background(colors.surface.default, in: RunvealShapes.full)
-                    .overlay { RunvealShapes.full.stroke(colors.border.default, lineWidth: 1) }
+                    .runvealGlass(RunvealShapes.full)
                     .frame(width: Self.locateTouchSize, height: Self.locateTouchSize)
                     .contentShape(Rectangle())
             }
