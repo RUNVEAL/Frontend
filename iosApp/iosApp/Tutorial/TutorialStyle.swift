@@ -1,6 +1,9 @@
 import SwiftUI
 
 /**
+ **`Tutorial/` 폴더 공통 규칙과 상수** — 글자 높이 보정, 앱 토큰과 다른 값, 재생 타이밍이
+ 여기 모여 있다. 컴포넌트마다 흩뿌리지 않는다.
+
  **`Tutorial/` 폴더 규칙 — 이 폴더의 텍스트는 시안 lineHeight를 국소 보정한다.**
 
  iOS `runvealTextStyle()`은 글꼴과 자간만 적용하고 **토큰의 `lineHeight`를 버린다.** Android는
