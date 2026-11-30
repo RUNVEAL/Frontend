@@ -4,10 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import com.sloth.runveal.core.map.CourseSnapshotRenderer
 import com.sloth.runveal.core.map.SnapshotColors
-import com.sloth.runveal.map.snapshot.SnapshotConfig
 import com.sloth.runveal.map.snapshot.SnapshotRequest
 import com.sloth.runveal.map.snapshot.SnapshotVariant
-import com.sloth.runveal.map.snapshot.zoomToFit
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
@@ -20,7 +18,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.snapshotter.MapSnapshot
 import org.maplibre.android.snapshotter.MapSnapshotter
 
@@ -139,7 +136,7 @@ internal class CourseSnapshotRendererImpl(
                     .withLogo(false)
                     .withAttribution(false)
                     .withStyleBuilder(styleBuilder)
-                applyRegion(options, request, widthPx, heightPx)
+                applyRegion(options, request)
 
                 val snapshotter = MapSnapshotter(context, options)
                 continuation.invokeOnCancellation { snapshotter.cancel() }
@@ -163,17 +160,21 @@ internal class CourseSnapshotRendererImpl(
             }
         }
 
-    /** `withRegion`은 자체 최대 줌 제한이 없다 — 계산된 줌이 [SnapshotConfig.MAX_ZOOM]을 넘으면
-     * 중심점 + 고정 줌([CameraPosition])으로 바꿔 지정한다. */
-    private fun applyRegion(options: MapSnapshotter.Options, request: SnapshotRequest, widthPx: Int, heightPx: Int) {
-        val fitZoom = request.bounds.zoomToFit(widthPx, heightPx)
-        android.util.Log.d("CourseSnapshotDebug", "applyRegion fitZoom=$fitZoom widthPx=$widthPx heightPx=$heightPx")
-        if (fitZoom <= SnapshotConfig.MAX_ZOOM) {
-            options.withRegion(request.bounds.toLatLngBounds())
-        } else {
-            val center = request.bounds.toLatLngBounds().center
-            options.withCameraPosition(CameraPosition.Builder().target(center).zoom(SnapshotConfig.MAX_ZOOM).build())
-        }
+    /**
+     * 카메라는 **항상 bounds 그대로** 맞춘다([SnapshotRequest.bounds] = 경로 bbox + 여백 + 최소 범위).
+     *
+     * 예전엔 fit 줌이 [SnapshotConfig.MAX_ZOOM]을 넘으면 bounds를 버리고 중심점 + 줌 16으로 바꿔
+     * 썼는데, 그게 **짧은 경로가 잘게 보이던 원인**이었다. 최소 범위(150m)를 담는 데 필요한 줌이 큰
+     * 지도에서 18을 넘어 거의 항상 그 가지를 탔고, 줌 16에서 보이는 범위는 1.5km가 넘어서 300m짜리
+     * 러닝이 가로의 몇 %밖에 차지하지 않았다.
+     *
+     * 덤으로 **밀도 의존도 사라졌다** — fit 줌은 픽셀 수에 따라 달라져서 같은 경로가 고밀도 기기에서
+     * 더 줌아웃됐는데, bounds는 밀도와 무관하다.
+     *
+     * 과확대 방지는 [SnapshotConfig.MIN_SPAN_METERS]가 맡는다 — 그 주석 참고.
+     */
+    private fun applyRegion(options: MapSnapshotter.Options, request: SnapshotRequest) {
+        options.withRegion(request.bounds.toLatLngBounds())
     }
 
     private fun fileKey(request: SnapshotRequest, widthPx: Int, heightPx: Int): String =
