@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.sloth.runveal.designsystem.RunvealIcons
 import com.sloth.runveal.designsystem.theme.RunvealTheme
 import com.sloth.runveal.designsystem.theme.runvealGlass
+import com.sloth.runveal.designsystem.theme.runvealGlassLegacy
 
 /** Gold=주요 행동, Secondary=일반 버튼, Danger=삭제처럼 되돌릴 수 없는 행동, Text=배경 없는 보조 행동. */
 enum class RunvealButtonStyle { Gold, Secondary, Danger, Text }
@@ -104,7 +105,12 @@ fun RunvealButton(
             .then(
                 when (style) {
                     RunvealButtonStyle.Gold -> Modifier.background(colors.accent.default, shape)
-                    RunvealButtonStyle.Secondary, RunvealButtonStyle.Danger -> Modifier.runvealGlass(shape)
+                    // 떠 있는 면이 불투명 `surface/floating-aos`로 바뀌었는데([runvealGlass]) 이 버튼은
+                    // **아직 옛 반투명 fallback을 쓴다.** 바텀시트·다이얼로그 **안**에도 나오는 버튼이라
+                    // 불투명으로 바꾸면 시트 면(`surface.raised` #272626)보다 어두워진다(#202020) —
+                    // 그게 의도인지 확인 대기 중이다. 같이 가기로 정해지면 이 분기를 지우고
+                    // `Modifier.runvealGlass(shape)`로 되돌리면 된다.
+                    RunvealButtonStyle.Secondary, RunvealButtonStyle.Danger -> Modifier.runvealGlassLegacy(shape)
                     RunvealButtonStyle.Text -> Modifier
                 },
             )

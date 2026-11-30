@@ -350,7 +350,7 @@ private fun NewRoadBadge(distanceLabel: String, modifier: Modifier = Modifier) {
     val colors = RunvealTheme.colors
     Row(
         modifier = modifier
-            .background(colors.surface.raised, RunvealTheme.shapes.full)
+            .background(colors.surface.floatingAos, RunvealTheme.shapes.full)
             .padding(horizontal = RunvealTheme.spacing.space12, vertical = RunvealTheme.spacing.space8),
         horizontalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space8),
         verticalAlignment = Alignment.CenterVertically,
@@ -437,7 +437,7 @@ private fun MapLegendRow(onLocateClick: () -> Unit, showCourseGuide: Boolean, mo
                 modifier = Modifier
                     .size(LOCATE_BUTTON_VISIBLE_SIZE)
                     .clip(RunvealTheme.shapes.full)
-                    .background(colors.surface.default, RunvealTheme.shapes.full)
+                    .background(colors.surface.floatingAos, RunvealTheme.shapes.full)
                     .border(1.dp, colors.border.default, RunvealTheme.shapes.full)
                     .clickable(onClick = onLocateClick),
                 contentAlignment = Alignment.Center,

@@ -45,7 +45,7 @@ fun RunvealDialog(
             // 메우려고 85%까지 올린 fallback이어서다(RunvealShadow.kt 주석). 다이얼로그는 뒤에
             // 시스템 스크림이 깔려서 50%로도 글자가 묻히지 않는다.
             .clip(shape)
-            .background(colors.surface.default, shape)
+            .background(colors.surface.floatingAos, shape)
             .border(1.dp, colors.border.default, shape)
             .padding(RunvealTheme.spacing.space16),
         verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space16),

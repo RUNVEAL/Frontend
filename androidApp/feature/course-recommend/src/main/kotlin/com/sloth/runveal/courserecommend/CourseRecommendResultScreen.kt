@@ -492,7 +492,7 @@ private fun EmptyResultHints(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(colors.surface.default, shape)
+            .background(colors.surface.floatingAos, shape)
             .border(1.dp, colors.border.default, shape)
             .padding(horizontal = RunvealTheme.spacing.space16),
     ) {

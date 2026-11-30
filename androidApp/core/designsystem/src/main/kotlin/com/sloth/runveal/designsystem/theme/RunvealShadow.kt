@@ -66,5 +66,18 @@ private fun RunvealShadow.toComposeShadow() = Shadow(
  */
 fun Modifier.runvealGlass(shape: Shape): Modifier =
     this
+        .background(DefaultRunvealColors.surface.floatingAos, shape)
+        .border(1.dp, DefaultRunvealColors.border.subtle, shape)
+
+/**
+ * [runvealGlass]의 **옛 반투명 fallback**(#272626 85%) — 지금은 Secondary·Danger 버튼만 쓴다.
+ *
+ * 그 버튼들은 바텀시트·다이얼로그 **안**에도 나오는데, 불투명 `surface/floating-aos`(#202020)로
+ * 바꾸면 시트 면(`surface.raised` #272626)**보다 어두워진다.** 그게 의도인지 확인 대기 중이라
+ * 떠 있는 면과 갈라 뒀다 — 같이 가기로 정해지면 **이 함수를 지우고** 호출부를 [runvealGlass]로
+ * 되돌리면 된다.
+ */
+fun Modifier.runvealGlassLegacy(shape: Shape): Modifier =
+    this
         .background(RunvealEffects.glassFallbackSurface, shape)
         .border(1.dp, DefaultRunvealColors.border.subtle, shape)
