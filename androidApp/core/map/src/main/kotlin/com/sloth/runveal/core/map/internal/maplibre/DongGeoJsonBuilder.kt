@@ -2,6 +2,7 @@ package com.sloth.runveal.core.map.internal.maplibre
 
 import com.sloth.runveal.designsystem.map.RunvealDong
 import com.sloth.runveal.dong.DongBoundary
+import com.sloth.runveal.dong.DongExploreRate
 import com.sloth.runveal.dong.DongPolygonPart
 import com.sloth.runveal.dong.Polylabel
 import com.sloth.runveal.dong.RingWinding
@@ -85,6 +86,13 @@ internal object DongGeoJsonBuilder {
         nameByAdmCd2: Map<String, String>,
         percents: Map<String, Int>,
     ): String {
+        // "내 동네" 꼬리표를 붙일 동 — **거리가 아니라 탐험률 기준**이고 같은 퍼센트면 코드가 작은
+        // 쪽이다(공용 [DongExploreRate.topDongCode]). 기록이 없으면 null이라 어느 동에도 안 붙는다.
+        //
+        // 지도 라벨이 "메인"으로 크게 그리는 동([DongOverlayLayer]의 mainDongCode)과는 **다른 개념**이다
+        // — 그쪽은 지도 가운데 보이는 동이고(HomeMapOverlayScreen이 centerDongCode를 넣는다) 이쪽은
+        // 가장 많이 탐험한 동이다. 둘이 같을 수도, 다를 수도 있다.
+        val topDongCode = DongExploreRate.topDongCode(percents)
         val features = partsByAdmCd2.mapNotNull { (admCd2, parts) ->
             val name = nameByAdmCd2[admCd2] ?: return@mapNotNull null
             val largest = parts.maxByOrNull { ringAreaAbs(it.exterior) } ?: return@mapNotNull null
@@ -95,6 +103,8 @@ internal object DongGeoJsonBuilder {
                 addStringProperty("name", name)
                 addNumberProperty("level", RunvealDong.levelOf(percent))
                 addStringProperty("percentValue", "$percent")
+                // 라벨에 "내 동네" 줄을 붙일지 — 레이어가 이 값으로 가른다.
+                addBooleanProperty("isTopDong", admCd2 == topDongCode)
                 // 라벨끼리 겹칠 때 탐험률 높은 쪽을 살리는 데 쓴다([DongOverlayLayer]의 symbolSortKey).
                 // 표시용 percentValue는 문자열이라 계산에 못 쓴다.
                 addNumberProperty("percent", percent)

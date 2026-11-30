@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -33,6 +34,7 @@ import com.sloth.runveal.core.map.MapState
 import com.sloth.runveal.core.map.SidoOverlayGeoJson
 import com.sloth.runveal.core.map.SigunguOverlayGeoJson
 import com.sloth.runveal.core.map.internal.glow.DongGlowProvider
+import com.sloth.runveal.designsystem.R as DesignSystemR
 import com.sloth.runveal.designsystem.component.map.RunvealMapMarker
 import com.sloth.runveal.designsystem.component.map.RunvealMapMarkerStyle
 import com.sloth.runveal.designsystem.theme.RunvealTheme
@@ -300,11 +302,22 @@ internal fun MapLibreMapView(
     LaunchedEffect(style, courseGuideGeoJson, mapColors) {
         style?.let { CourseGuideLayer.apply(it, MapConfig.SOURCE_RECORDING_COURSE_GUIDE, courseGuideGeoJson, mapColors) }
     }
+    // 탐험률이 가장 높은 동 라벨에 붙는 꼬리표. 디자인시스템 string resource를 그대로 쓴다 —
+    // 홈 요약 카드가 쓰는 "내 동네"와 같은 말이라 따로 만들지 않았다.
+    val myDongLabel = stringResource(DesignSystemR.string.dong_mine_tag)
     // 메인 동이 바뀌면 라벨 크기가 옮겨가야 하므로 key에 넣는다.
     val regionTier = state.regionTier
     LaunchedEffect(style, dongOverlay, mapColors, state.mainDongCode, overlayLevel, regionTier) {
         style?.let {
-            DongOverlayLayer.apply(it, dongOverlay, mapColors, state.mainDongCode, overlayLevel, regionTier)
+            DongOverlayLayer.apply(
+                it,
+                dongOverlay,
+                mapColors,
+                state.mainDongCode,
+                myDongLabel,
+                overlayLevel,
+                regionTier,
+            )
         }
     }
     // 동 빛 이미지. dongOverlay(단계 변경)·카메라 멈춤(화면 범위 변경)·생성 완료 중 하나라도 바뀌면
