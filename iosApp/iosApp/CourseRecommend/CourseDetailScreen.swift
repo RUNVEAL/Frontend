@@ -13,16 +13,21 @@ struct CourseDetailScreen: View {
 
     @StateObject private var viewModel = CourseDetailViewModel()
     @State private var dotMarkersOwner = UUID()
-    /// 손잡이를 끌기 **전**, 내용 크기대로 잡힌 시트 높이. 처음엔 아직 못 재서 0 — 측정되면 한 번 더
-    /// 맞춘다. 두 곳에 쓴다: 손잡이 드래그의 **하한**, 그리고 지도 카메라 포커싱의 **아래 여백**.
+    /// 손잡이를 끌기 **전** 높이 — 사양의 **530**이고, 작은 기기에서는 최대 높이에서 묶인다.
+    /// 레이아웃이 정해지기 전엔 0이다. 두 곳에 쓴다: 손잡이 드래그의 **하한**, 그리고 지도 카메라
+    /// 포커싱의 **아래 여백**.
+    ///
+    /// **예전에는 시트를 재서 채웠다**(내용 크기대로 잡혔으니까). 이제 값이 사양으로 정해져서
+    /// `GeometryReader`로 재는 기계장치가 없어졌다 — 드래그 중 높이가 이 값을 덮어쓸 걱정도 같이
+    /// 사라졌다. 화면 쪽 상태로 남겨 둔 건 카메라 포커싱이 `detailSheet` **밖**에서 돌기 때문이다
+    /// (그 안의 `GeometryReader`가 아는 값을 바깥으로 건네는 다리다).
     ///
     /// 카메라에 현재 높이가 아니라 이 값을 쓰는 게 중요하다 — 끌 때마다 경로가 다시 맞춰지면
-    /// 출렁이고, 최대 높이에서는 보이는 지도가 24pt 띠뿐이라 다시 맞출 의미도 없다.
+    /// 출렁이고, 최대 높이에서는 보이는 지도가 띠뿐이라 다시 맞출 의미도 없다.
     @State private var baseSheetHeight: CGFloat = 0
 
     /**
-     손잡이로 정해진 높이. **nil이면 기본**(내용 크기대로)이다 — 고정 높이를 아예 안 걸어서 끌기 전
-     상태가 예전과 똑같이 유지된다.
+     손잡이로 정해진 높이. **nil이면 기본 높이**([baseSheetHeight], 사양 530)를 쓴다.
 
      **이 값(과 [contentOffset]·[maxContentOffset])으로 뷰 트리를 `if`로 가르지 마라.** SwiftUI의 `if`는
      뷰 **아이덴티티**를 가르므로, 드래그 중에 조건이 뒤집히면 그 서브트리가 교체되고 **제스처를 들고
@@ -126,16 +131,6 @@ struct CourseDetailScreen: View {
 
     private func detailSheet(ready: CourseDetailReady) -> some View {
         GeometryReader { geometry in
-            // **기본 높이의 상한.** 시트가 화면을 다 덮지 않게 85%로 묶는다. 이 아래에서 시트는 내용
-            // 크기대로 잡히고, "경로 정보" 목록만 그 안에서 스크롤한다 — 통계·그래프는 항상 고정으로
-            // 보이고, 경유지가 많아져도 버튼이 밀려서 찌그러지지 않는다.
-            let baseCap = geometry.size.height * 0.85
-            // "경로 정보" 목록을 뺀 나머지(손잡이·헤더·통계·그래프·버튼과 그 사이 여백)의 대략적인
-            // 높이. **기본 높이에서만 쓰인다** — 늘린 뒤에는 목록이 남는 높이를 그대로 흡수하므로
-            // 이 역산이 쓰이지 않는다. 기본 높이를 예전과 같게 유지하려고 남긴 값이다
-            // (사양의 "하한 = 지금 높이").
-            let otherContentEstimate: CGFloat = 360
-            let baseMaxListHeight = min(max(baseCap - otherContentEstimate, 80), 280)
             // **손잡이로 끌어 올릴 수 있는 상한 — 앱바 아래까지다.**
             //
             // 앱바 높이(`sizeTopAppBar` = 56)만큼 남긴다. 예전에는 24만 남겨서 **뒤로가기 버튼을
@@ -155,6 +150,10 @@ struct CourseDetailScreen: View {
                 geometry.size.height - geometry.safeAreaInsets.top - RunvealLayout.sizeTopAppBar,
                 0
             )
+            // **기본 높이 — 사양 530을 최대에서 묶는다.** 작은 기기에서 530이 최대보다 커질 수 있고,
+            // 그러면 드래그 하한이 상한보다 높아져 리사이즈가 깨진다(`dragSheet`의 가드가 통째로
+            // 막혀 손잡이가 안 움직인다).
+            let baseHeight = min(Self.baseSheetHeightSpec, maxSheetHeight)
 
             VStack {
                 Spacer()
@@ -181,8 +180,6 @@ struct CourseDetailScreen: View {
                             ElevationChart(points: ready.elevationProfile)
                             RouteStepsSection(
                                 steps: ready.routeSteps,
-                                baseMaxHeight: baseMaxListHeight,
-                                fillsAvailableHeight: resizedSheetHeight != nil,
                                 contentOffset: contentOffset,
                                 maxContentOffset: $maxContentOffset
                             )
@@ -219,19 +216,19 @@ struct CourseDetailScreen: View {
                 )
                 // 끌기 전(`nil`)에는 **예전과 같은 유연 프레임**이다 — 최소값만 nil로 더 넘길 뿐 같은
                 // 오버로드라 레이아웃이 달라지지 않는다. 끌면 최소·최대가 같아져 그 높이로 고정된다.
-                .frame(minHeight: resizedSheetHeight, maxHeight: resizedSheetHeight ?? baseCap)
+                // **높이를 늘 명시한다** — 기본도 사양 값이라 내용 크기에 맡길 자리가 없어졌다.
+                // 조건으로 뷰를 가르지 않고 **인자 값만** 바꾸는 꼴은 그대로다([resizedSheetHeight]).
+                .frame(height: resizedSheetHeight ?? baseHeight)
                 // 손잡이 줄을 덮는 드래그 띠. **오버레이라 레이아웃을 바꾸지 않는다** — 시트 높이도
                 // 손잡이 모양도 그대로다. 프레임을 정한 **뒤에** 얹어서 띠가 시트 위쪽 끝에 붙는다.
                 .overlay(alignment: .top) { handleDragStrip(maxSheetHeight: maxSheetHeight) }
-                .background(
-                    GeometryReader { sheetGeometry in
-                        Color.clear
-                            .onAppear { recordBaseHeight(sheetGeometry.size.height) }
-                            .onChange(of: sheetGeometry.size.height) { _, height in
-                                recordBaseHeight(height)
-                            }
-                    }
-                )
+                // 기본 높이를 화면 쪽으로 건넨다 — 카메라 포커싱이 여기 **밖**에서 돈다.
+                // 예전에 있던 "시트를 재는" `GeometryReader`를 이걸로 대체했다(공용 시트 안의
+                // `.background`는 그대로다 — 건드리지 않는 그 구조다).
+                .onAppear { applyBaseHeight(baseHeight, maxSheetHeight: maxSheetHeight) }
+                .onChange(of: baseHeight) { _, height in
+                    applyBaseHeight(height, maxSheetHeight: maxSheetHeight)
+                }
             }
         }
     }
@@ -263,6 +260,10 @@ struct CourseDetailScreen: View {
     /// 시트 안쪽 여백 12 + 막대 4 + 머리글 위 여백 20 = 36. 이 구간에는 누를 게 아무것도 없어서 띠가
     /// 덮어도 잃는 조작이 없다.
     private static let handleDragStripHeight: CGFloat = 36
+
+    /// 시트 기본 높이(사양). 내용 크기대로 잡지 않고 **이 값으로 고정**한다 — 코스마다 높이가
+    /// 달라지지 않는다. 작은 기기에서 최대 높이보다 클 수 있어 **거기서 묶는다**([baseSheetHeight]).
+    private static let baseSheetHeightSpec: CGFloat = 530
 
     /**
      본문(손잡이 밖)을 끌 때 — **시트 높이와 스크롤을 한 제스처가 순서대로** 소비한다.
@@ -346,15 +347,19 @@ struct CourseDetailScreen: View {
         }
     }
 
-    /// 내용 크기대로 잡힌 높이만 [baseSheetHeight]에 기억한다.
+    /// 계산된 기본 높이를 [baseSheetHeight]에 넣는다 — 드래그 하한과 카메라 여백이 이 값을 본다.
     ///
-    /// **한 번 끌면 다시 기억하지 않는다** — `resizedSheetHeight`가 그때부터 계속 값을 갖기 때문이다
-    /// (기본으로 스냅할 때도 nil로 되돌리지 않는다). 따로 플래그를 둘 필요가 없고, 끌면서 바뀌는
-    /// 높이가 기본값을 덮어써 카메라를 다시 맞추는 일도 없다. 내용은 한 번 받아 오면 안 바뀌므로
-    /// 끌기 전에 확정된다.
-    private func recordBaseHeight(_ height: CGFloat) {
-        guard resizedSheetHeight == nil, height > 0 else { return }
+    /// **재는 게 아니라 받아 적는 것**이다. 예전에는 시트를 재서 채웠고 "끌면서 바뀐 높이가 기본값을
+    /// 덮어쓰지 않게" 가드가 필요했는데, 값이 사양으로 정해지면서 그 걱정이 없어졌다.
+    ///
+    /// 화면 크기가 바뀌어(회전 등) 기본 높이가 달라지면 **이미 끌어 둔 높이도 새 범위로 끌어온다** —
+    /// 안 그러면 기본보다 낮은 시트나 최대보다 높은 시트가 남는다.
+    private func applyBaseHeight(_ height: CGFloat, maxSheetHeight: CGFloat) {
+        guard height > 0 else { return }
         baseSheetHeight = height
+        if let resized = resizedSheetHeight {
+            resizedSheetHeight = min(max(resized, height), maxSheetHeight)
+        }
     }
 }
 
@@ -400,18 +405,6 @@ private struct StatsRow: View {
 private struct RouteStepsSection: View {
     let steps: [RouteStepUiModel]
 
-    /// **기본 높이에서** 목록에 거는 상한. 시트가 내용 크기대로 잡히게 하는 값이다 — 상한이 유한해야
-    /// 스크롤 뷰가 남는 높이를 다 먹지 않는다.
-    let baseMaxHeight: CGFloat
-
-    /// 시트 높이가 **고정된 상태**(손잡이로 정해진 상태)인지. 그때는 목록이 남는 높이를 **전부**
-    /// 흡수한다 — Android의 `weight(1f)`와 같은 역할이다.
-    ///
-    /// 이렇게 두면 ⓐ 늘린 만큼이 목록에 그대로 가서 "안 보이던 경유지가 보인다"가 되고, ⓑ 버튼이
-    /// 밀려서 찌그러지는 걸 **레이아웃이 구조적으로** 막는다(역산으로 막던 것). 기본 높이에서는
-    /// 예전 상한이 그대로라 첫 인상이 바뀌지 않는다.
-    let fillsAvailableHeight: Bool
-
     /// 화면이 정한 스크롤 양(pt) — 0이 맨 위다. 네이티브 스크롤 대신 이 값으로 내용을 밀어 올린다.
     let contentOffset: CGFloat
 
@@ -452,7 +445,14 @@ private struct RouteStepsSection: View {
             // **스크롤을 끈다.** 켜 두면 본문 드래그와 같은 터치를 다퉈 "시트가 커진 뒤에 스크롤"
             // 순서를 만들 수 없다 — `CourseDetailScreen.bodyDragGesture`에 이유를 적어 뒀다.
             .scrollDisabled(true)
-            .frame(maxHeight: fillsAvailableHeight ? .infinity : baseMaxHeight)
+            // **남는 높이를 전부 흡수한다**(Android `weight(1f)`와 같은 역할). 시트 높이가 기본이든
+            // 끌어 올린 값이든 **늘 고정**이라, 목록이 남는 몫을 받으면 ⓐ 530보다 짧은 코스에서도
+            // 아래에 빈칸이 안 생기고 ⓑ 버튼이 밀려 찌그러지는 걸 레이아웃이 구조적으로 막는다.
+            //
+            // 예전에는 기본 높이에서만 상한(`min(max(85% − 360, 80), 280)`)을 걸었다. 시트가 내용
+            // 크기대로 잡혀서 **상한이 유한해야** 스크롤 뷰가 남는 높이를 다 먹지 않았기 때문인데,
+            // 높이가 사양으로 정해지면서 그 역산이 필요 없어졌다 — 추정 상수 360도 같이 사라졌다.
+            .frame(maxHeight: .infinity)
             .background { heightReader { visibleHeight = $0 } }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
