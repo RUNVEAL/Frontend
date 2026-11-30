@@ -14,6 +14,18 @@ struct CourseSnapshotImage: View {
 
     @State private var image: UIImage?
     @State private var renderedSize: CGSize = .zero
+    /// 로딩 표시를 보일지 — [loadingDelay]가 지난 뒤에만 켠다.
+    @State private var showsLoading = false
+
+    /// 로딩 표시를 켜기까지 기다리는 시간.
+    ///
+    /// **깜빡임을 막으려고 둔다.** 디스크에 이미 있는 그림은 읽고 디코드하는 데 몇 ms면 끝나는데,
+    /// 그때도 표시를 켜면 돌아가는 원이 한 번 스쳐 지나가 더 거슬린다. 반면 스냅샷을 새로 굽는 건
+    /// 수백 ms 이상이다 — 그 사이를 가르는 값이면 되고, 150ms는 디스크 읽기보다 한참 길고 렌더보다
+    /// 한참 짧다.
+    ///
+    /// 디스크 히트는 아래에서 **동기로** 집어 이 문턱에 닿지도 않는다 — 이 지연은 "굽는 중"에만 쓴다.
+    private static let loadingDelay: Duration = .milliseconds(150)
 
     init(request: SnapshotRequest?, accessibilityLabel: String? = nil) {
         self.request = request
@@ -30,6 +42,11 @@ struct CourseSnapshotImage: View {
                         .accessibilityLabel(accessibilityLabel ?? "")
                 } else {
                     RunvealTheme.colors.bg.map
+                    if showsLoading {
+                        // 저장소 관례의 로딩 표시 — 다른 화면과 같은 모양이다(`ProgressView` + accent).
+                        ProgressView()
+                            .tint(RunvealTheme.colors.accent.default)
+                    }
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
@@ -41,11 +58,40 @@ struct CourseSnapshotImage: View {
     }
 
     private func load(size: CGSize) async {
-        image = nil
-        guard let request, size.width > 0, size.height > 0 else { return }
+        guard let request, size.width > 0, size.height > 0 else {
+            image = nil
+            showsLoading = false
+            return
+        }
         let scale = UIScreen.main.scale
         let widthPx = Int(size.width * scale)
         let heightPx = Int(size.height * scale)
+
+        // **디스크에 있으면 동기로 집는다.** `cachedURL`은 렌더링 없이 파일만 보는 동기 함수라,
+        // 이 경로에서는 `image`를 비우지도 로딩을 켜지도 않는다 — 캐시 히트에서 플레이스홀더가
+        // 한 프레임도 안 보인다.
+        if let cached = CourseSnapshotRenderer.shared.cachedURL(
+            request: request,
+            widthPx: widthPx,
+            heightPx: heightPx
+        ), let hit = UIImage(contentsOfFile: cached.path) {
+            image = hit
+            showsLoading = false
+            return
+        }
+
+        // 여기부터는 **새로 구워야 하는 경우**다. 적립이 바뀌어 캐시를 비운 직후가 그렇고, 그때
+        // 지도 자리가 단색으로만 남으면 고장처럼 보인다.
+        image = nil
+        let loadingGate = Task { @MainActor in
+            try? await Task.sleep(for: Self.loadingDelay)
+            guard !Task.isCancelled else { return }
+            showsLoading = true
+        }
+        defer {
+            loadingGate.cancel()
+            showsLoading = false
+        }
         guard let url = await CourseSnapshotRenderer.shared.imageURL(
             request: request,
             widthPx: widthPx,
