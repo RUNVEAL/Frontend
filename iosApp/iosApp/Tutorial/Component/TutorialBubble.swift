@@ -33,6 +33,26 @@ struct TutorialBubble: View {
     private static let tailWidth: CGFloat = 16
     private static let tailHeight: CGFloat = 9
 
+    // MARK: - lineHeight 국소 보정
+    //
+    // **`runvealTextStyle`은 토큰의 lineHeight를 적용하지 않는다**(글꼴과 자간만 준다). 그래서
+    // 시안대로 두면 두 줄 말풍선이 Android보다 **6.6pt 납작해진다**(전체 높이 59.4 vs 66).
+    // 첫 실행 화면이고 두 줄이 기본이라 차이가 가장 잘 보이는 자리여서, **여기서만** 메운다.
+    //
+    // ⚠ **디자인시스템이 lineHeight를 제대로 적용하게 되면 이 보정을 빼야 한다** — 안 빼면
+    // 양쪽에서 더해져 말풍선만 커진다. 보정이 사는 곳은 이 파일 하나뿐이다.
+
+    /// 시안 `body/m-regular`의 lineHeight.
+    private static let designLineHeight: CGFloat = 20
+    /// Pretendard Regular 14pt의 자연 줄높이 — 글꼴 파일 실측값
+    /// (`(ascent 1950 + |descent| 494) / upm 2048 × 14`). 추정이 아니다.
+    private static let naturalLineHeight: CGFloat = 16.71
+    /// 줄과 줄 **사이**에 모자란 양.
+    private static let lineGap = designLineHeight - naturalLineHeight
+    /// 첫 줄 위·마지막 줄 아래에 모자란 양 — Figma의 줄 상자는 남는 높이를 글자 위아래로 **절반씩**
+    /// 나눠 갖는데 SwiftUI `.lineSpacing`은 **사이에만** 넣는다. 그 절반씩을 여백으로 되돌린다.
+    private static let halfLeading = (designLineHeight - naturalLineHeight) / 2
+
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Self.cornerRadius) }
 
     var body: some View {
@@ -41,8 +61,9 @@ struct TutorialBubble: View {
             .runvealTextStyle(RunvealTheme.typography.bodyMRegular)
             .foregroundStyle(colors.text.onInverse)
             .multilineTextAlignment(.center)
+            .lineSpacing(Self.lineGap)
             .padding(.horizontal, RunvealSpacing.space16)
-            .padding(.vertical, RunvealSpacing.space12)
+            .padding(.vertical, RunvealSpacing.space12 + Self.halfLeading)
             .background(colors.surface.inverse, in: shape)
             .overlay(shape.stroke(colors.border.subtle, lineWidth: 1))
             // 꼬리는 **본체 밖**에 그린다 — `.overlay`는 레이아웃 크기를 바꾸지 않으므로 말풍선이
