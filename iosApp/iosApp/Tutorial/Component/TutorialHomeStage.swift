@@ -38,8 +38,13 @@ struct TutorialHomeStage: View {
     let toggleIndex: Int
     let onTap: () -> Void
 
-    /// 이 단계가 볼 줌 — 길 단위 15, 동네 단위 12.5(`TutorialCamera`).
-    var mapZoom: Double = TutorialCamera.roadZoom
+    /**
+     이 단계가 볼 줌 — 길 단위 15, 동네 단위 12.5(`TutorialCamera`). 성수동 고정 중심에 그 줌으로 꽂는다.
+
+     **nil이면 카메라를 건드리지 않는다** — 좌표 묶음에 맞춰야 하는 단계가 자기 `onAppear`에서
+     직접 `focusOnBounds`를 부른다(TU_05). 여기서 먼저 꽂아 두면 두 번 움직인다.
+     */
+    var mapZoom: Double? = TutorialCamera.roadZoom
     var scrim = false
     var highlightKeys: [String] = []
     var ringKey: String?
@@ -68,6 +73,7 @@ struct TutorialHomeStage: View {
         // 페이드 인(150ms)보다 길어서 **밝아진 뒤까지 지도가 혼자 날아가는 게 보인다**(Android가
         // 실측하고 되돌린 자리다 — 지도를 새로 만들던 때는 안 보였으니 공유로 바뀌며 생긴 문제다).
         .onAppear {
+            guard let mapZoom else { return }
             mapState.moveTo(
                 center: LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
                 zoom: mapZoom,

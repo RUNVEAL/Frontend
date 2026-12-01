@@ -36,6 +36,8 @@ struct TutorialHomeDongStage: View {
             totalKm: TutorialExploreRates.shared.TOTAL_KM,
             toggleIndex: TutorialToggle.road,
             onTap: onTap,
+            // 카메라는 **이 무대가 직접** 맞춘다 — 고정 중심으로는 코스가 화면 밖이다([focusCourse]).
+            mapZoom: nil,
             scrim: true,
             highlightKeys: [TutorialAnchors.summary, TutorialAnchors.dongSegment],
             ringKey: TutorialAnchors.dongSegment,
@@ -47,6 +49,53 @@ struct TutorialHomeDongStage: View {
             tapKey: TutorialAnchors.dongSegment
         )
         .runvealMapLayers(mapState, runRoadLayer)
+        .onAppear { focusCourse() }
+    }
+
+    /**
+     카메라를 **코스 A가 다 보이게** 맞춘다 — 성수동 고정 중심으로는 **코스가 통째로 화면 밖**이다.
+
+     Android가 실측한 근거: 코스 A의 bbox가 **929 x 1417m**이고 그 중심이 `(37.54752, 127.03576)`
+     인데 `TutorialCamera`의 고정 중심(37.5434, 127.0499)에서 **서쪽으로 1.25km** 떨어져 있다.
+     길 단위 줌(z15)의 반폭이 744m뿐이라 고정으로 두면 지도가 비어 보인다 — 코스가 응봉·서울숲
+     쪽이라 성수동 중심과 애초에 다른 자리다.
+
+     **여백은 시안 TU_05(360x800)에서 읽은 자리다**(`focusOnBounds`의 여백은 화면 가장자리 기준이라
+     안전 영역을 몰라도 된다):
+     - 위 **228 + 16** — 헤더가 `y 52~228`(상태 바 + 요약 카드 + 토글)이고 그 아래 16을 띄운다.
+     - 아래 **236 + 16** — `Home_Bottom`이 `y 564`에서 시작하므로 화면 아래끝에서 236이다.
+
+     ⚠ **튜토리얼이 하단 UI를 40 들어올리는 것(`TutorialBottomLift.home`)은 더하지 않았다.** 그
+     40은 컨트롤 줄이 떠 있는 **투명한 띠**라서 코스가 그 사이로 보인다 — 더하면 그만큼 줌이
+     내려가 TU_01(z15)에서 넘어올 때 축척이 튄다.
+
+     **그래서 들어오는 줌**(위 공식 `156543.03392 x cos(lat) / 2^z`로 계산, 세로가 걸린다):
+
+     | 화면 | 가용 세로 | 줌 |
+     |---|---|---|
+     | iPhone 13·14 (390x844) | 348 | **14.9** |
+     | iPhone 15 Pro Max (430x932) | 436 | **15.2** |
+     | 시안 프레임 (360x800) | 304 | 14.7 |
+     | iPhone SE (375x667) | 171 | **13.9** |
+
+     TU_01이 z15이니 흔한 화면에서는 **축척이 사실상 그대로**다(Android도 Pixel 6에서 z15.3이다).
+
+     ⚠ **SE처럼 짧은 화면에서는 한 단계 넘게 벌어진다** — 667 중 496이 상·하단 UI라 지도로 남는
+     띠가 171밖에 안 돼서다. 그 화면에서는 코스가 작게 들어오고 TU_01에서 넘어올 때 줌아웃이
+     보인다. 여백을 줄이면 코스가 UI 뒤로 들어가므로 **여기서 고칠 문제는 아니다** — 짧은 화면을
+     따로 맞출지는 기기에서 보고 정할 자리다.
+
+     `animated: false`인 이유는 다른 단계와 같다(어두운 사이에 꽂는다 — `TutorialHomeStage` 참고).
+     */
+    private func focusCourse() {
+        guard courseLine.count >= 2 else { return }
+        mapState.focusOnBounds(
+            points: courseLine,
+            horizontalPadding: RunvealLayout.marginScreen,
+            topPadding: 228 + RunvealLayout.marginScreen,
+            bottomPadding: 236 + RunvealLayout.marginScreen,
+            animated: false
+        )
     }
 
     /**
