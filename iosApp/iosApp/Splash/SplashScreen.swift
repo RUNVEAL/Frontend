@@ -9,14 +9,22 @@ enum SplashStrings {
 ///
 /// 홈 지도의 동/시군구/시도 오버레이를 여기서 미리 만든다 — 전국 경계 GeoJSON 파싱과 동별 탐험률
 /// 집계에 몇 초가 걸려서, 홈에 들어간 뒤에 시작하면 빈 지도를 보다가 뒤늦게 동이 떠오른다.
-/// `/meta`와 **같이** 시작한다 — 서버가 죽어 있으면 `/meta`가 타임아웃까지 10초를 쓰는데, 그 뒤에
-/// 시작하면 스플래시가 그만큼 더 길어진다.
+///
+/// **네트워크를 기다리는 구간이 없다.** `/meta`와 오버레이 사전 생성을 둘 다 띄워 놓고, 스플래시는
+/// 최소 노출만 채우면 넘어간다 — 기다리는 건 홈으로 바로 갈 때의 오버레이 하나뿐이고 그것도 상한이
+/// 있다([overlayWarmUpTimeout]). `/meta`를 기다리던 때는 **최악 40초**였다(2026-12-01 수정).
 struct SplashScreen: View {
-    /// 다음 화면 — 온보딩을 아직 안 봤으면 온보딩, 봤으면 홈.
+    /// 다음 화면 — 튜토리얼을 아직 안 봤으면 튜토리얼, 봤으면 홈(온보딩은 2026-12-01에 빠졌다).
     let onFinished: (RunvealAppRoute) -> Void
 
-    /// `/meta`가 실패(오프라인·서버 꺼짐)하면 거의 즉시 지나가 버리니 그때만 채우는 최소 노출 시간.
-    private static let minimumVisibleDuration: Duration = .seconds(2)
+    /**
+     스플래시가 **적어도** 이만큼은 보이게 채우는 시간.
+
+     이제 네트워크를 기다리지 않아서 할 일이 거의 즉시 끝난다 — 안 채우면 로고가 **번쩍 지나간다.**
+     전에는 "`/meta`가 실패했을 때만" 붙이는 2초였는데, 성공·실패를 가리지 않고 짧게 채우는 쪽으로
+     바꿨다(2026-12-01). 정확한 값은 Android가 기기에서 보고 정하면 맞춘다.
+     */
+    private static let minimumVisibleDuration: Duration = .milliseconds(800)
 
     /// 동 오버레이 사전 생성을 기다려 주는 상한. 넘기면 그냥 홈으로 보내고, 다 만들어지는 대로
     /// 홀더를 통해 지도에 얹힌다 — 동이 늦게 뜨는 건 참을 만하지만 스플래시에 오래 잡아 두는 건 아니다.
@@ -74,23 +82,28 @@ struct SplashScreen: View {
             await warmUpDongOverlay()
             overlayWarmUpFinished = true
         }
-        // 어디로 보낼지는 `/meta`보다 **먼저** 정해 둔다 — 서버가 죽어 있으면 `/meta`가 타임아웃까지
-        // 10초를 쓰는데, 그 뒤에 판정하면 그만큼 늦어진다(Android `splashGraph`와 같다).
+        // `/meta`도 **기다리지 않는다** — 띄워 두고 넘어간다(근거는 [fetchMeta]).
+        Task { await fetchMeta() }
+
+        let startedAt = ContinuousClock.now
+        // 어디로 보낼지는 로컬 저장소만 보고 정한다 — 네트워크를 타지 않는다.
         let destination = await resolveStartDestination()
         // 바로 홈으로 갈 때만 지도 오버레이를 기다린다 — 튜토리얼을 거쳐 갈 거면 그 사이에 만들어진다.
-        let goingHome = destination == .home
-
-        let metaSucceeded = await fetchMeta()
-
-        if !metaSucceeded {
-            try? await Task.sleep(for: Self.minimumVisibleDuration)
-        }
-        if goingHome {
+        if destination == .home {
             // 오버레이가 준비될 때까지(상한까지) 기다렸다 넘어간다.
             await waitForOverlayWarmUp()
         }
+        await Self.fillMinimumVisible(since: startedAt)
 
         onFinished(destination)
+    }
+
+    /// [minimumVisibleDuration]에서 **이미 지난 만큼을 빼고** 남은 시간만 채운다 — 오버레이를
+    /// 기다리며 그 시간이 이미 흘렀으면 더 잡아 두지 않는다.
+    private static func fillMinimumVisible(since startedAt: ContinuousClock.Instant) async {
+        let remaining = startedAt.advanced(by: minimumVisibleDuration) - ContinuousClock.now
+        guard remaining > .zero else { return }
+        try? await Task.sleep(for: remaining)
     }
 
     /// 오버레이 사전 생성을 [overlayWarmUpTimeout]까지만 기다린다.
@@ -155,15 +168,25 @@ struct SplashScreen: View {
         }
     }
 
-    /// 앱 실행 시 1번 — `docs/api/API.md` §3.1/§9. 받아서 `MetaHolder`에만 둔다.
-    private nonisolated func fetchMeta() async -> Bool {
+    /**
+     앱 실행 시 1번 — `docs/api/API.md` §3.1/§9. 받아서 `MetaHolder`에만 둔다.
+
+     **결과를 기다리지 않는다.** 공용 HTTP 클라이언트의 상한이 연결 10초 + **요청 30초**라
+     (`RunvealHttpClient`), 서버가 **꺼져** 있으면 연결 거부로 금방 끝나지만 **붙었는데 느리면**
+     30초를 꽉 쓴다. 그걸 await하던 때는 스플래시가 최악 `30초 + 최소 노출 2초 + 오버레이 8초`
+     = **40초**였다(사용자가 "어쩔 땐 1분"이라고 한 증상).
+
+     **기다려 줄 쪽이 없다** — 홀더가 비어 있을 때 쓰는 쪽이 각자 알아서 한다(2026-12-01 확인):
+     `IosCourseRecommend`·`IosRunSession`은 홀더가 비면 자기가 받아 오고(`?: MetaApi().fetchMeta()`),
+     `IosServerDongData`는 자기 상한(5초)까지만 기다리고 없으면 번들 경계로 떨어진다. Swift 쪽에서
+     `/meta`를 직접 보는 건 이 함수뿐이다.
+     */
+    private nonisolated func fetchMeta() async {
         do {
             // MetaApi 생성자에 기본 인자가 있어 Swift에서 init()이 막힌다 — iosMain 래퍼를 쓴다.
             try await IosMeta.shared.fetchAndPublish()
-            return true
         } catch {
             print("[Splash] GET /api/v1/meta 실패: \(error)")
-            return false
         }
     }
 }
