@@ -417,7 +417,8 @@ internal fun MapLibreMapView(
         val map = liveMap ?: return@LaunchedEffect
         val center = state.moveToCenter ?: return@LaunchedEffect
         val zoom = state.moveToZoom ?: map.cameraPosition.zoom
-        map.animateCamera(CameraUpdateFactory.newLatLngZoom(center.toMapLibreLatLng(), zoom))
+        val update = CameraUpdateFactory.newLatLngZoom(center.toMapLibreLatLng(), zoom)
+        if (state.moveToAnimated) map.animateCamera(update) else map.moveCamera(update)
     }
     // 0은 초기값(= 아직 요청 안 함) — [MapState.focusOnBounds]가 호출될 때만 카메라를 옮긴다.
     LaunchedEffect(state.boundsFocusRequestId, liveMap) {
@@ -429,9 +430,8 @@ internal fun MapLibreMapView(
         val horizontalPx = with(density) { state.boundsFocusHorizontalPadding.toPx() }.roundToInt()
         val topPx = with(density) { state.boundsFocusTopPadding.toPx() }.roundToInt()
         val bottomPx = with(density) { state.boundsFocusBottomPadding.toPx() }.roundToInt()
-        map.animateCamera(
-            CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), horizontalPx, topPx, horizontalPx, bottomPx),
-        )
+        val update = CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), horizontalPx, topPx, horizontalPx, bottomPx)
+        if (state.boundsFocusAnimated) map.animateCamera(update) else map.moveCamera(update)
     }
 }
 

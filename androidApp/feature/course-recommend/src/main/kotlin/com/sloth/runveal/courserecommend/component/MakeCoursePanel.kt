@@ -85,6 +85,9 @@ fun MakeCoursePanel(
     selectedFilterCount: Int = 0,
     recommendEnabled: Boolean = true,
     onMyLocationClick: (() -> Unit)? = null,
+    /** "경로 추천 받기" 버튼에 얹는 수식어. 튜토리얼이 그 버튼의 화면 위 위치를 재는 데만 쓴다 —
+     * 기본값이 비어 있어 코스 만들기 화면 동작은 그대로다. */
+    recommendModifier: Modifier = Modifier,
 ) {
     val colors = RunvealTheme.colors
     val shape = RunvealTheme.shapes.radius32
@@ -168,6 +171,7 @@ fun MakeCoursePanel(
                 size = RunvealButtonSize.L,
                 fillWidth = true,
                 enabled = recommendEnabled,
+                modifier = recommendModifier,
             )
         }
 

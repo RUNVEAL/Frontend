@@ -22,6 +22,7 @@ dependencies {
     implementation(project(":androidApp:feature:home"))
     implementation(project(":androidApp:feature:onboarding"))
     implementation(project(":androidApp:feature:sign"))
+    implementation(project(":androidApp:feature:tutorial"))
     implementation(project(":sharedLogic"))
 
     implementation(libs.androidx.activity.compose)
