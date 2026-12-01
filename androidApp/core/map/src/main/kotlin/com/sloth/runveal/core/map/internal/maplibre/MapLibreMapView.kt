@@ -281,14 +281,27 @@ internal fun MapLibreMapView(
             )
         }
     }
+    // 달린 길 두 겹도 **가본 길과 같은 길 단위 레이어**다 — 보기 단위를 그대로 넘긴다. 러닝 중
+    // 화면은 보기 단위가 없어서(null) 예전처럼 줌인 구간에서만 보이고, 홈에서 길 단위로 깔릴
+    // 때만 줌아웃에서도 남는다(튜토리얼 TU_05가 그 경우다 — 5.1km를 다 담으면 줌이 14 아래로
+    // 내려가 선이 통째로 사라졌다).
     val liveRunOldGeoJson = state.layers[MapConfig.SOURCE_LIVE_RUN_OLD]
-    LaunchedEffect(style, liveRunOldGeoJson, mapColors) {
-        style?.let { VisitedRoadLayer.apply(it, MapConfig.SOURCE_LIVE_RUN_OLD, liveRunOldGeoJson, mapColors.liveRunOld) }
+    LaunchedEffect(style, liveRunOldGeoJson, mapColors, overlayLevel) {
+        style?.let {
+            VisitedRoadLayer.apply(it, MapConfig.SOURCE_LIVE_RUN_OLD, liveRunOldGeoJson, mapColors.liveRunOld, overlayLevel = overlayLevel)
+        }
     }
     val liveRunNewGeoJson = state.layers[MapConfig.SOURCE_LIVE_RUN_NEW]
-    LaunchedEffect(style, liveRunNewGeoJson, mapColors) {
+    LaunchedEffect(style, liveRunNewGeoJson, mapColors, overlayLevel) {
         style?.let {
-            VisitedRoadLayer.apply(it, MapConfig.SOURCE_LIVE_RUN_NEW, liveRunNewGeoJson, mapColors.liveRunNew, mapColors.liveRunNewGlow)
+            VisitedRoadLayer.apply(
+                it,
+                MapConfig.SOURCE_LIVE_RUN_NEW,
+                liveRunNewGeoJson,
+                mapColors.liveRunNew,
+                mapColors.liveRunNewGlow,
+                overlayLevel = overlayLevel,
+            )
         }
     }
     val recommendedRouteGeoJson = state.layers[MapConfig.SOURCE_RECOMMENDED_ROUTE]
