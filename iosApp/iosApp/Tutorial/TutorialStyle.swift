@@ -57,6 +57,28 @@ extension View {
 }
 
 /**
+ 하단 "튜토리얼 건너뛰기" 줄을 받치는 띠 — 시안 `Tutorial btn`의 `Rectangle 161123863`
+ (`3072:34523`), **360x76**.
+
+ **단색이 아니라 위가 투명으로 빠지는 띠다**(양쪽 구현이 단색으로 들어가 있었다 — 2026-12-01에
+ 시안을 다시 읽고 고쳤다). 색은 **#0E0E0E 하나**이고 **알파만** 0 → 1로 간다: 위에서 [fadeHeight]
+ 만큼이 페이드 구간이고 아래 [solidHeight]는 단색이다.
+
+ **띠는 홈 인디케이터 영역 위에 붙는다**(시안에서 띠가 `y 700~776`, 그 아래 `_Basic/Navigation Bar`가
+ `776~800`). 그 인디케이터 영역도 **같은 단색**으로 이어 붙인다 — 시안의 그 인스턴스가 투명이
+ 아니라 `neutral/900` 배경을 쥐고 있다. iOS는 기기마다 높이가 다르니 수치를 박지 않고 **safe area
+ 아래로 늘려서** 채운다.
+ */
+enum TutorialBottomBand {
+    /// 시안 76 — 그 아래끝이 safe area 아래끝이다.
+    static let height: CGFloat = 76
+    /// 투명 → 불투명으로 넘어가는 구간. 시안 **32.6%** = 76 x 0.326 ≈ 24.8.
+    static let fadeHeight: CGFloat = 24.8
+    /// 나머지는 단색이다.
+    static var solidHeight: CGFloat { height - fadeHeight }
+}
+
+/**
  단계 전환 길이 — **초 단위**다(SwiftUI 애니메이션과 `Task.sleep` 둘 다 이 값을 쓴다).
 
  사용자가 "화면 전환이 뚝뚝 끊긴다"고 해서 넣었다(2026-12-01). 양쪽이 같은 길이·같은 순서를 쓴다.

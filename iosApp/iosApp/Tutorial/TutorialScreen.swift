@@ -109,10 +109,16 @@ struct TutorialScreen: View {
 
             VStack {
                 Spacer()
-                bottomButton
+                // 띠와 버튼을 **아래 정렬로 겹친다** — 시안도 띠(76)와 버튼 묶음(60)이 아래끝을
+                // 맞추고 있어서 띠가 버튼 위로 16만큼 더 올라온다.
+                ZStack(alignment: .bottom) {
+                    bottomBand
+                    bottomButton
+                }
             }
-            // 배경만 `ignoresSafeArea`라 이 `VStack`은 safe area 안에 남는다 — 홈 인디케이터를
+            // 띠의 단색만 `ignoresSafeArea`라 이 `VStack`은 safe area 안에 남는다 — 홈 인디케이터를
             // 따로 피할 필요가 없다(Android가 `navigationBars` 인셋을 직접 더하는 자리와 다르다).
+            // 이 줄은 **무대 밖**이라 전환 페이드에 함께 흐려지지 않는다.
         }
         // 화면 아무 데나 탭하면 진행한다. 자동 재생으로 단계가 넘어가지는 않는다.
         .contentShape(Rectangle())
@@ -167,6 +173,33 @@ struct TutorialScreen: View {
             // 지금은 일곱이 전부라 닿지 않는 자리다.
             EmptyView()
         }
+    }
+
+    /**
+     하단 버튼 줄을 받치는 띠 — 위가 투명으로 빠진다(`TutorialBottomBand` 참고).
+
+     색은 `bg/canvas`를 쓴다. 시안이 `color/neutral/900`을 가리키는데 그 값(#0E0E0E)이 곧 화면
+     배경색이고, 이 띠가 하는 일이 **화면 배경이 아래에서 올라와 버튼을 받치는 것**이라 의미도
+     맞는다 — 원시 색을 따로 박지 않는다.
+     */
+    private var bottomBand: some View {
+        let band = RunvealTheme.colors.bg.canvas
+        return VStack(spacing: 0) {
+            LinearGradient(
+                colors: [band.opacity(0), band],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: TutorialBottomBand.fadeHeight)
+
+            band
+                .frame(height: TutorialBottomBand.solidHeight)
+                // 홈 인디케이터 영역까지 **같은 단색으로** 이어 붙인다. 배경을 단색 조각에만
+                // 걸어야 한다 — 띠 전체에 걸면 위쪽 페이드 구간 뒤로 단색이 비쳐 투명이 사라진다.
+                .background { band.ignoresSafeArea(edges: .bottom) }
+        }
+        // 띠는 안내일 뿐이라 탭을 먹지 않는다 — 버튼만 받는다.
+        .allowsHitTesting(false)
     }
 
     /// 하단 버튼 — 시안의 `Tutorial btn` 자리다. **마지막 단계에서만 모양이 바뀐다.**
