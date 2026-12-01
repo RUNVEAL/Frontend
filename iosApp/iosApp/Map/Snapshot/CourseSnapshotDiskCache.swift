@@ -16,7 +16,8 @@ enum CourseSnapshotDiskCache {
     /// 2 — 스냅샷 하단의 출처 표기 띠를 잘라 내기 시작([CourseSnapshotRenderer]).
     /// 3 — "새로 탐험한 길"에 글로우를 그리기 시작(`effect/glow-gold-strong`).
     /// 4 — 카메라를 **보이는 칸**에 맞추기 시작(출처 표기 띠를 잘라 내는 만큼 bounds를 미리 벌린다).
-    private static let iosRenderVersion = 4
+    /// 5 — 출발·도착 점을 **보이는 지름 = 높이의 8%**로(클램프 제거).
+    private static let iosRenderVersion = 5
 
     static func fileName(
         request: SnapshotRequest,
