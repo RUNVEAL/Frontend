@@ -2,6 +2,32 @@ import SharedLogic
 import SwiftUI
 
 /**
+ Swift 쪽에서 단계를 가르는 값 — 공용 `TutorialStep`을 **태그 문자열로** 받아 옮긴다.
+
+ 왜 이름으로 비교하지 않는지는 `IosTutorialStep`에 적혀 있다. 요약하면 **Kotlin enum 엔트리가
+ ObjC로 내보내질 때의 이름을 믿을 수 없고, Mac이 없어 생성된 헤더를 볼 수 없다** — CI가 두 라운드
+ 동안 알려 준 것은 `home`처럼 **한 단어 엔트리는 되고** `MakeCourse`·`ExploreRate`처럼 **여러 단어는
+ 안 된다**는 것까지였다(`type 'TutorialStep' has no member 'makeCourse'`). 그래서 세 번째 추측을
+ 하지 않고 판정을 Kotlin으로 넘겼다.
+
+ `rawValue`는 Swift 기본값(= case 이름)이고 Kotlin `IosTutorialStep.tagOf`가 같은 문자열을 준다.
+ 그쪽 `when`이 `else` 없이 전부 다루므로 **공용에 단계가 늘면 Kotlin 컴파일이 먼저 깨진다.**
+ */
+enum TutorialStepKind: String {
+    case home
+    case makeCourse
+    case courseRecommend
+    case running
+    case homeDong
+    case exploreRate
+    case finish
+
+    init?(_ step: TutorialStep) {
+        self.init(rawValue: IosTutorialStep.shared.tagOf(step: step))
+    }
+}
+
+/**
  한 단계의 **재생 상태** — 화면이 쥐고 무대가 읽는다.
 
  Bool로는 모자라다. TU_04는 "아직 안 눌렀다"(①만 띄우고 경로 없음)와 "다 끝났다"(경로가 끝까지
@@ -46,8 +72,11 @@ struct TutorialScreen: View {
     let onFinished: () -> Void
 
     /// 지금 단계. 공용 `TutorialStep`(commonMain)을 그대로 쓴다 — Android와 순서·개수가 한 벌이다.
-    /// iOS 쪽에 enum을 복제하지 않는다.
-    @State private var step: TutorialStep = .home
+    /// 첫 단계도 **Kotlin 쪽에서 받는다**(엔트리 이름을 Swift에 적지 않으려고 — `TutorialStepKind` 참고).
+    @State private var step: TutorialStep = IosTutorialStep.shared.first
+
+    /// 지금 단계를 Swift 쪽 값으로 — 매칭이 안 되면 nil이다([stageContent]가 그 경우를 받는다).
+    private var kind: TutorialStepKind? { TutorialStepKind(step) }
 
     /// 지금 단계의 재생 상태 — 탭이 무엇을 할지가 이 값으로 갈린다([advance]).
     @State private var playback: TutorialPlayback = .none
@@ -130,53 +159,52 @@ struct TutorialScreen: View {
 
     /// 지금 단계의 무대 — **일곱 단계가 전부 들어왔다.**
     ///
-    /// 공용 `TutorialStep`은 Kotlin enum이라 Swift에는 **클래스로**(NSObject 계열) 건너온다.
-    ///
-    /// ⚠ 그래서 **`step == .makeCourse`처럼 축약해 쓸 수 없다** — `==`가 NSObject 쪽 연산자로 뽑혀
-    /// 암시적 멤버의 문맥 타입이 `NSObject`까지 올라가고, `type 'NSObject' has no member
-    /// 'makeCourse'`로 깨진다(CI가 잡았다). **타입을 적어** `TutorialStep.makeCourse`로 쓴다.
-    /// 타입 표기가 있는 자리(`var step: TutorialStep = .home`)는 축약이 그대로 된다.
+    /// 공용 `TutorialStep`을 직접 비교하지 않고 `TutorialStepKind`로 옮겨 가른다 — 그 이유는
+    /// 그 타입과 `IosTutorialStep`에 적어 뒀다(Kotlin enum 엔트리의 내보내기 이름을 믿을 수 없다).
     @ViewBuilder
     private var stageContent: some View {
-        if step == TutorialStep.home {
-            // TU_01 — 홈(길 단위, 0%)에서 "코스 만들기"를 가리킨다.
-            TutorialHomeIntroStage(mapState: mapState, onTap: advance)
-        } else if step == TutorialStep.makeCourse {
-            // TU_02 — 코스 만들기 패널에서 "경로 추천 받기"를 가리킨다.
-            TutorialMakeCourseStage(mapState: mapState, onTap: advance)
-        } else if step == TutorialStep.courseRecommend {
-            // TU_03 — 추천 결과에서 코스 A 카드를 가리킨다.
-            TutorialCourseRecommendStage(mapState: mapState, onTap: advance)
-        } else if step == TutorialStep.running {
-            // TU_04 — 러닝 중. 한 단계 안에서 금색 경로가 자라는 컷이 재생된다.
-            TutorialRunningStage(
-                mapState: mapState,
-                playback: playback,
-                onTap: advance,
-                onPlaybackFinished: { playback = .finished }
-            )
-        } else if step == TutorialStep.homeDong {
-            // TU_05 — 러닝을 마치고 돌아온 홈에서 "동네 단위" 토글을 가리킨다.
-            TutorialHomeDongStage(mapState: mapState, onTap: advance)
-        } else if step == TutorialStep.exploreRate {
-            // TU_06 — 동네 단위로 넘어와 탐험률이 네 단계에 걸쳐 오른다.
-            TutorialExploreRateStage(
-                mapState: mapState,
-                playback: playback,
-                onDongOverlay: { dongOverlay = $0 },
-                onTap: advance,
-                onPlaybackFinished: { playback = .finished }
-            )
-        } else if step == TutorialStep.finish {
-            // TU_07 — 마무리. 지도는 0%로 돌아가고 가운데 카드가 선다.
-            TutorialFinishStage(
-                mapState: mapState,
-                onDongOverlay: { dongOverlay = $0 },
-                onTap: advance
-            )
+        if let kind {
+            switch kind {
+            case .home:
+                // TU_01 — 홈(길 단위, 0%)에서 "코스 만들기"를 가리킨다.
+                TutorialHomeIntroStage(mapState: mapState, onTap: advance)
+            case .makeCourse:
+                // TU_02 — 코스 만들기 패널에서 "경로 추천 받기"를 가리킨다.
+                TutorialMakeCourseStage(mapState: mapState, onTap: advance)
+            case .courseRecommend:
+                // TU_03 — 추천 결과에서 코스 A 카드를 가리킨다.
+                TutorialCourseRecommendStage(mapState: mapState, onTap: advance)
+            case .running:
+                // TU_04 — 러닝 중. 한 단계 안에서 금색 경로가 자라는 컷이 재생된다.
+                TutorialRunningStage(
+                    mapState: mapState,
+                    playback: playback,
+                    onTap: advance,
+                    onPlaybackFinished: { playback = .finished }
+                )
+            case .homeDong:
+                // TU_05 — 러닝을 마치고 돌아온 홈에서 "동네 단위" 토글을 가리킨다.
+                TutorialHomeDongStage(mapState: mapState, onTap: advance)
+            case .exploreRate:
+                // TU_06 — 동네 단위로 넘어와 탐험률이 네 단계에 걸쳐 오른다.
+                TutorialExploreRateStage(
+                    mapState: mapState,
+                    playback: playback,
+                    onDongOverlay: { dongOverlay = $0 },
+                    onTap: advance,
+                    onPlaybackFinished: { playback = .finished }
+                )
+            case .finish:
+                // TU_07 — 마무리. 지도는 0%로 돌아가고 가운데 카드가 선다.
+                TutorialFinishStage(
+                    mapState: mapState,
+                    onDongOverlay: { dongOverlay = $0 },
+                    onTap: advance
+                )
+            }
         } else {
-            // 공용 `TutorialStep`에 단계가 늘면 여기로 떨어진다 — 그때 분기를 추가한다.
-            // 지금은 일곱이 전부라 닿지 않는 자리다.
+            // 공용에 단계가 늘었는데 `TutorialStepKind`에 case를 안 더한 상태 — 그 전에
+            // `IosTutorialStep.tagOf`의 `when`이 Kotlin 컴파일에서 먼저 막아 준다.
             EmptyView()
         }
     }
@@ -280,9 +308,12 @@ struct TutorialScreen: View {
     /// TU_04는 **탭을 기다리고**(말풍선이 터치를 요구한다), TU_06은 **바로 재생**한다(시안이
     /// `시작 대기 0.6초`까지 적어 둔 자동 연출이고 말풍선이 터치를 요구하지 않는다).
     private static func initialPlayback(_ step: TutorialStep) -> TutorialPlayback {
-        if step == TutorialStep.running { return .awaitingTap }
-        if step == TutorialStep.exploreRate { return .playing }
-        return .none
+        guard let kind = TutorialStepKind(step) else { return .none }
+        switch kind {
+        case .running: return .awaitingTap
+        case .exploreRate: return .playing
+        default: return .none
+        }
     }
 
     /// 끝까지 봤든 건너뛰었든 같은 처리 — "봤다"로 적고 홈으로.
