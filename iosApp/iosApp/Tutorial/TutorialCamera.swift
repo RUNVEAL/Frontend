@@ -17,7 +17,10 @@ enum TutorialCamera {
     static let latitude: Double = 37.5434
     static let longitude: Double = 127.0499
 
-    /// 길 단위(TU_01~04) — 도로가 읽히는 줌.
+    /// 길 단위(TU_01~TU_03) — 도로가 읽히는 줌.
+    ///
+    /// **TU_04는 이 값을 쓰지 않는다** — 그 무대는 러닝 화면을 재사용하므로 그 화면과 같은
+    /// 공용 `MapConfig.RECORDING_ZOOM`(16.5)으로 꽂는다(`TutorialRunningStage` 참고).
     static let roadZoom: Double = 15.0
 
     /**

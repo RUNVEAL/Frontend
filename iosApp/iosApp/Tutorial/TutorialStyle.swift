@@ -184,6 +184,10 @@ enum TutorialTiming {
 
      4초에 5.2km를 지나가면 한 걸음에 반 화면씩 튄다. 하단 수치가 `0.00km / 0%`로 고정인 것과도
      맞는다 — 이 단계가 가르치는 건 "달리면 금색으로 칠해진다" 하나다.
+
+     ⚠ **앱의 러닝 줌(`MapConfig.RECORDING_ZOOM`, 16.5)을 전제로 고른 값이다** — 그 줌에서 500m가
+     화면에 꽉 찬다. 더 넓은 줌으로 보면 같은 500m가 작아져 연출이 약해진다. TU_04가 그 줌으로
+     꽂는 이유는 `TutorialRunningStage`에 적어 뒀다.
      */
     static let runPreviewMeters: Double = 500
 }

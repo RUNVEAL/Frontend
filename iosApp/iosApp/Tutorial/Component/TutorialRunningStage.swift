@@ -68,7 +68,12 @@ struct TutorialRunningStage: View {
                 mapState.moveTo(
                     center: previewPoints.first
                         ?? LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
-                    zoom: TutorialCamera.roadZoom,
+                    // **앱의 러닝 줌**이다 — `TutorialCamera.roadZoom`(15)이 아니라 공용
+                    // `MapConfig.RECORDING_ZOOM`(16.5)이다. 이 무대는 러닝 화면을 재사용하고,
+                    // 그 화면이 실제로 쓰는 줌이 이것이다(`RecordingScreen`의
+                    // `startFollowingCurrentLocation(zoom:)`). `TutorialTiming.runPreviewMeters`
+                    // 500m도 이 줌을 전제로 고른 값이다.
+                    zoom: RunvealMapConfig.recordingZoom,
                     // 첫 자리는 **꽂는다** — 단계 전환이라서다(`TutorialHomeStage`에 근거 있다).
                     // 그 뒤 선 머리를 따라가는 이동은 [followHead]에서 애니메이션으로 둔다.
                     animated: false
