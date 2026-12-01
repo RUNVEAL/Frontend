@@ -70,7 +70,7 @@ private val RUN_MARKER_SIZE = 30.dp
  * **이 단계만 탭을 기다렸다가 재생한다**([TutorialPlayback.AwaitingTap]) — 말풍선 ①이 "화면을
  * 터치해"라고 직접 요구하는데 안 눌러도 흘러가면 안내와 어긋나서다. 탭하면 40단계 성장이 시작되고,
  * 성장 앞 한 컷은 말풍선 없이 지나간다([TutorialStyle.RUN_BUBBLE_SWITCH_STEP], 시안 컷2).
- * **재생 중 탭하면 끝으로 건너뛴다**(TU_06과 같은 규칙).
+ * **재생 중 탭은 삼킨다** — 건너뛰기로 쓰면 그 탭이 다음 단계까지 넘겨 버린다.
  *
  * 말풍선은 ①·② 모두 **마커 위**에 선다 — 시안은 ①만 아래였지만 그건 시안 쪽 마커가 더 위에
  * 있어서였다(아래 `bubbleTailEdge` 주석).
@@ -89,15 +89,15 @@ fun TutorialRunningStage(
     // 러닝 중 지도도 동 경계를 안 띄우고 "줌인 상태" 밝기로 고정이다(홈 Map Shell과 같은 규칙).
     TutorialMapSetup(keepZoomedInStyle = true)
 
-    // 탭을 기다리는 동안은 출발점에 서 있고(0), 건너뛰면 끝 그림(마지막 단계)으로 간다.
-    val waiting = playback == TutorialPlayback.AwaitingTap
+    // 입장 연출 중이거나(Idle) 탭을 기다리는 동안(AwaitingTap)은 출발점에 서 있고, 다 자란 뒤
+    // (Finished)에는 끝 그림이다. 말풍선 ①은 아직 안 달린 두 구간에 선다.
+    val waiting = playback == TutorialPlayback.Idle || playback == TutorialPlayback.AwaitingTap
     var step by remember { mutableIntStateOf(0) }
     LaunchedEffect(playback, course) {
         if (course == null) return@LaunchedEffect
         when (playback) {
-            TutorialPlayback.AwaitingTap -> step = 0
-            // 탭으로 건너뛰었거나 재생이 끝났다 — 끝 그림을 바로 보여준다.
-            TutorialPlayback.None -> step = TutorialStyle.RUN_GROW_STEPS
+            TutorialPlayback.Idle, TutorialPlayback.AwaitingTap -> step = 0
+            TutorialPlayback.Finished -> step = TutorialStyle.RUN_GROW_STEPS
             TutorialPlayback.Playing -> {
                 for (index in 0..TutorialStyle.RUN_GROW_STEPS) {
                     step = index

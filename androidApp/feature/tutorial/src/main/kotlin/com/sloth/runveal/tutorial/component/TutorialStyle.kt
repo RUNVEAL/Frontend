@@ -94,12 +94,20 @@ object TutorialStyle {
     val stageDimPeak: Color = scrim
 
     /**
-     * 말풍선·강조 링이 들어오는 시간과, 무대보다 **늦게** 시작하는 간격.
+     * 단계가 바뀐 뒤 **설명이 붙기 전까지 기본 화면만 보여 주는 시간**.
      *
-     * 전부 같은 순간에 바뀌면 250ms라도 산만하다 — 무대가 먼저 자리 잡고 설명이 붙는 순서를 만든다.
+     * 딤도 말풍선도 링도 없이 무대만 100%로 둔다 — 가르치려는 화면이 어떻게 생겼는지 먼저 보게
+     * 하고 설명을 얹는다. 전부 같은 순간에 나타나면 무대를 볼 틈이 없다.
      */
-    const val ACCENT_FADE_MILLIS = 150
-    const val ACCENT_FADE_DELAY_MILLIS = 100
+    const val STAGE_BARE_MILLIS = 800
+
+    /**
+     * 딤·말풍선·강조 링이 **함께** 떠오르는 시간. 셋이 한 몸으로 디졸브해야 "이 부분만 밝다"가
+     * 한 번에 읽힌다 — 딤이 먼저 깔리고 링이 나중에 오면 두 번 움직이는 것처럼 보인다.
+     *
+     * 이게 끝나야 탭을 받고, 재생이 있는 단계(TU_04·TU_06)도 이때부터 돈다.
+     */
+    const val ACCENT_DISSOLVE_MILLIS = 300
 
     /** 한 무대 안에서 말풍선 문구가 갈릴 때(TU_04 ①→②) 크로스페이드. */
     const val BUBBLE_SWAP_MILLIS = 150

@@ -1,7 +1,6 @@
 package com.sloth.runveal.tutorial.component
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -85,11 +83,10 @@ class TutorialBoundsScope internal constructor(boxScope: BoxScope) : BoxScope by
  * 같은 레이어를 또 등록했다 지우면 선이 사라진다. 예전에는 "지도를 여기서만 그린다"는 뜻도 겸했는데,
  * 지도가 화면 하나짜리로 올라간 뒤로는([TutorialMapConfig]) 그 몫이 없어졌다.
  *
- * 1과 2 사이에 **투명한 탭 판**이 한 장 들어간다. 지도(MapLibre는 `AndroidView`다)가 터치를 통째로
- * 먹어서, 그냥 두면 **지도 자리를 탭해도 다음 단계로 안 넘어가고 끌면 카메라가 움직인다** — 무대는
- * 카메라 고정이 전제라(현위치 점을 지도 좌표가 아니라 화면 좌표에 그리는 단계가 있다) 지도만
- * 어긋난다. 판이 1 위에 있어 지도는 터치를 못 받고, 3(다시 그린 강조)은 판 **위**라 그대로 탭을
- * 받는다.
+ * 맨 위에 **투명한 탭 판**이 한 장 덮인다. 지도(MapLibre는 `AndroidView`다)가 터치를 통째로 먹어서
+ * 그냥 두면 지도 자리를 눌러도 아무 일이 없고 끌면 카메라가 움직이는데, 그걸 막는다. 동시에
+ * **"어디를 눌러야 넘어가는가"를 한 자리에서 정한다** — [ringKey]가 가리키는 사각형 안쪽만 받고,
+ * 링이 없는 단계는 화면 전체가 받는다.
  *
  * @param ringShape 링 모양. 주지 않으면 `radius/full`(원·알약)이다 — 대상이 라운드 사각이면
  *   (TU_03의 코스 카드) 그 모양을 그대로 넘긴다.
@@ -127,26 +124,13 @@ fun TutorialSpotlight(
         )
         scope.content(true)
 
-        // 지도가 터치를 먹지 못하게 막고, 그 자리 탭을 무대의 "다음으로"로 돌린다(위 주석 참고).
-        Box(modifier = Modifier.matchParentSize().pointerInput(onTap) { detectTapGestures { onTap() } })
-
-        // 말풍선·링은 무대보다 한 박자 늦게 들어온다 — 무대가 먼저 자리 잡고 설명이 붙는 순서다
-        // (전부 같은 순간에 바뀌면 짧아도 산만하다). 무대가 갈리면 이 Spotlight도 새로 만들어져
-        // 다시 0에서 시작한다.
-        var revealed by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { revealed = true }
-        val accentAlpha by animateFloatAsState(
-            targetValue = if (revealed) 1f else 0f,
-            animationSpec = tween(
-                durationMillis = TutorialStyle.ACCENT_FADE_MILLIS,
-                delayMillis = TutorialStyle.ACCENT_FADE_DELAY_MILLIS,
-            ),
-            label = "tutorialAccent",
-        )
+        // 딤·말풍선·링이 **함께** 떠오르는 정도. 화면이 입장 연출의 시계를 쥔다
+        // ([com.sloth.runveal.tutorial.TutorialScreen]) — 여기서 각자 재면 셋이 따로 논다.
+        val accentAlpha = LocalTutorialAccentAlpha.current
 
         val highlights = highlightKeys.mapNotNull { scope[it] }
         if (scrim) {
-            TutorialScrim()
+            TutorialScrim(alpha = accentAlpha)
             if (highlights.isNotEmpty()) {
                 Box(modifier = Modifier.fillMaxSize().clipToHighlights(highlights)) { scope.content(false) }
             }
@@ -164,6 +148,21 @@ fun TutorialSpotlight(
                     .alpha(accentAlpha),
             )
         }
+
+        // 탭 판은 **맨 위**다. 지도(`AndroidView`)가 터치를 통째로 먹는 걸 막고, 동시에 "어디를
+        // 눌러야 넘어가는지"를 한 자리에서 정한다 — 다시 그린 강조 대상이 자기 clickable로 탭을
+        // 받으면 그 규칙이 두 군데로 갈라진다(TU_05의 요약 줄처럼 링 밖인데 밝은 영역이 있다).
+        //
+        // **받는 자리는 링이 걸린 사각형**이다(= 금색이 걸린 그 대상). 링이 없는 단계(TU_04·TU_06·
+        // TU_07)는 가리킬 대상이 없으니 화면 전체가 받는다.
+        val tapTarget = ringKey?.let { scope[it] }
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .pointerInput(onTap, tapTarget) {
+                    detectTapGestures { offset -> if (tapTarget?.contains(offset) != false) onTap() }
+                },
+        )
 
         val anchor = bubbleTarget ?: bubbleKey?.let { scope[it] }
         if (anchor != null && containerWidthPx > 0) {
