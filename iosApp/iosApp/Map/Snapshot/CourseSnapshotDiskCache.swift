@@ -17,7 +17,8 @@ enum CourseSnapshotDiskCache {
     /// 3 — "새로 탐험한 길"에 글로우를 그리기 시작(`effect/glow-gold-strong`).
     /// 4 — 카메라를 **보이는 칸**에 맞추기 시작(출처 표기 띠를 잘라 내는 만큼 bounds를 미리 벌린다).
     /// 5 — 출발·도착 점을 **보이는 지름 = 높이의 8%**로(클램프 제거).
-    private static let iosRenderVersion = 5
+    /// 6 — 출처 표기 띠를 22 → 44로 넉넉히 잘라 냄(22로는 카드 바닥에 글자가 걸쳤다).
+    private static let iosRenderVersion = 6
 
     static func fileName(
         request: SnapshotRequest,
