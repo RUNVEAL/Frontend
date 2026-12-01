@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- TU_01~TU_06 하단. 누르면 "봤다"로 적고 홈으로 간다 — 끝까지 본 것과 같은 처리다. -->
+    <string name="tutorial_skip">튜토리얼 건너뛰기</string>
+    <!-- TU_07 하단. 건너뛰기와 하는 일이 같고 버튼 모양만 다르다(금색 주 버튼). -->
+    <string name="tutorial_start">시작하기</string>
+
+    <!-- 지도는 늘 성수동을 본다. 사용자의 실제 위치와 무관한 고정 값이다. -->
+    <string name="tutorial_dong_name">성수동</string>
+    <!-- TU_01~TU_04의 꼬리표. 아직 "내 동네"로 정해지기 전이다. -->
+    <string name="tutorial_tag_current_location">현위치</string>
+    <!-- TU_05 이후의 꼬리표. -->
+    <string name="tutorial_tag_my_dong">내 동네</string>
+
+    <string name="tutorial_tab_home">홈</string>
+    <string name="tutorial_tab_course">내 코스</string>
+    <string name="tutorial_tab_record">기록</string>
+    <string name="tutorial_tab_my">MY</string>
+
+    <string name="tutorial_bubble_home">달린 길만큼 동네가 밝혀져요\n먼저 코스를 만들어볼까요?</string>
+    <!-- %1$d 는 TutorialExploreRates.stages[0] 의 탐험률(시안 4%). -->
+    <string name="tutorial_bubble_dong_toggle">달린만큼 탐험률이 %1$d%% 올랐어요\n동네 단위도 확인해볼까요?</string>
+    <!-- TU_02 코스 만들기 패널에 들어가는 고정 값. 앱의 기본값과 같은 문구다. -->
+    <string name="tutorial_make_course_title">코스 만들기</string>
+    <string name="tutorial_make_course_end">출발지로 돌아오기</string>
+    <string name="tutorial_make_course_distance">5km</string>
+    <string name="tutorial_bubble_make_course">안 가본 길 위주로\n5km 코스를 추천받아 보세요</string>
+
+    <!-- TU_03 추천 코스 결과. 앱의 결과 화면(B1)과 같은 문구·같은 조건이다. -->
+    <string name="tutorial_course_recommend_title">추천 코스</string>
+    <!-- %1$s 는 코스 id("A"/"B"/"C") — 앱 결과 화면의 "코스 %1$s"와 같은 조합이다. -->
+    <string name="tutorial_course_name">코스 %1$s</string>
+    <string name="tutorial_course_tag_park">공원</string>
+    <string name="tutorial_course_tag_riverside">하천길</string>
+    <!-- 카드 수치의 단위 — 앱 결과 화면(CourseRecommendResultViewModel)이 쓰는 것과 같은 글자다. -->
+    <string name="tutorial_course_unit_km">km</string>
+    <string name="tutorial_course_unit_minute">분</string>
+    <string name="tutorial_course_unit_meter">m</string>
+    <string name="tutorial_my_location_content_description">내 위치</string>
+    <string name="tutorial_bubble_course_recommend">새 길로만 된 5.2km 코스예요\n코스 A로 바로 달려볼까요?</string>
+
+    <!-- TU_04 러닝 중. 시안 8컷 내내 고정인 값이다 — 자라는 건 지도 위 금색 선뿐이다. -->
+    <string name="tutorial_run_distance">0.00</string>
+    <string name="tutorial_run_elapsed">00:00</string>
+    <string name="tutorial_run_pace">0\'00″</string>
+    <string name="tutorial_run_new_road_value">0.0</string>
+    <string name="tutorial_run_remaining_distance">5.2</string>
+
+    <string name="tutorial_bubble_running_start">화면을 터치해\n직접 만든 코스를 보며 달려보세요</string>
+    <string name="tutorial_bubble_running_done">오늘 달린 새로운 길은\n노란색으로 표시돼요</string>
+    <!-- 말풍선 안에서 이 토막만 굵게 그린다(시안 TU_04). 위 문구에 그대로 들어 있어야 한다. -->
+    <string name="tutorial_bubble_running_done_bold">새로운 길</string>
+
+    <string name="tutorial_bubble_explore_rate">달린 길이 늘어날수록\n동네가 점점 더 밝아져요</string>
+
+    <!-- TU_07 마무리 카드. 말풍선이 아니라 가운데에 서는 카드다. -->
+    <string name="tutorial_finish_title">이제 0%에서 시작해요</string>
+    <string name="tutorial_finish_description">첫 러닝으로 우리 동네를 밝혀보세요</string>
+</resources>

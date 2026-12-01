@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -19,9 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sloth.runveal.designsystem.RunvealIcons
 import com.sloth.runveal.designsystem.component.button.RunvealButton
@@ -44,6 +47,27 @@ import com.sloth.runveal.feature.courserecommend.R
 private val MY_LOCATION_TOUCH_SIZE = 48.dp
 private val MY_LOCATION_TOUCH_INSET = 2.dp
 
+/**
+ * 출발·도착 앞에 붙는 점. 원본 SVG가 8x8이었는데 **24x24로 정규화해 두고 여기서 8dp로 그린다** —
+ * iOS 아이콘 렌더러가 viewBox를 안 읽고 24를 가정해서(RunvealIconSpec.viewBox) 8x8 SVG는 캔버스
+ * 좌상단에 1/3 크기로 찍힌다. 보이는 크기는 원본과 같다.
+ */
+private val ROUTE_DOT_SIZE = 8.dp
+
+/**
+ * [RouteSettingRow] 안에서 **라벨 글자가 시작하는 위치** — Row 바깥 변 기준이다.
+ *
+ * Row가 `padding(horizontal = space4)`를 두고, 그 안에 점([ROUTE_DOT_SIZE])이 먼저 오고,
+ * `spacedBy(space8)`로 라벨과 떨어진다. 그래서 `space4 + 8 + space8 = 20`이다.
+ *
+ * 구분선은 그 Row의 **형제**라 Row의 좌우 패딩을 물려받지 않는다 — 같은 자리에 맞추려면 이 값을
+ * 직접 들여써야 한다. **토큰에서 계산한다** — 20을 박아 두면 Row의 패딩이나 점 크기가 바뀔 때
+ * 선만 어긋난다.
+ */
+private val routeRowLabelStart: Dp
+    @Composable
+    get() = RunvealTheme.spacing.space4 + ROUTE_DOT_SIZE + RunvealTheme.spacing.space8
+
 @Composable
 fun MakeCoursePanel(
     startLocation: String,
@@ -61,6 +85,9 @@ fun MakeCoursePanel(
     selectedFilterCount: Int = 0,
     recommendEnabled: Boolean = true,
     onMyLocationClick: (() -> Unit)? = null,
+    /** "경로 추천 받기" 버튼에 얹는 수식어. 튜토리얼이 그 버튼의 화면 위 위치를 재는 데만 쓴다 —
+     * 기본값이 비어 있어 코스 만들기 화면 동작은 그대로다. */
+    recommendModifier: Modifier = Modifier,
 ) {
     val colors = RunvealTheme.colors
     val shape = RunvealTheme.shapes.radius32
@@ -70,10 +97,9 @@ fun MakeCoursePanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .background(colors.surface.default, shape)
+                .background(colors.surface.floatingAos, shape)
                 .border(1.dp, colors.border.default, shape)
                 .padding(start = 6.dp, top = RunvealTheme.spacing.space16, end = 6.dp, bottom = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space16),
         ) {
             Column(
                 modifier = Modifier
@@ -82,19 +108,40 @@ fun MakeCoursePanel(
             ) {
                 RouteSettingRow(
                     label = "출발",
+                    icon = RunvealIcons.Dot,
+                    // 출발점은 **금색으로 채운** 원이라 SVG 색(#F2E096 = gold200)을 그대로 쓴다.
+                    // 틴트로 덮지 않는 이유: 이 값에 맞는 의미 토큰이 없다. 아이콘 영역에는
+                    // primary/on-accent/tertiary뿐이고 금색이 없으며, 같은 값인 semantic은
+                    // accent.glow("글로우")와 map.road-explored·map.boundary(지도용)뿐이다.
+                    // text.accent는 gold100(#FBEFBC)으로 아예 다른 금색이다.
+                    iconTint = Color.Unspecified,
                     location = startLocation,
                     locationColor = colors.text.primary,
                     onClick = onStartLocationClick,
                 )
-                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.border.default))
+                // 선은 **라벨 글자부터** 시작한다(점 아래로는 안 깔린다) — 왼쪽 끝을 "출발"/"도착"
+                // 글자 시작점에 맞춘다. 오른쪽은 그대로 끝까지다(chevron 끝).
+                Box(
+                    modifier = Modifier
+                        .padding(start = routeRowLabelStart)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(colors.border.default),
+                )
                 RouteSettingRow(
                     label = "도착",
+                    icon = RunvealIcons.EmptyDot,
+                    // 도착점은 **테두리만 있는** 원이다 — SVG의 #F4EEEA가 곧 icon.primary(neutral50)라
+                    // 값이 같고, 아이콘 색은 토큰으로 두는 게 이 저장소 방식이다.
+                    iconTint = colors.icon.primary,
                     location = endLocation,
                     locationColor = if (endLocationIsDefault) colors.text.secondary else colors.text.primary,
                     onClick = onEndLocationClick,
                 )
             }
 
+            // 도착 줄과 칩 사이를 따로 띄우지 않는다 — [RouteSettingRow]가 아래로 16을 이미 갖고
+            // 있어서, 여기서 또 띄우면 보이는 간격이 32가 된다(시안은 16).
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -115,6 +162,8 @@ fun MakeCoursePanel(
                 )
             }
 
+            Spacer(Modifier.height(RunvealTheme.spacing.space16))
+
             RunvealButton(
                 label = "경로 추천 받기",
                 onClick = onRecommendClick,
@@ -122,6 +171,7 @@ fun MakeCoursePanel(
                 size = RunvealButtonSize.L,
                 fillWidth = true,
                 enabled = recommendEnabled,
+                modifier = recommendModifier,
             )
         }
 
@@ -164,7 +214,14 @@ private fun MakeCoursePanelPreview() {
 }
 
 @Composable
-private fun RouteSettingRow(label: String, location: String, locationColor: Color, onClick: () -> Unit) {
+private fun RouteSettingRow(
+    label: String,
+    icon: ImageVector,
+    iconTint: Color,
+    location: String,
+    locationColor: Color,
+    onClick: () -> Unit,
+) {
     val colors = RunvealTheme.colors
 
     Row(
@@ -175,6 +232,13 @@ private fun RouteSettingRow(label: String, location: String, locationColor: Colo
         horizontalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space8),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            // SVG에도 색이 박혀 있지만 쓰는 자리에서 토큰으로 덮는다 — 이 저장소 방식이고 iOS도 같다.
+            tint = iconTint,
+            modifier = Modifier.size(ROUTE_DOT_SIZE),
+        )
         Text(
             label,
             style = RunvealTheme.typography.bodyMRegular,
@@ -193,7 +257,7 @@ private fun RouteSettingRow(label: String, location: String, locationColor: Colo
         Icon(
             imageVector = RunvealIcons.Chevron,
             contentDescription = null,
-            tint = colors.icon.tertiary,
+            tint = colors.icon.primary,
             modifier = Modifier.size(16.dp),
         )
     }

@@ -82,6 +82,7 @@ fun MyScreen(
     onLoggedOut: () -> Unit,
     onTermsItemClick: (TermsPolicyItem) -> Unit,
     onImportRecordsClick: () -> Unit,
+    onReplayTutorialClick: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: MyViewModel = viewModel(),
 ) {
@@ -176,7 +177,10 @@ fun MyScreen(
                         onImportRecordsClick = onImportRecordsClick,
                         onIntent = viewModel::onIntent,
                     )
-                    TermsPolicySection(onItemClick = onTermsItemClick)
+                    AppInfoSection(
+                        onItemClick = onTermsItemClick,
+                        onReplayTutorialClick = onReplayTutorialClick,
+                    )
                     // TODO(로그인 도입): 로그인 없이 나가는 1차 출시에서는 계정 섹션(로그아웃·회원
                     //  탈퇴)을 숨긴다 — 로그인한 적이 없으니 할 수 있는 게 없다. 로그인을 켤 때
                     //  이 줄을 되살리면 된다(AccountSection은 지우지 않고 그대로 뒀다).
@@ -271,16 +275,23 @@ private fun SettingsSection(
 }
 
 /**
- * 약관 및 정책 — 마이페이지 안에 바로 펼친다(시안). 문서는 아직 열 수 없어서 눌러도 안내 토스트만
- * 뜬다 — 약관 목록 API(`docs/api/API.md` §3.8)가 붙으면 받아 온 URL을 여는 자리다.
+ * 앱 정보 — 튜토리얼 다시 보기, 약관, 앱 버전. 약관은 마이페이지 안에 바로 펼친다(시안). 문서는
+ * 아직 열 수 없어서 눌러도 안내 토스트만 뜬다 — 약관 목록 API(`docs/api/API.md` §3.8)가 붙으면
+ * 받아 온 URL을 여는 자리다.
  */
 @Composable
-private fun TermsPolicySection(onItemClick: (TermsPolicyItem) -> Unit) {
+private fun AppInfoSection(onItemClick: (TermsPolicyItem) -> Unit, onReplayTutorialClick: () -> Unit) {
     val context = LocalContext.current
     val versionName = remember(context) { context.appVersionName() }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        RunvealSectionHeader(title = stringResource(R.string.terms_policy_title))
+        RunvealSectionHeader(title = stringResource(R.string.app_info_title))
+        // 첫 줄 — 온보딩이 빠진 뒤로 앱 사용법을 다시 보는 유일한 길이다.
+        RunvealListItem(
+            title = stringResource(R.string.app_info_tutorial_replay),
+            onClick = onReplayTutorialClick,
+            trailing = RunvealListItemTrailing.Chevron,
+        )
         TermsPolicyItem.entries.forEach { item ->
             RunvealListItem(
                 title = stringResource(item.labelRes),

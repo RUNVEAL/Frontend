@@ -59,6 +59,10 @@
     <string name="import_records_empty_description">Health Connect에 경로가 있는 러닝 기록이 없어요.\n첫 코스를 만들어 직접 달려보세요.</string>
     <string name="import_records_empty_go_home">홈으로</string>
 
+    <!-- 마이페이지 섹션 머리. 약관뿐 아니라 튜토리얼 다시 보기·앱 버전도 들어 있어 "앱 정보"다.
+         아래 terms_policy_title은 약관 목록 화면(TermsPolicyScreen)의 앱바 제목이라 그대로 둔다. -->
+    <string name="app_info_title">앱 정보</string>
+    <string name="app_info_tutorial_replay">튜토리얼 다시 보기</string>
     <string name="terms_policy_title">약관 및 정책</string>
     <string name="terms_policy_service">서비스 이용약관</string>
     <string name="terms_policy_privacy">개인정보 처리방침</string>

@@ -66,5 +66,22 @@ private fun RunvealShadow.toComposeShadow() = Shadow(
  */
 fun Modifier.runvealGlass(shape: Shape): Modifier =
     this
+        .background(DefaultRunvealColors.surface.floatingAos, shape)
+        .border(1.dp, DefaultRunvealColors.border.subtle, shape)
+
+/**
+ * **Secondary·Danger 버튼 전용** 배경(`effect.glass.fallback-surface`, #272626 85% + border.subtle).
+ *
+ * 사용자 규칙이 **"표시된 면의 배경만 바꾸고 그 안의 버튼·칩 같은 내부 컴포넌트는 그대로"**라서
+ * 떠 있는 면([runvealGlass])과 갈라 뒀다. 이 버튼들은 바텀시트·다이얼로그 **안**에도 나오는데,
+ * 불투명 `surface/floating-aos`(#202020)로 바꾸면 시트 면(`surface.raised` #272626)**보다
+ * 어두워진다.**
+ *
+ * 쓰는 토큰 이름이 `fallback-surface`지만 **OS 버전 분기가 아니다** — Android는 버전과 무관하게
+ * 뒤를 흐릴 수 없어서 그 "fallback"이 유일한 길이었고, 떠 있는 면이 전용 토큰으로 떠난 뒤
+ * **이 버튼 배경으로만 남았다.** 토큰 이름은 디자이너 소관이라 그대로 둔다.
+ */
+fun Modifier.runvealGlassLegacy(shape: Shape): Modifier =
+    this
         .background(RunvealEffects.glassFallbackSurface, shape)
         .border(1.dp, DefaultRunvealColors.border.subtle, shape)

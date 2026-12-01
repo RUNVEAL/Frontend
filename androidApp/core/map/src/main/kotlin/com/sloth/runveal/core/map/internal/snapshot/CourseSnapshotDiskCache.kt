@@ -16,6 +16,15 @@ internal object CourseSnapshotDiskCache {
     private const val ROOT_DIR = "course_snapshots"
     private const val WEBP_QUALITY = 90
 
+    /**
+     * **Android에서만** 그림이 바뀔 때 올리는 번호. 공용 [SnapshotConfig.STYLE_VERSION]을 올리면
+     * iOS 캐시 키에도 그 값이 들어가서(`CourseSnapshotDiskCache.swift`) 아무 상관 없는 iOS 그림까지
+     * 버리게 된다 — iOS도 같은 이유로 `iosRenderVersion`을 따로 둔다.
+     *
+     * 1 = 2색 경로의 금색 구간에 번짐(글로우)을 넣은 버전.
+     */
+    private const val ANDROID_RENDER_VERSION = 1
+
     fun file(context: Context, request: SnapshotRequest, widthPx: Int, heightPx: Int, pixelRatio: Float): File =
         File(rootDir(context), fileName(request, widthPx, heightPx, pixelRatio))
 
@@ -48,7 +57,7 @@ internal object CourseSnapshotDiskCache {
     private fun rootDir(context: Context): File = File(context.filesDir, ROOT_DIR)
 
     private fun fileName(request: SnapshotRequest, widthPx: Int, heightPx: Int, pixelRatio: Float): String =
-        "${request.cacheKeyBase()}_${SnapshotConfig.STYLE_VERSION}_${widthPx}x${heightPx}@$pixelRatio.webp"
+        "${request.cacheKeyBase()}_${SnapshotConfig.STYLE_VERSION}r${ANDROID_RENDER_VERSION}_${widthPx}x${heightPx}@$pixelRatio.webp"
 
     private fun webpFormat(): Bitmap.CompressFormat =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

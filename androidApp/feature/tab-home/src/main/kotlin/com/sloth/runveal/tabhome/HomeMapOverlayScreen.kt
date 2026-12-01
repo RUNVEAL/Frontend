@@ -15,12 +15,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sloth.runveal.core.map.DongOverlayHolder
 import com.sloth.runveal.core.map.LocalMapState
+import com.sloth.runveal.core.map.MapOverlayLevel
 import com.sloth.runveal.dong.DongExploreRate
-import com.sloth.runveal.map.MapConfig
 import com.sloth.runveal.network.dong.CurrentDongHolder
 import com.sloth.runveal.feature.tabhome.R
-import com.sloth.runveal.tabhome.component.HomeMapOverlay
-import com.sloth.runveal.tabhome.component.TOGGLE_INDEX_UNEXPLORED
+import com.sloth.runveal.tabhome.component.TOGGLE_INDEX_ROAD
 import com.sloth.runveal.tabhome.component.ZoomedInMapOverlay
 
 /**
@@ -43,34 +42,44 @@ internal fun HomeMapOverlayScreen(
     // 바뀌면서 여기로 돌아온다(배너는 다른 모듈이라 이 ViewModel을 직접 못 부른다).
     val retryRequests by CurrentDongHolder.retryRequests.collectAsStateWithLifecycle()
     LaunchedEffect(retryRequests) { viewModel.loadCurrentDong(context) }
-    val isZoomedIn = mapState.currentZoom >= MapConfig.ZOOM_IN_THRESHOLD
-    var selectedToggleIndex by remember { mutableIntStateOf(0) }
+    // 패널은 줌과 무관하게 한 가지(줌인 모양)다 — 줌으로 갈리던 분기를 없앴다.
+    //
+    // 기본은 **길 단위**다 — 사양서 제목이 "A3-1 홈 · 길 단위 (기본)"이고 진입 경로(내 동네 중심
+    // 줌 16)도 길 단위 기준이다. 그래서 앱을 열면 바로 길 단위 줌 범위(12~19)가 걸린다.
+    var selectedToggleIndex by remember { mutableIntStateOf(TOGGLE_INDEX_ROAD) }
+
+    // 하단 GNB "홈"을 누르면 보기 단위도 길 단위로 되돌린다 — 요청은 Map Shell(feature:home)이
+    // mapState로 올리고(토글 상태는 이 화면이 들고 있어서 직접 못 바꾼다), 여기서 받아 맞춘다.
+    LaunchedEffect(mapState.roadScaleResetRequestId) {
+        if (mapState.roadScaleResetRequestId == 0) return@LaunchedEffect
+        selectedToggleIndex = TOGGLE_INDEX_ROAD
+    }
 
     // 카메라가 멈출 때마다 지도 가운데 동을 다시 묻는다 — mapState.currentCenter는 멈출 때만
-    // 바뀌므로(OnCameraIdle) 끌고 있는 동안에는 요청이 나가지 않는다. 줌인·줌아웃 두 패널이 모두
-    // 이 값을 쓰므로 줌 상태를 가리지 않는다.
+    // 바뀌므로(OnCameraIdle) 끌고 있는 동안에는 요청이 나가지 않는다.
     LaunchedEffect(mapState.currentCenter) {
         viewModel.loadCenterDong(mapState.currentCenter)
     }
 
     // 지도 라벨도 같은 동을 "메인"으로 크게 그린다 — 패널 이름과 지도에서 도드라지는 동이 달라지면
-    // 어디를 보고 있는지 헷갈린다. 줌인에서는 동 라벨 자체가 안 보이므로 비워 둔다.
+    // 어디를 보고 있는지 헷갈린다. 길 단위로 보는 동안은 동 라벨 자체가 안 보여서 쓰이지 않는다.
     DisposableEffect(state.centerDongCode) {
         mapState.mainDongCode = state.centerDongCode
         onDispose { mapState.mainDongCode = null }
     }
 
-    // "안 가본 길"을 고른 동안만 베이스 지도 도로를 강조한다 — 줌 아웃되거나 이 화면을 벗어나면 원래대로.
-    val unexploredRoadFocus = isZoomedIn && selectedToggleIndex == TOGGLE_INDEX_UNEXPLORED
-    DisposableEffect(unexploredRoadFocus) {
-        mapState.unexploredRoadFocus = unexploredRoadFocus
-        onDispose { mapState.unexploredRoadFocus = false }
+    // 토글이 지도 보기 단위를 정한다 — 줌은 더 이상 관여하지 않는다. 이 화면을 벗어나면 null로
+    // 되돌려서 다른 지도 화면(러닝·코스 추천)이 예전처럼 줌으로 판단하게 둔다.
+    val overlayLevel = if (selectedToggleIndex == TOGGLE_INDEX_ROAD) MapOverlayLevel.Road else MapOverlayLevel.Dong
+    DisposableEffect(overlayLevel) {
+        mapState.overlayLevel = overlayLevel
+        onDispose { mapState.overlayLevel = null }
     }
 
     // 시군구 없이 행정동만 — 지도 위 한 줄짜리 자리라 짧은 쪽이 읽기 좋다.
     // 아직 못 받았으면(위치 권한 없음·서비스 지역 밖·일시 오류) 대체 문구를 쓴다.
     //
-    // 줌인·줌아웃 둘 다 **지도 가운데 보이는 동**([HomeMapOverlayState.centerDongName])을 쓴다 —
+    // 보기 단위와 무관하게 **지도 가운데 보이는 동**([HomeMapOverlayState.centerDongName])을 쓴다 —
     // 지도를 끌어 다른 동네를 둘러보는 게 목적이라, 어느 줌에서든 화면에 보이는 곳의 이름이 맞다.
     // 내가 서 있는 동은 이제 꼬리표가 "현위치"인지 가리는 데만 쓴다([HomeMapOverlayState.dongCode]).
     val centerLocationName = state.centerDongName ?: stringResource(R.string.home_map_current_location)
@@ -86,30 +95,29 @@ internal fun HomeMapOverlayScreen(
     val exploredKm = dongCode?.let { overlayBundle?.walkedLengthsByDong?.get(it) }?.div(1000.0) ?: 0.0
     val totalKm = dongCode?.let { overlayBundle?.totalLengthsByDong?.get(it) }?.div(1000.0) ?: 0.0
 
-    if (!isZoomedIn) {
-        HomeMapOverlay(locationName = centerLocationName, modifier = modifier.fillMaxSize())
-    } else {
-        // TODO: 동 상세 진입(onDongClick) 추가 예정.
-        ZoomedInMapOverlay(
-            dongName = centerLocationName,
-            // 줌아웃 요약 카드와 같은 기준 — 지도 가운데 동이 탐험률 최고면 "내 동네", 지금 서 있는
-            // 동이면 "현위치", 그 밖(끌어서 둘러보는 동네)이면 안 붙인다.
-            tagLabel = when (state.centerDongCode) {
-                null -> null
-                topExploredDongCode -> stringResource(R.string.home_zoomed_in_tag_my_dong)
-                state.dongCode -> stringResource(R.string.home_zoomed_in_tag_current_location)
-                else -> null
-            },
-            ratePercent = ratePercent,
-            exploredKm = exploredKm,
-            totalKm = totalKm,
-            selectedToggleIndex = selectedToggleIndex,
-            onToggleSelect = { selectedToggleIndex = it },
-            onDongClick = {},
-            onCreateCourseClick = onCreateCourseClick,
-            onRunStartClick = onRunStartClick,
-            onMyLocationClick = mapState::recenterToCurrentLocation,
-            modifier = modifier.fillMaxSize(),
-        )
-    }
+    // 줌아웃 전용 패널(HomeMapOverlay)은 더 쓰지 않는다 — 패널을 줌인 모양 하나로 통일했다.
+    // 그 컴포저블은 지우지 않고 남겨 뒀다(호출만 끊었다).
+    //
+    // TODO: 동 상세 진입(onDongClick) 추가 예정.
+    ZoomedInMapOverlay(
+        dongName = centerLocationName,
+        // 줌아웃 요약 카드와 같은 기준 — 지도 가운데 동이 탐험률 최고면 "내 동네", 지금 서 있는
+        // 동이면 "현위치", 그 밖(끌어서 둘러보는 동네)이면 안 붙인다.
+        tagLabel = when (state.centerDongCode) {
+            null -> null
+            topExploredDongCode -> stringResource(R.string.home_zoomed_in_tag_my_dong)
+            state.dongCode -> stringResource(R.string.home_zoomed_in_tag_current_location)
+            else -> null
+        },
+        ratePercent = ratePercent,
+        exploredKm = exploredKm,
+        totalKm = totalKm,
+        selectedToggleIndex = selectedToggleIndex,
+        onToggleSelect = { selectedToggleIndex = it },
+        onDongClick = {},
+        onCreateCourseClick = onCreateCourseClick,
+        onRunStartClick = onRunStartClick,
+        onMyLocationClick = mapState::recenterToCurrentLocation,
+        modifier = modifier.fillMaxSize(),
+    )
 }

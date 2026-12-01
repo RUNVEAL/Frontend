@@ -100,9 +100,10 @@ class MyViewModel : MviViewModel<MyIntent, MyState, MyEffect>(
     }
 
     /**
-     * "탐험한 동"은 지도가 빛나는 기준과 같은 [DongExploreRate.percents]를 쓴다 — 탐험률이 0%보다
-     * 큰 동의 개수다. 여기서 따로 세면 지도에는 3개가 빛나는데 마이페이지엔 5개라고 적히는 식으로
-     * 어긋난다. 구간 인덱스를 아직 안 들여온 동(분모 없음)은 양쪽 모두에서 빠진다.
+     * "탐험한 동"은 지도가 빛나는 기준과 같은 [DongExploreRate.percents]를 쓴다 — **한 걸음이라도
+     * 달린 동**의 개수다([DongExploreRate.percentOf]가 그런 동을 1%로 올리므로, 0%로 남는 건 아예
+     * 안 달린 동뿐이다). 여기서 따로 세면 지도에는 3개가 빛나는데 마이페이지엔 5개라고 적히는
+     * 식으로 어긋난다. 구간 인덱스를 아직 안 들여온 동(분모 없음)은 양쪽 모두에서 빠진다.
      */
     private suspend fun loadRunningSummary() = withContext(Dispatchers.IO) {
         val exploredDongCount = DongExploreRate.percents(
