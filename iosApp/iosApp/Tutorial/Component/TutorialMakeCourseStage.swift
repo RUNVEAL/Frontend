@@ -9,8 +9,15 @@ import SwiftUI
  고정이다: 출발 "현위치", 도착 "출발지로 돌아오기", 5km, "안 가본 길 우선" 켜짐, 필터 없음.
  누르는 곳은 전부 [onTap]이라 어디를 눌러도 다음 단계로 간다.
 
- **링이 없다.** 다시 그려지는 게 금색 버튼이라 그 자체로 충분히 밝다(시안에도 링 노드가 없다) —
- 그래서 `ringKey`를 주지 않는다(Android TU_02도 같다).
+ **링이 있다 — 시안에는 없지만 넣었다**(2026-12-01 사용자 결정). 시안 TU_02는 금색 버튼을 다시
+ 그리는 것만으로 끝내는데, 사용자 기준은 "**말풍선이 누르라고 가리키는 버튼에는 금색 테두리 +
+ 글로우가 함께 있어야 한다**"다(TU_01·TU_03·TU_05에는 시안에도 링이 있다). 모양은 버튼과 같은
+ 알약이라 `ringCornerRadius`를 주지 않는다 — `TutorialHighlightRing`의 기본값이 **짧은 변의 절반**
+ 이고, 버튼이 `RunvealShapes.full`이라 그게 같은 알약이 된다. 바깥 1은 TU_03 카드와 같은 규칙이다.
+
+ ⚠ **두 가지는 Android 실기 판정 대기다**(그쪽이 보고 값을 넘긴다 — 기기 확인을 못 하는 쪽이 먼저
+ 정하면 어긋난다): 금색 채움 버튼 위의 금색 테두리가 묻히는지(묻히면 글로우만 남기거나 테두리를
+ 한 톤 밝게), 그리고 TU_01 아이콘 원의 글로우 세기.
  */
 struct TutorialMakeCourseStage: View {
     /// 화면이 들고 있는 **하나뿐인** 지도 — 무대는 카메라만 맞춘다(`TutorialScreen.mapState`).
@@ -21,6 +28,9 @@ struct TutorialMakeCourseStage: View {
         TutorialSpotlight(
             stage: { stageContent },
             highlightKeys: [TutorialAnchors.recommend],
+            ringKey: TutorialAnchors.recommend,
+            // 반경은 주지 않는다 — 기본값(짧은 변의 절반)이 버튼의 알약과 같은 모양이다.
+            ringOutset: 1,
             bubbleText: TutorialStrings.bubbleMakeCourse,
             bubbleKey: TutorialAnchors.recommend
         )
