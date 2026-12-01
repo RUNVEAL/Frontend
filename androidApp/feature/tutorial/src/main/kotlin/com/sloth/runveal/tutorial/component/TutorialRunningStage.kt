@@ -1,17 +1,19 @@
 package com.sloth.runveal.tutorial.component
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,11 +21,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
@@ -35,9 +38,6 @@ import com.sloth.runveal.core.map.MapLayers
 import com.sloth.runveal.core.map.RecommendedRoute
 import com.sloth.runveal.core.map.buildRecommendedRouteGeoJson
 import com.sloth.runveal.core.map.buildVisitedRoadGeoJson
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import com.sloth.runveal.designsystem.RunvealIcons
 import com.sloth.runveal.designsystem.component.button.RunvealRunPauseButton
 import com.sloth.runveal.designsystem.component.map.RunvealMapMarker
 import com.sloth.runveal.designsystem.component.map.RunvealMapMarkerType
@@ -51,16 +51,17 @@ import com.sloth.runveal.running.contract.RecordingPhase
 import com.sloth.runveal.running.contract.RecordingState
 import com.sloth.runveal.tutorial.TutorialCourse
 import com.sloth.runveal.tutorial.contract.TutorialPlayback
+import com.sloth.runveal.core.map.R as MapR
 
 /**
- * 진행 방향 화살표가 도는 칸. 가운데 파란 점(18) 위아래로 `틈 2 + 삼각형 13`씩이라 48이다 —
- * 이 칸을 통째로 돌리면 삼각형이 점 둘레를 돌고 점은 원이라 도는 게 안 보인다(시안 구성 그대로).
+ * 방향 화살표가 도는 칸 — **앱이 쓰는 그림 그대로**다.
+ *
+ * `map_location_bearing`은 56dp 캔버스 위쪽에 화살표를 올려 둔 벡터이고, MapLibre는 그걸 위치 점
+ * **중심에 놓고 중심을 축으로** 돌린다([CurrentLocationLayer][com.sloth.runveal.core.map]). 그래서
+ * 여기서도 56 칸을 통째로 돌리면 러닝 화면과 같은 그림이 나온다 — 크기·띄운 높이·기울기 보정이
+ * 전부 그 파일 안에 들어 있어 따로 맞출 값이 없다.
  */
-private val RUN_MARKER_BOX = 48.dp
-
-/** 시안의 방향 삼각형 크기(Polygon 2). */
-private val RUN_ARROW_WIDTH = 16.dp
-private val RUN_ARROW_HEIGHT = 13.dp
+private val RUN_MARKER_BOX = 56.dp
 
 /** 현위치 점의 보이는 지름 — 말풍선 간격의 기준이다(`RunvealMapMarker`의 Current와 같은 값). */
 private val RUN_DOT_SIZE = 18.dp
@@ -257,17 +258,12 @@ fun TutorialRunningStage(
 @Composable
 private fun RunHeadMarker(bearingDegrees: Float, modifier: Modifier = Modifier) {
     Box(modifier = modifier.size(RUN_MARKER_BOX), contentAlignment = Alignment.Center) {
-        Box(
+        Image(
+            // 러닝 화면이 쓰는 그 벡터다 — 직접 조립하지 않는다. 색을 품은 벡터라 tint도 주지 않는다.
+            painter = painterResource(MapR.drawable.map_location_bearing),
+            contentDescription = null,
             modifier = Modifier.matchParentSize().rotate(bearingDegrees),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Icon(
-                imageVector = RunvealIcons.Polygon2,
-                contentDescription = null,
-                tint = RunvealTheme.colors.icon.primary,
-                modifier = Modifier.size(width = RUN_ARROW_WIDTH, height = RUN_ARROW_HEIGHT),
-            )
-        }
+        )
         RunvealMapMarker(type = RunvealMapMarkerType.Current)
     }
 }
