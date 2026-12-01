@@ -131,4 +131,13 @@ enum TutorialBottomLift {
     static let home: CGFloat = 40
     /// 코스 만들기 패널(TU_02).
     static let makeCoursePanel: CGFloat = 54
+
+    /**
+     TU_03 코스 카드 줄·TU_04 러닝 패널 — **시안이 이 두 화면의 값은 따로 적어 두지 않았다.**
+
+     둘 다 코스 만들기 패널과 같은 "화면 아래에 붙는 패널"이라 그 값을 그대로 쓴다. 지어내지
+     않으려고 이미 시안에서 읽은 값을 가리키는 쪽을 택했다 — 홈 40 ↔ 패널 54가 손으로 놓은
+     값이었으니, 이 두 화면의 시안 수치가 확인되면 각각으로 갈라 둔다.
+     */
+    static let bottomPanel: CGFloat = makeCoursePanel
 }

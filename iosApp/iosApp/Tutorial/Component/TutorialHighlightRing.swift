@@ -22,14 +22,28 @@ struct TutorialHighlightRing: View {
     /// 강조할 대상의 크기 — 레이아웃에서 **재서** 넘긴다. 시안 비율을 박지 않는다.
     let size: CGSize
 
+    /**
+     모서리 반경 — `nil`이면 알약이다(위 표의 TU_01·TU_05).
+
+     **TU_03은 알약이 아니다**: 강조 대상이 코스 카드라 시안도 카드와 같은 라운드 사각으로
+     그렸다. 그래서 모양을 고르는 대신 반경만 받는다 — `Capsule`과 `RoundedRectangle`은 타입이
+     달라 하나의 `some InsettableShape`로 돌려줄 수 없고, 반경을 **짧은 변의 절반**으로 두면
+     `RoundedRectangle` 하나로 알약(정사각형이면 원)이 그대로 나온다.
+     */
+    var cornerRadius: CGFloat?
+
+    /// 대상 **바깥으로** 더 벌릴 양. 시안이 대상 사각형보다 크게 그린 자리에 쓴다(TU_03은 1 —
+    /// 카드가 이미 자기 테두리를 갖고 있어서 링이 그 위에 겹치면 두 겹으로 보인다).
+    var outset: CGFloat = 0
+
     /// 선 두께. 시안 `border-2`.
     private static let lineWidth: CGFloat = 2
 
     var body: some View {
-        Capsule()
+        RoundedRectangle(cornerRadius: cornerRadius ?? min(size.width, size.height) / 2)
             // `stroke`는 경로 **가운데**를 기준으로 그려서 절반이 밖으로 나간다 — `inset`으로
-            // 들여놓아야 시안의 바깥 치수(52, 84x40)가 맞는다.
-            .inset(by: Self.lineWidth / 2)
+            // 들여놓아야 시안의 바깥 치수(52, 84x40)가 맞는다. [outset]은 그 기준을 바깥으로 민다.
+            .inset(by: Self.lineWidth / 2 - outset)
             .stroke(RunvealTheme.colors.accent.glow, lineWidth: Self.lineWidth)
             .frame(width: size.width, height: size.height)
             .runvealDropShadow(RunvealEffects.glowGoldStrong)
@@ -57,6 +71,7 @@ struct TutorialHighlightRing: View {
         VStack(spacing: 40) {
             TutorialHighlightRing(size: CGSize(width: 52, height: 52))
             TutorialHighlightRing(size: CGSize(width: 84, height: 40))
+            TutorialHighlightRing(size: CGSize(width: 240, height: 108), cornerRadius: 16, outset: 1)
         }
     }
 }

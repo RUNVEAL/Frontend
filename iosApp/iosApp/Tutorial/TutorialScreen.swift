@@ -43,7 +43,7 @@ struct TutorialScreen: View {
         .onTapGesture { advance() }
     }
 
-    /// 지금 단계의 무대. **아직 TU_02만 있다** — 나머지는 단계 이름만 띄우는 자리로 둔다.
+    /// 지금 단계의 무대. **TU_02·TU_03이 들어왔다** — 나머지는 단계 이름만 띄우는 자리로 둔다.
     ///
     /// 공용 `TutorialStep`은 Kotlin enum이라 Swift에는 **클래스로** 건너온다. `switch`의 패턴
     /// 매칭도 되지만 그건 `Equatable`을 타는 것이라 결국 같은 비교다 — 단계가 늘면 `else if`로
@@ -53,6 +53,9 @@ struct TutorialScreen: View {
         if step == .makeCourse {
             // TU_02 — 코스 만들기 패널에서 "경로 추천 받기"를 가리킨다.
             TutorialMakeCourseStage(onTap: advance)
+        } else if step == .courseRecommend {
+            // TU_03 — 추천 결과에서 코스 A 카드를 가리킨다.
+            TutorialCourseRecommendStage(onTap: advance)
         } else {
             // TODO(다음 커밋): 나머지 단계 — 지도(고정 카메라 + 주입 데이터) + 말풍선 + 강조 링.
             //  `Running`·`ExploreRate`는 그 안에서 컷을 재생한다.
@@ -109,7 +112,18 @@ enum TutorialStrings {
 
     /// TU_02 말풍선.
     static let bubbleMakeCourse = "안 가본 길 위주로\n5km 코스를 추천받아 보세요"
-    /// TU_02 거리 칩 — 시안이 박아 둔 값이다(앱에서는 사용자가 고른 거리가 온다).
+    /// TU_03 말풍선.
+    static let bubbleCourseRecommend = "새 길로만 된 5.2km 코스예요\n코스 A로 바로 달려볼까요?"
+    /// TU_03 조건 칩의 필터 개수 — 시안 고정값.
+    static let courseRecommendFilterCount = "2"
+
+    /// 코스 카드 단위 — 앱 결과 화면이 쓰는 것과 같은 문자열이다.
+    static let unitKilometer = "km"
+    static let unitMinute = "분"
+    static let unitMeter = "m"
+
+    /// 거리 칩 — 시안이 박아 둔 값이다(앱에서는 사용자가 고른 거리가 온다). TU_02 패널과 TU_03
+    /// 조건 칩이 같은 값을 쓴다.
     ///
     /// 패널에 들어가는 나머지 글자는 **앱의 기본값을 그대로 가져다 쓴다**
     /// (`CourseRecommendStrings`) — 앱이 "현위치"를 다르게 쓰기 시작하면 튜토리얼도 따라가야

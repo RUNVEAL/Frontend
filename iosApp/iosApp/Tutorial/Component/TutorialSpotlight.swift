@@ -77,6 +77,13 @@ struct TutorialSpotlight<Stage: View, Highlight: View>: View {
      */
     var showsRing = true
 
+    /// 링의 모서리 반경 — nil이면 알약이다. TU_03처럼 시안이 라운드 사각으로 그린 자리에서만 준다
+    /// (`TutorialHighlightRing.cornerRadius`).
+    var ringCornerRadius: CGFloat?
+
+    /// 링을 대상 바깥으로 벌리는 양 — TU_03 시안은 카드 **바깥 1**에 그린다.
+    var ringOutset: CGFloat = 0
+
     @State private var targetRect: CGRect?
     @State private var bubbleSize: CGSize = .zero
 
@@ -97,8 +104,12 @@ struct TutorialSpotlight<Stage: View, Highlight: View>: View {
                         .offset(x: rect.minX, y: rect.minY)
 
                     if showsRing {
-                        TutorialHighlightRing(size: rect.size)
-                            .offset(x: rect.minX, y: rect.minY)
+                        TutorialHighlightRing(
+                            size: rect.size,
+                            cornerRadius: ringCornerRadius,
+                            outset: ringOutset
+                        )
+                        .offset(x: rect.minX, y: rect.minY)
                     }
 
                     bubbleView(target: rect, stageWidth: stageGeometry.size.width)
