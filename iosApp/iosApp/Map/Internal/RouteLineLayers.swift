@@ -65,6 +65,22 @@ enum VisitedRoadLayer {
         }
     }
 
+    /**
+     **이미 만들어진** 레이어들의 줌 하한만 다시 건다.
+
+     레이어는 소스를 만들 때 한 번만 생기므로(`MapSourceSupport.upsertShapeSource`의 `onCreate`)
+     [apply]에 넘긴 하한은 **첫 화면에서 정해진 그대로 남는다.** 같은 지도를 여러 화면이 돌려 쓰면
+     (튜토리얼이 그렇다 — TU_04가 러닝 중 규칙으로 만든 레이어를 TU_05가 물려받는다) 하한도 같이
+     바뀌어야 하므로, 동 경계가 `applyRegionSwitchZoom`으로 하는 것과 같이 매번 덮어쓴다.
+
+     nil이면 **하한을 놓는다**(0) — 줌이 아니라 보기 단위가 선을 정하는 화면이다.
+     */
+    static func applyMinimumZoom(style: MLNStyle, sourceId: String, minimumZoom: Double?) {
+        for suffix in ["-glow-outer", "-glow-mid", "-line"] {
+            style.layer(withIdentifier: sourceId + suffix)?.minimumZoomLevel = Float(minimumZoom ?? 0)
+        }
+    }
+
     private static func addLineLayer(
         style: MLNStyle,
         source: MLNShapeSource,

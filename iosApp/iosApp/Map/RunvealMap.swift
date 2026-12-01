@@ -370,19 +370,36 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
                 // 줌으로 가리지 않는다 — 홈 토글("길 단위")만이 이 선을 켜고 끈다(v2).
                 minimumZoom: nil
             )
+            // **오늘 달린 길**(이미 가본 구간 + 새 구간) — 줌 하한을 **화면이 정한다.**
+            // 러닝 중 화면은 기본값(14)을 그대로 써서 멀리 줌아웃하면 선이 숨고, 홈처럼 보기 단위가
+            // 있는 화면은 하한을 놓는다(근거는 `RunvealMapState.liveRunFollowsHomeScale`).
+            let liveRunMinimumZoom: Double? = state.liveRunFollowsHomeScale
+                ? nil
+                : RunvealMapConfig.zoomInThreshold
             VisitedRoadLayer.apply(
                 style: style,
                 sourceId: RunvealMapConfig.sourceLiveRunOld,
                 geoJson: layers[RunvealMapConfig.sourceLiveRunOld],
-                coreColor: colors.liveRunOld
+                coreColor: colors.liveRunOld,
+                minimumZoom: liveRunMinimumZoom
             )
             VisitedRoadLayer.apply(
                 style: style,
                 sourceId: RunvealMapConfig.sourceLiveRunNew,
                 geoJson: layers[RunvealMapConfig.sourceLiveRunNew],
                 coreColor: colors.liveRunNew,
-                glowColor: colors.liveRunNewGlow
+                glowColor: colors.liveRunNewGlow,
+                minimumZoom: liveRunMinimumZoom
             )
+            // 위 `apply`의 하한은 **레이어를 만들 때만** 걸린다 — 같은 지도를 쓰는 다음 화면이
+            // 다르게 판단하면 이미 있는 레이어에 다시 걸어야 한다(그쪽에 근거 적어 뒀다).
+            for sourceId in [RunvealMapConfig.sourceLiveRunOld, RunvealMapConfig.sourceLiveRunNew] {
+                VisitedRoadLayer.applyMinimumZoom(
+                    style: style,
+                    sourceId: sourceId,
+                    minimumZoom: liveRunMinimumZoom
+                )
+            }
             RecommendedRouteLayer.apply(
                 style: style,
                 sourceId: RunvealMapConfig.sourceRecommendedRoute,
