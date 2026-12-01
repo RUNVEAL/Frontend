@@ -109,6 +109,30 @@ enum TutorialTiming {
     static let runStepInterval: Duration = .milliseconds(100)
     /// 말풍선 문구가 바뀌는 단계 — 시안 2컷에 해당한다.
     static let runBubbleSwitchStep = runSteps / 8
+
+    /**
+     TU_04 **말풍선 ①을 읽을 시간** — 재생 전 대기 2초다.
+
+     [runBubbleSwitchStep](5단계 = 0.5초)만 두면 ①("화면을 터치해…")이 0.5초 만에 ②로 갈려
+     읽을 수 없다(Android가 실기에서 잡았다). 시안 컷 1A·1B는 **금색 경로가 없는 정지 컷**이라
+     비율이 아니라 **대기**가 맞다 — [startDelay]와 같은 종류다.
+
+     ```
+     대기 2000ms        ① 표시, 경로 없음     — 컷 1A·1B
+     그 뒤 40 x 100ms 성장
+       0~5단계(0.5초)   말풍선 없음           — 컷 2
+       5~40단계         ②                    — 컷 3~8
+     ```
+     */
+    static let runStartHold: Duration = .milliseconds(2000)
+
+    /**
+     TU_04가 실제로 달리는 거리 — 코스 5.2km 전부가 아니라 **앞 500m**다.
+
+     4초에 5.2km를 지나가면 한 걸음에 반 화면씩 튄다. 하단 수치가 `0.00km / 0%`로 고정인 것과도
+     맞는다 — 이 단계가 가르치는 건 "달리면 금색으로 칠해진다" 하나다.
+     */
+    static let runPreviewMeters: Double = 500
 }
 
 /*

@@ -10,11 +10,22 @@ import SwiftUI
  패널은 `RecordingScreenState()`의 **기본값 그대로**를 먹인다(그 기본값이 마침 시안 수치와 같다).
 
  재생은 `TutorialTiming` 결정을 그대로 쓴다 — 시안 8컷을 8단계로 쓰지 않고 같은 4초를
- 40단계 x 100ms로 쪼갠다. 말풍선은 5단계째에 ① → ②로 바뀐다(`runBubbleSwitchStep`).
+ 40단계 x 100ms로 쪼갠다. 그 앞에 **①을 읽을 2초 대기**(`runStartHold`)가 있고, 성장이 시작된 뒤
+ 5단계째에 ① → ②로 바뀐다(`runBubbleSwitchStep`). 달리는 거리는 코스 전부가 아니라 **앞 500m**다
+ (`runPreviewMeters`) — 4초에 5.2km를 지나가면 한 걸음에 반 화면씩 튄다.
 
- ⚠ 시안과 갈리는 두 가지: **지도가 돌지 않는다**(`RunvealMapState`에 베어링을 넘기는 길이 없다),
- **현위치 마커에 방향 삼각형이 없다**(그건 기기 나침반을 받는 지도 SDK 쪽 표시이고, 튜토리얼은
- 위치 권한을 묻기 전이라 띄울 수 없다). 카메라가 머리를 따라가 지도가 흐르는 것까지는 같다.
+ ⚠ 시안과 갈리는 셋.
+ 1. **지도가 돌지 않는다** — `RunvealMapState`에 베어링을 넘기는 길이 없다.
+ 2. **현위치 마커에 방향 삼각형이 없다** — 그건 기기 나침반을 받는 지도 SDK 쪽 표시이고,
+    튜토리얼은 위치 권한을 묻기 전이라 넣을 값이 없다.
+ 3. **말풍선 ①도 마커 위에 선다**(시안은 아래). 시안은 마커가 y=267이라 ①이 좌하단 범례 위에서
+    끝나지만, 카메라가 선 머리를 **화면 정가운데**로 가져오는 우리 구도에서는 마커가 그만큼
+    내려와 ①이 범례 칩을 덮는다. 겹침의 원인은 말풍선이 아니라 **구도 차이**고, 시안의 꼬리
+    방향은 그 구도에서 나온 결과지 규칙이 아니다. 덤으로 ①·②가 같은 자리에 서서 전환이 글자만
+    바뀌는 모양이 된다. 카메라 타깃에 bottom inset을 넣어 시안 구도를 그대로 만드는 길은
+    `core:map`을 건드려 다른 화면이 같이 흔들리므로 가지 않는다(2026-12-01 확정).
+
+ 카메라가 머리를 따라가 지도가 흐르는 것까지는 시안과 같다.
  */
 struct TutorialRunningStage: View {
     /// 재생 중인지 — `TutorialScreen`이 쥔다. 재생 중 탭하면 false가 되고, 그때 **끝 그림으로
@@ -25,6 +36,9 @@ struct TutorialRunningStage: View {
 
     /// 에셋은 뷰 인스턴스당 한 번 읽는다(`@State` 기본값).
     @State private var course = TutorialCourseAsset.firstCourse()
+    /// **달릴 구간 — 코스 앞 500m만이다**(`TutorialTiming.runPreviewMeters`). 흰 점선 안내선은
+    /// 코스 전체를 깔지만 금색 선은 이 구간 안에서만 자란다.
+    @State private var previewPoints: [LatLon] = TutorialRunningStage.previewPoints()
     /// 금색 경로가 자란 단계 — 0이면 아직 없고(시안 컷1), `runSteps`면 코스 한 바퀴다.
     @State private var grownStep = 0
     @State private var markersOwner = UUID()
@@ -60,7 +74,8 @@ struct TutorialRunningStage: View {
             return
         }
         grownStep = 0
-        try? await Task.sleep(for: TutorialTiming.startDelay)
+        // ①을 읽을 시간 — 시안 컷 1A·1B가 금색 경로 없는 정지 컷이다.
+        try? await Task.sleep(for: TutorialTiming.runStartHold)
         while !Task.isCancelled, grownStep < TutorialTiming.runSteps {
             try? await Task.sleep(for: TutorialTiming.runStepInterval)
             grownStep += 1
@@ -121,38 +136,21 @@ struct TutorialRunningStage: View {
      */
     private var bubbleLayer: some View {
         VStack(spacing: 0) {
-            Group {
-                if bubbleTailEdge == .bottom {
-                    bubble
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                        .padding(.bottom, Self.markerRadius + TutorialStyle.bubbleTailGap)
-                } else {
-                    Color.clear
-                }
-            }
-            Group {
-                if bubbleTailEdge == .top {
-                    bubble
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                        .padding(.top, Self.markerRadius + TutorialStyle.bubbleTailGap)
-                } else {
-                    Color.clear
-                }
-            }
+            // 위 절반 — 그 아래끝(= 화면 가운데)에서 마커만큼 띄워 말풍선을 붙인다.
+            bubble
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, Self.markerRadius + TutorialStyle.bubbleTailGap)
+            // 아래 절반 — 둘 다 유연한 높이라 정확히 반반으로 나뉜다.
+            Color.clear
         }
         // 안내일 뿐이라 탭을 먹지 않는다 — 화면 어디를 눌러도 진행해야 한다.
         .allowsHitTesting(false)
     }
 
-    /// 꼬리는 가운데다 — 가리키는 마커가 화면 가운데에 있다(`TutorialBubble`의 기본값).
+    /// 꼬리는 가운데 아래다 — 가리키는 마커가 화면 가운데에 있다(`TutorialBubble`의 기본값).
     private var bubble: some View {
-        TutorialBubble(text: bubbleText, tailEdge: bubbleTailEdge)
+        TutorialBubble(text: bubbleText)
             .padding(.horizontal, RunvealLayout.marginScreen)
-    }
-
-    /// ①은 마커 **아래**에 서므로 꼬리가 위(`.top`), ②는 마커 **위**에 서므로 꼬리가 아래다.
-    private var bubbleTailEdge: TutorialBubbleTailEdge {
-        showsStartBubble ? .top : .bottom
     }
 
     /// ①은 평문, ②는 `새로운 길`만 굵다 — 한 타입으로 모아 넘긴다.
@@ -178,8 +176,7 @@ struct TutorialRunningStage: View {
 
     /// 지나온 "새로 탐험한 길"(금색) — **이것만 자란다.**
     private var grownRoadLayer: [String: String] {
-        guard let course else { return [:] }
-        let grown = grownPoints(course)
+        let grown = grownPoints()
         return [
             RunvealMapConfig.sourceLiveRunNew: grown.count >= 2
                 ? IosRouteGeoJson.shared.lines(routes: [grown])
@@ -187,12 +184,31 @@ struct TutorialRunningStage: View {
         ]
     }
 
-    /// [grownStep]만큼 자란 앞부분. 코스가 139점이고 40단계라 한 단계에 3~4점씩 늘어난다.
-    private func grownPoints(_ course: TutorialCourse) -> [LatLon] {
-        guard grownStep > 0 else { return [] }
+    /// [grownStep]만큼 자란 앞부분 — **달릴 구간([previewPoints]) 안에서** 센다.
+    private func grownPoints() -> [LatLon] {
+        guard grownStep > 0, previewPoints.count >= 2 else { return [] }
         let ratio = Double(grownStep) / Double(TutorialTiming.runSteps)
-        let count = Int((Double(course.points.count) * ratio).rounded())
-        return Array(course.points.prefix(max(2, min(count, course.points.count))))
+        let count = Int((Double(previewPoints.count) * ratio).rounded())
+        return Array(previewPoints.prefix(max(2, min(count, previewPoints.count))))
+    }
+
+    /// 코스 앞 `TutorialTiming.runPreviewMeters`만큼을 잘라 둔다.
+    ///
+    /// 공용(`commonMain`)에 Android가 올린 `TutorialCourse.prefix(meters)`가 있지만, 그 Kotlin이
+    /// `dev`를 거쳐 iOS로 넘어오면 **이 파일의 Swift `TutorialCourse`와 이름이 겹친다** — 그때
+    /// `TutorialCourse.swift`의 파싱을 걷어내고 공용 타입을 쓰면서 이 함수도 같이 지운다.
+    private static func previewPoints() -> [LatLon] {
+        guard let points = TutorialCourseAsset.firstCourse()?.points, points.count >= 2 else { return [] }
+        var result: [LatLon] = []
+        var total: Double = 0
+        for point in points {
+            if let last = result.last {
+                total += IosGeo.shared.distanceMeters(from: last, to: point)
+            }
+            result.append(point)
+            if total >= TutorialTiming.runPreviewMeters { break }
+        }
+        return result
     }
 
     /**
@@ -208,8 +224,7 @@ struct TutorialRunningStage: View {
     }
 
     private var headPoint: LatLon? {
-        guard let course else { return nil }
-        return grownPoints(course).last ?? course.points.first
+        grownPoints().last ?? previewPoints.first ?? course?.points.first
     }
 
     /// 카메라는 머리를 따라간다 — 시안도 마커를 화면 같은 자리에 두고 지도를 흘린다.
