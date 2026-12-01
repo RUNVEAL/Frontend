@@ -399,7 +399,7 @@ enum TutorialStrings {
     static let finishDescription = "첫 러닝으로 우리 동네를 밝혀보세요"
 
     /// TU_03 말풍선.
-    static let bubbleCourseRecommend = "새 길로만 된 5.2km 코스예요\n코스 A로 바로 달려볼까요?"
+    static let bubbleCourseRecommend = "새 길로만 된 5.1km 코스예요\n코스 A로 바로 달려볼까요?"
     /// TU_03 조건 칩의 필터 개수 — 시안 고정값.
     static let courseRecommendFilterCount = "2"
 
@@ -427,7 +427,7 @@ enum TutorialStrings {
     /// TU_04 좌상단 배지 — 시안이 `+0.0km`로 그려 뒀다(앱의 실시간 값은 소수점 두 자리다).
     static let runningNewRoadDistance = "0.0"
     /// TU_04 하단 패널 "남은 거리" — 시안 고정값. 단위는 패널이 붙인다.
-    static let runningRemainingDistance = "5.2"
+    static let runningRemainingDistance = "5.1"
 
     /// 코스 카드 단위 — 앱 결과 화면이 쓰는 것과 같은 문자열이다.
     static let unitKilometer = "km"

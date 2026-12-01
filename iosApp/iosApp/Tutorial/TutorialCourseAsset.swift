@@ -1,8 +1,8 @@
 import Foundation
 import SharedLogic
 
-/// TU_03 코스 카드에 들어가는 **시안 고정 수치** 한 벌. 서버에서 오는 값이 아니라 시안이 박아 둔
-/// 숫자라 그대로 적어 둔다(포맷은 앱의 `CourseRecommendResultViewModel`과 같다 — "5.2"+"km").
+/// TU_03 코스 카드 한 장의 내용 — **길이만 에셋에서 나오고 나머지는 시안 고정값**이다
+/// (포맷은 앱의 `CourseRecommendResultViewModel`과 같다 — "5.1"+"km").
 struct TutorialCourseCard {
     /// `코스 A`의 "A".
     let label: String
@@ -42,24 +42,36 @@ enum TutorialCourseAsset {
     /**
      TU_03 카드 줄 — 시안 `Course Cards`(`3072:34558`)의 **세 장**이다(화면에는 B가 반쯤 보인다).
 
-     **셋의 수치가 같다**: 태그 공원·하천길, 5.2km, 32분, +45m, 새 길 5.2km. 시안 원본은 B의 새
-     길이 1.3km이고 C는 새 길 칸 자체가 없는데, 둘 다 `List/Course Card` 컴포넌트 **기본값
-     잔재**다(기본 이름이 "코스 A", 기본 새 길이 1.3이다). 지도에 A·B·C가 **전부 금색**으로 그려져
-     있고 튜토리얼 전제가 "한 번도 안 달림 = 전부 새 길"이므로 **셋 다 새 길 = 거리**로 둔다.
-     고도가 셋 다 +45m인 것도 기본값이지만 지어내지 않고 시안 그대로 간다(2026-12-01 확정).
+     **길이는 에셋에서 꺼낸다** — 코스를 교체하면 카드가 따라 바뀌어야 한다(2026-12-01 코스 A가
+     도로에 스냅된 선으로 바뀌면서 5.2 → 5.1이 됐다). A 5.1 / B·C 5.2로 **셋이 갈린다**. 시안은
+     셋 다 5.2인데, 같게 보이려고 에셋과 다른 숫자를 적는 건 거꾸로다.
+
+     나머지는 시안 고정값이다. 시안 원본은 B의 새 길이 1.3km이고 C는 새 길 칸 자체가 없는데, 둘 다
+     `List/Course Card` 컴포넌트 **기본값 잔재**다(기본 이름이 "코스 A", 기본 새 길이 1.3이다).
+     지도에 A·B·C가 **전부 금색**으로 그려져 있고 튜토리얼 전제가 "한 번도 안 달림 = 전부 새
+     길"이므로 **셋 다 새 길 = 거리**로 둔다. 고도가 셋 다 +45m인 것도 기본값이지만 지어내지 않고
+     시안 그대로 간다(2026-12-01 확정).
 
      **A만 Selected다** — 가운데에 와 있는 카드가 선택이라는 앱 B1 규칙과 같고, 시안도 A에만
      테두리 `accent/default`와 이름 `text/accent`를 줬다. 강조는 그 **Selected 상태 + 바깥 1의
      링** 둘 다다(시안이 그렇게 겹쳐 뒀다).
+
+     에셋을 못 읽으면 **카드도 없다**([courses]가 비어서) — 선도 없는 화면이라 카드만 남겨 두면
+     "코스가 있는데 지도에 안 그려진" 모양이 된다(Android도 코스에서 카드를 만든다).
      */
-    static let cards: [TutorialCourseCard] = ["A", "B", "C"].map { label in
-        TutorialCourseCard(
-            label: label,
+    static var cards: [TutorialCourseCard] { courses.map(card(for:)) }
+
+    /// 시간·32분·고도 +45m는 시안 고정값, 거리와 새 길은 에셋 길이다 — `"%.1f"`는 앱 B1과 같은
+    /// 포맷이다(5115m → "5.1").
+    private static func card(for course: TutorialCourse) -> TutorialCourseCard {
+        let km = String(format: "%.1f", Double(course.distanceMeters) / 1000)
+        return TutorialCourseCard(
+            label: course.id,
             tags: [CourseRecommendStrings.tagPark, CourseRecommendStrings.tagRiverside],
-            distance: "5.2",
+            distance: km,
             time: "32",
             elevation: "+45",
-            newRoad: "5.2"
+            newRoad: km
         )
     }
 }

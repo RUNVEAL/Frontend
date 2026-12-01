@@ -15,7 +15,7 @@ import SwiftUI
 
  **매 프레임 다시 그린다** — 경과 시간으로 진행도를 구해 그 거리까지의 선·마커·카메라를 한꺼번에
  갱신한다(단계로 쪼개지 않는 근거는 `TutorialTiming.runTotal`). 달리는 거리는 코스 전부가 아니라
- **앞 500m**다(`TutorialTiming.runPreviewMeters`) — 4초에 5.2km를 지나가면 한 걸음에 반 화면씩 튄다.
+ **앞 500m**다(`TutorialTiming.runPreviewMeters`) — 4초에 5.1km를 지나가면 한 걸음에 반 화면씩 튄다.
 
  ## 마커와 카메라 — 카메라를 머리에 **박고** 마커는 화면 가운데에 그린다
 
@@ -76,7 +76,7 @@ struct TutorialRunningStage: View {
     var body: some View {
         stageContent
             // 안내선과 금색 선을 **따로** 등록한다 — 한 묶음으로 두면 선이 자랄 때마다(매 프레임)
-            // 바뀌지 않은 안내선까지 139점을 다시 만들어 지도에 올린다.
+            // 바뀌지 않은 안내선까지 324점을 다시 만들어 지도에 올린다.
             .runvealMapLayers(mapState, courseGuideLayer)
             .runvealMapLayers(mapState, grownRoadLayer)
             .task(id: playback) { await play() }
