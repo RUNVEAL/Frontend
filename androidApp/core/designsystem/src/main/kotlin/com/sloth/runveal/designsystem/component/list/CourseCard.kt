@@ -61,7 +61,7 @@ fun RunvealCourseCard(
         modifier = modifier
             .width(240.dp)
             .clip(shape)
-            .background(colors.surface.default, shape)
+            .background(colors.surface.floatingAos, shape)
             .border(1.dp, borderColor, shape)
             .clickable(onClick = onClick)
             .padding(top = 16.dp, end = 12.dp, bottom = 20.dp, start = 20.dp),

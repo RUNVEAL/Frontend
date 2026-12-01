@@ -10,6 +10,8 @@ internal data class MapColors(
     val visitedRoadCore: Int,
     val dongLabelPrimary: Int,
     val dongLabelSecondary: Int,
+    /** 동 라벨의 "내 동네" 줄 — 이름·퍼센트보다 한 단계 더 연한 `text.tertiary`다(사용자 지정). */
+    val dongLabelTertiary: Int,
     val sigunguLabel: Int,
     /** 줌인에서 띄우는 주요 장소(역·터미널) 이름. 동 라벨보다 한 단계 연하게 둬서 주인공을 안 가린다. */
     val poiLabel: Int,
@@ -25,5 +27,4 @@ internal data class MapColors(
     val liveRunNew: Int,
     val liveRunNewGlow: Int,
     /** "안 가본 길" 보기에서 베이스 지도 도로를 덮는 색. */
-    val roadUnexploredFocus: Int,
 )

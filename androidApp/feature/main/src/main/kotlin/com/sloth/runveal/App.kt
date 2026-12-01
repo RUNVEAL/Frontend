@@ -13,7 +13,7 @@ import com.sloth.runveal.navigation.RunVealNavigator
 import com.sloth.runveal.navigation.RunVealRoute
 import com.sloth.runveal.navigation.RunvealNavTransitions
 import com.sloth.runveal.navigation.rememberRunVealNavigator
-import com.sloth.runveal.onboarding.navigation.onboardingGraph
+import com.sloth.runveal.tutorial.navigation.tutorialGraph
 import com.sloth.runveal.sign.signin.navigation.signInGraph
 import com.sloth.runveal.sign.signup.navigation.nicknameGraph
 import com.sloth.runveal.sign.signup.navigation.termsGraph
@@ -34,7 +34,7 @@ internal fun App(
                 navController = navigator.navController,
                 startDestination = RunVealRoute.Main.Splash,
                 // 홈 탭 NavHost와 같은 전환 — 이유는 [RunvealNavTransitions] 참고. 한쪽만 바꿔 두면
-                // 같은 뒤로가기인데 온보딩·가입 흐름과 탭 안의 움직임이 달라진다.
+                // 같은 뒤로가기인데 가입 흐름과 탭 안의 움직임이 달라진다.
                 enterTransition = { RunvealNavTransitions.enter },
                 exitTransition = { RunvealNavTransitions.exit },
                 popEnterTransition = { RunvealNavTransitions.enter },
@@ -43,7 +43,7 @@ internal fun App(
                 predictivePopExitTransition = { RunvealNavTransitions.exit },
             ) {
                 splashGraph(navigator = navigator)
-                onboardingGraph(navigator = navigator)
+                tutorialGraph(navigator = navigator)
                 signInGraph(navigator = navigator)
                 termsGraph(navigator = navigator)
                 nicknameGraph(navigator = navigator)

@@ -15,6 +15,8 @@ import com.sloth.runveal.tabmypage.TermsPolicyScreen
 import com.sloth.runveal.tabmypage.contract.TermsPolicyItem
 
 /**
+ * @param onReplayTutorialClick 튜토리얼 다시 보기. 튜토리얼은 탭 바깥(루트 그래프)이라
+ *  [onLoggedOut]과 같은 이유로 루트 네비게이터를 쥔 쪽이 넘겨준다.
  * @param onLoggedOut 로그아웃 후 이동. 로그인 화면은 탭 바깥(루트 그래프)에 있어서 여기 [navigator]
  *  (탭 네비게이터)로는 못 간다 — 루트 네비게이터를 쥔 `homeGraph`가 넘겨준다.
  */
@@ -23,6 +25,7 @@ fun NavGraphBuilder.myGraph(
     onLoggedOut: () -> Unit,
     onCreateCourseClick: () -> Unit,
     onGoHomeClick: () -> Unit,
+    onReplayTutorialClick: () -> Unit,
 ) {
     composable<RunVealRoute.HomeTab.My> {
         MyScreen(
@@ -32,6 +35,7 @@ fun NavGraphBuilder.myGraph(
                 navigator.navigate(RunVealRoute.HomeTab.TermsDetail(item.name))
             },
             onImportRecordsClick = { navigator.navigate(RunVealRoute.HomeTab.ImportRecords) },
+            onReplayTutorialClick = onReplayTutorialClick,
         )
     }
     composable<RunVealRoute.HomeTab.ImportRecords> {

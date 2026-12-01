@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -68,8 +69,16 @@ fun RecordScreen(
     )
 }
 
-/** 상단 히어로 이미지(my_course.png) 원본 비율 — 코스 탭과 같은 그림, 같은 비율이다. */
-private const val HERO_ASPECT_RATIO = 1920f / 544f
+/**
+ * 상단 히어로 이미지(my_course.png) 크기 — 시안 D0이 적은 480x136 그대로다.
+ *
+ * 화면 폭에 맞추지 않고 **고정 크기**로 두는 게 핵심이다. 아트보드(360)보다 넓은 480이라 좌우가
+ * 화면 밖으로 넘치고, 그게 시안 의도다(러닝 결과 공유 이미지 `ResultShareImage`도 같은 480x136을
+ * 쓴다 — 거기엔 "아트보드보다 넓은 480이라 좌우가 잘린다, 시안 그대로다"라고 적혀 있다).
+ * 원본이 1920x544이고 xxxhdpi(4배)로 들어가므로 이 크기가 곧 원본 밀도 크기다.
+ */
+private val HERO_WIDTH = 480.dp
+private val HERO_HEIGHT = 136.dp
 
 /** 앱바와 요약 사이 간격 — spacing 스케일에 13이 없어 시안 값 그대로 쓴다. */
 private val SUMMARY_TOP_GAP = 13.dp
@@ -88,16 +97,16 @@ private fun RecordScreen(
     val density = LocalDensity.current
 
     Box(modifier = modifier.fillMaxSize().background(colors.bg.canvas)) {
-        // 코스 탭과 같은 히어로 이미지 — 시안(D0)도 같은 Graphic/My Course를 화면 맨 위(상태바 뒤까지)에
-        // 깐다. 원본 비율(1920:544) 그대로 보여준다.
+        // 시안(D0)의 Graphic/My Course — 화면 맨 위 가운데, 상태바·앱바 **뒤에** 깐다(아래 Column이
+        // statusBars 인셋을 갖고 이 이미지는 안 갖는다). 폭을 화면에 맞추지 않는 이유는
+        // [HERO_WIDTH] 주석 참고 — `requiredSize`여야 부모(화면 폭) 제약을 무시하고 480을 지킨다.
         Image(
             painter = painterResource(R.drawable.my_course),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .aspectRatio(HERO_ASPECT_RATIO),
+                .requiredSize(width = HERO_WIDTH, height = HERO_HEIGHT),
         )
 
         Column(

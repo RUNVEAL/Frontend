@@ -55,10 +55,11 @@ fun List<LatLon>.snapshotBounds(): GeoBounds {
 /**
  * 점이 1개 이하인 경로는 스냅샷 요청을 만들지 않는다.
  *
- * [newRoadPaths]로 **러닝 기록인지 코스인지**가 갈린다:
- * - `null` — 아직 달리지 않은 코스. 경로를 한 색으로만 그린다.
- * - 목록(비어 있어도 됨) — 러닝 기록. 경로를 "오늘 달린 길"(흰색)로 깔고, 그중 처음 간 구간을
- *   "새로 탐험한 길"(금색)로 덧그린다. 같은 길을 또 달렸으면 목록이 비고 흰색만 남는다.
+ * [newRoadPaths]로 **한 색인지 2색인지**가 갈린다:
+ * - `null` — 경로를 한 색으로만 그린다.
+ * - 목록(비어 있어도 됨) — 2색. 경로 전체를 흰색으로 깔고 그중 처음 가는 구간을 금색으로 덧그린다
+ *   ([SnapshotRequest.isTwoToneRoute]). 러닝 기록이면 "오늘 달린 길 / 그중 처음 간 길", 저장한
+ *   코스면 "이미 가본 길 / 아직 안 가본 길"이고 **그림은 같다.** 목록이 비면 흰색만 남는다.
  *
  * [withStartMarker]/[withEndMarker]를 켜면 썸네일에도 **출발·도착 점**을 찍는다(코스 썸네일). 결과
  * 카드는 원래 두 점을 다 찍으므로 이 값과 무관하다. 출발과 도착이 같은 자리면(순환 코스) 도착 점은
@@ -82,7 +83,7 @@ fun List<LatLon>.toSnapshotRequest(
         routeGeoJson = toRouteGeoJson(),
         bounds = snapshotBounds(),
         highlightGeoJson = highlight?.takeIf { it.isNotEmpty() }?.toMultiLineGeoJson(),
-        isRunRoute = newRoadPaths != null,
+        isTwoToneRoute = newRoadPaths != null,
     )
 }
 
@@ -116,6 +117,6 @@ fun List<List<LatLon>>.toMultiPathSnapshotRequest(
         start = if (showEndpoints) paths.first().first() else null,
         end = if (showEndpoints) paths.last().last() else null,
         highlightGeoJson = highlight?.takeIf { it.isNotEmpty() }?.toMultiLineGeoJson(),
-        isRunRoute = newRoadPaths != null,
+        isTwoToneRoute = newRoadPaths != null,
     )
 }

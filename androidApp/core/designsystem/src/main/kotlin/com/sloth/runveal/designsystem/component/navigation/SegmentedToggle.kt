@@ -26,6 +26,9 @@ fun RunvealSegmentedToggle(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** 세그먼트 하나에 얹는 수식어. 튜토리얼이 특정 세그먼트의 화면 위 위치를 재는 데만 쓴다 —
+     * 기본값이 비어 있어 평소 동작은 그대로다. */
+    segmentModifier: (index: Int) -> Modifier = { Modifier },
 ) {
     val colors = RunvealTheme.colors
     val containerShape = RunvealTheme.shapes.full
@@ -43,7 +46,7 @@ fun RunvealSegmentedToggle(
             val selected = index == selectedIndex
             val segmentShape = RunvealTheme.shapes.full
             Box(
-                modifier = Modifier
+                modifier = segmentModifier(index)
                     .fillMaxHeight()
                     .clip(segmentShape)
                     .background(if (selected) colors.accent.default else Color.Transparent, segmentShape)

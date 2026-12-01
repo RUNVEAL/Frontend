@@ -1,6 +1,8 @@
 package com.sloth.runveal.core.map.internal.maplibre
 
 import androidx.compose.ui.graphics.toArgb
+import com.sloth.runveal.core.map.MapOverlayLevel
+import com.sloth.runveal.core.map.RegionTier
 import com.sloth.runveal.core.map.SigunguOverlayGeoJson
 import com.sloth.runveal.designsystem.map.RunvealDong
 import com.sloth.runveal.map.MapConfig
@@ -29,10 +31,30 @@ internal object SigunguOverlayLayer {
 
     private val EMPTY_FEATURE_COLLECTION_JSON = FeatureCollection.fromFeatures(emptyList()).toJson()
 
-    fun apply(style: Style, overlay: SigunguOverlayGeoJson?, colors: MapColors) {
+    fun apply(
+        style: Style,
+        overlay: SigunguOverlayGeoJson?,
+        colors: MapColors,
+        /** null이면 줌이 가시성을 정한다(홈 밖 화면) — [MapOverlayLevel] 참고. */
+        overlayLevel: MapOverlayLevel? = null,
+        /** 동네 단위에서 지금 보여줄 행정 단계 — 시·군·구일 때만 이 레이어가 보인다. */
+        regionTier: RegionTier = RegionTier.Dong,
+    ) {
         ensureSource(style, MapConfig.SOURCE_SIGUNGU_LINE, overlay?.lineGeoJson)
         ensureSource(style, MapConfig.SOURCE_SIGUNGU_LABEL, overlay?.labelGeoJson)
         ensureLayers(style, colors)
+        updateZoomRange(style, overlayLevel, regionTier)
+    }
+
+    /**
+     * 레이어는 처음 한 번만 만들어지므로(ensureLayers), 보기 단위·행정 단계가 바뀔 때는 줌 상한만
+     * 다시 맞춘다. 하한([MapConfig.SIDO_SWITCH_ZOOM])은 그대로 둬서 시·도로 넘어가는 계층은 유지한다.
+     */
+    private fun updateZoomRange(style: Style, overlayLevel: MapOverlayLevel?, regionTier: RegionTier) {
+        val maxZoom = sigunguLayerMaxZoom(overlayLevel, regionTier)
+        listOf(MapConfig.LAYER_SIGUNGU_LINE, MapConfig.LAYER_SIGUNGU_LABEL).forEach { layerId ->
+            style.getLayer(layerId)?.maxZoom = maxZoom
+        }
     }
 
     private fun ensureSource(style: Style, sourceId: String, geoJson: String?) {

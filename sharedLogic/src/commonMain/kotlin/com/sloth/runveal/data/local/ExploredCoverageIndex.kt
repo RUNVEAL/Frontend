@@ -24,6 +24,15 @@ class ExploredCoverageIndex(private val database: RunvealDatabase) {
 
     fun isEmpty(): Boolean = masks().isEmpty()
 
+    /**
+     * 적립 상태가 달라졌는지 가리는 값 — 적립이 바뀌면 달라지고, 안 바뀌면 그대로다.
+     *
+     * 코스 썸네일이 이 상태에 의존해 그려지므로(가본 길 흰색 / 안 가본 길 금색) 값이 달라졌을 때만
+     * 썸네일 캐시를 비우면 된다. **이미 메모리에 들고 있는 맵에서 뽑아 DB를 다시 읽지 않는다.**
+     * 계산 규칙은 [CoverageRevision] 참고 — 양 플랫폼이 같은 값을 내야 하므로 commonMain에 있다.
+     */
+    fun revision(): Long = CoverageRevision.of(masks())
+
     /** [segmentId]의 [sampleIndex]번째 샘플을 이미 지나갔는지. 적립 기록이 없으면 false. */
     fun isCovered(segmentId: Long, sampleIndex: Int, sampleCount: Int): Boolean {
         val encoded = masks()[segmentId] ?: return false

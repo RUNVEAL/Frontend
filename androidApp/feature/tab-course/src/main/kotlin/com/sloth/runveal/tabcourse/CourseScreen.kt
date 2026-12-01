@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -55,6 +55,18 @@ import com.sloth.runveal.tabcourse.contract.CourseListState
 import com.sloth.runveal.tabcourse.contract.SavedCourseUiModel
 import com.sloth.runveal.ui.toast.NotReadyToastHost
 import com.sloth.runveal.ui.toast.rememberNotReadyToastState
+
+/**
+ * 상단 히어로 이미지(my_course.png) 크기 — 기록 탭([com.sloth.runveal.tabrecord.RecordScreen])과
+ * 같은 시안 값 480x136이다.
+ *
+ * 화면 폭에 맞추지 않고 **고정 크기**로 둔다. 아트보드(360)보다 넓은 480이라 좌우가 화면 밖으로
+ * 넘치고 그게 시안 의도다(러닝 결과 공유 이미지 `ResultShareImage`도 같은 480x136을 쓴다).
+ * 원본이 1920x544이고 xxxhdpi(4배)로 들어가므로 이 크기가 곧 원본 밀도 크기다.
+ * `size`가 아니라 `requiredSize`여야 부모(화면 폭) 제약을 무시하고 480을 지킨다.
+ */
+private val HERO_WIDTH = 480.dp
+private val HERO_HEIGHT = 136.dp
 
 @Composable
 fun CourseScreen(
@@ -128,15 +140,14 @@ private fun CourseListContent(
     }
 
     Box(modifier = modifier.fillMaxSize().background(colors.bg.canvas)) {
-        // statusBar 영역까지 포함해서 화면 맨 위부터 깔리는 히어로 이미지 — 원본 비율(1920:544)대로 보여준다.
+        // statusBar 영역까지 포함해서 화면 맨 위부터 깔리는 히어로 이미지 — 기록 탭과 **같은 크기**다.
         Image(
             painter = painterResource(R.drawable.my_course),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .aspectRatio(1920f / 544f),
+                .requiredSize(width = HERO_WIDTH, height = HERO_HEIGHT),
         )
 
         Column(
