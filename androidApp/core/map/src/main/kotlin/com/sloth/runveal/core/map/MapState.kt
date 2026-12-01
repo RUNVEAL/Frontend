@@ -183,10 +183,18 @@ class MapState(
     var boundsFocusRequestId: Int by mutableIntStateOf(0)
         internal set
 
+    /** [focusOnBounds]를 애니메이션으로 옮길지 — [moveToAnimated]와 같은 뜻이다. */
+    var boundsFocusAnimated: Boolean by mutableStateOf(true)
+        internal set
+
     /** [moveTo]가 마지막으로 넘긴 목표 자리와 줌. */
     var moveToCenter: LatLon? by mutableStateOf(null)
         internal set
     var moveToZoom: Double? by mutableStateOf(null)
+        internal set
+
+    /** [moveTo]를 애니메이션으로 옮길지 — false면 그 자리에 바로 꽂는다. */
+    var moveToAnimated: Boolean by mutableStateOf(true)
         internal set
 
     /** 0부터 시작 — [recenterRequestId]와 같은 one-shot 커맨드 패턴. */
@@ -297,10 +305,14 @@ class MapState(
      * 범위를 꽉 채우지 않아서 "그 동이 가운데 오되 줌아웃 상태 유지"가 된다(앱 시작 포커싱).
      *
      * @param zoom null이면 지금 줌을 유지한다.
+     * @param animated false면 **애니메이션 없이 바로 꽂는다**. 화면이 어두워진 동안 카메라를
+     *  옮겨 두는 자리(튜토리얼 단계 전환)에서 쓴다 — 기본값으로 옮기면 300ms짜리 이동이 밝아진
+     *  뒤까지 이어져 지도가 혼자 날아가는 게 보인다.
      */
-    fun moveTo(center: LatLon, zoom: Double? = null) {
+    fun moveTo(center: LatLon, zoom: Double? = null, animated: Boolean = true) {
         moveToCenter = center
         moveToZoom = zoom
+        moveToAnimated = animated
         moveToRequestId++
     }
 
@@ -317,8 +329,10 @@ class MapState(
         horizontalPadding: Dp = BOUNDS_FOCUS_PADDING,
         topPadding: Dp = BOUNDS_FOCUS_PADDING,
         bottomPadding: Dp = BOUNDS_FOCUS_PADDING,
+        animated: Boolean = true,
     ) {
         if (points.size < 2) return
+        boundsFocusAnimated = animated
         boundsFocusPoints = points
         boundsFocusHorizontalPadding = horizontalPadding
         boundsFocusTopPadding = topPadding

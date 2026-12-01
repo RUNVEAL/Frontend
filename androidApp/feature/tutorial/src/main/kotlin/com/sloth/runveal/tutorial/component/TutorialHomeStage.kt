@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -19,8 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
 import com.sloth.runveal.core.map.DongOverlayGeoJson
 import com.sloth.runveal.core.map.LocalMapOverlayBottomInset
-import com.sloth.runveal.core.map.RunvealMap
-import com.sloth.runveal.core.map.rememberMapState
+import com.sloth.runveal.core.map.LocalMapState
 import com.sloth.runveal.designsystem.RunvealIcons
 import com.sloth.runveal.designsystem.component.map.RunvealMapMarker
 import com.sloth.runveal.designsystem.component.map.RunvealMapMarkerType
@@ -91,8 +91,16 @@ fun TutorialHomeStage(
     bubbleTailEdge: TutorialBubbleTailEdge = TutorialBubbleTailEdge.Bottom,
     bubbleTarget: Rect? = null,
 ) {
-    val mapState = rememberMapState(TUTORIAL_MAP_CENTER, mapZoom)
+    val mapState = LocalMapState.current
     mapState.mainDongCode = mainDongCode
+    // 공유 지도에 이 단계의 모습을 선언한다. 카메라는 **어두운 동안** 꽂는다 — 애니메이션으로
+    // 옮기면 300ms짜리 이동이 밝아진 뒤까지 이어져 지도가 혼자 날아가는 게 보인다.
+    TutorialMapSetup(
+        dongOverlay = dongOverlay,
+        dongGlowPolygonParts = dongGlowPolygonParts,
+        mainDongCode = mainDongCode,
+    )
+    LaunchedEffect(mapZoom) { mapState.moveTo(TUTORIAL_MAP_CENTER, mapZoom, animated = false) }
     val tabItems = tutorialTabItems()
 
     TutorialSpotlight(
@@ -109,16 +117,8 @@ fun TutorialHomeStage(
         // 안쪽 Box가 BoxScope를 덮어쓰므로 측정 수식어는 명시적 수신자로 부른다.
         val anchors = this
         if (measure) {
-            // 지도와 현위치 점은 **한 번만** 그린다 — 두 번째 copy는 강조 영역만 남기고 잘릴 뿐이라
-            // 지도를 또 띄우면 MapLibre 뷰가 하나 더 생긴다.
-            RunvealMap(
-                modifier = Modifier.fillMaxSize(),
-                state = mapState,
-                dongOverlay = dongOverlay,
-                dongGlowPolygonParts = dongGlowPolygonParts,
-                dongBoundarySourceKey = TUTORIAL_BOUNDARY_SOURCE_KEY,
-            )
             // 현위치 점은 실제 위치가 아니라 시안 자리에 그린다 — 튜토리얼은 권한·GPS를 타지 않는다.
+            // 두 번째 copy에는 안 그린다(강조 영역만 남기고 잘릴 뿐이다).
             RunvealMapMarker(
                 type = RunvealMapMarkerType.Current,
                 modifier = Modifier.align(Alignment.Center).offset(y = CURRENT_LOCATION_OFFSET_Y),

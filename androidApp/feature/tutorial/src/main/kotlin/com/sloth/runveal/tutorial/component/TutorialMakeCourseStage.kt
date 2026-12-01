@@ -1,9 +1,7 @@
 package com.sloth.runveal.tutorial.component
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
@@ -12,13 +10,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
-import com.sloth.runveal.core.map.RunvealMap
-import com.sloth.runveal.core.map.rememberMapState
+import com.sloth.runveal.core.map.LocalMapState
 import com.sloth.runveal.courserecommend.component.MakeCoursePanel
 import com.sloth.runveal.designsystem.component.map.RunvealMapMarker
 import com.sloth.runveal.designsystem.component.map.RunvealMapMarkerType
@@ -48,7 +46,10 @@ private val CURRENT_LOCATION_OFFSET_Y = 19.dp
  */
 @Composable
 fun TutorialMakeCourseStage(onTap: () -> Unit, modifier: Modifier = Modifier) {
-    val mapState = rememberMapState(TUTORIAL_MAP_CENTER, TUTORIAL_ROAD_ZOOM)
+    val mapState = LocalMapState.current
+    // 코스 만들기도 코스 추천 화면이라 지도는 "줌인 상태" 밝기로 고정이다.
+    TutorialMapSetup(keepZoomedInStyle = true)
+    LaunchedEffect(Unit) { mapState.moveTo(TUTORIAL_MAP_CENTER, TUTORIAL_ROAD_ZOOM, animated = false) }
 
     TutorialSpotlight(
         onTap = onTap,
@@ -60,7 +61,6 @@ fun TutorialMakeCourseStage(onTap: () -> Unit, modifier: Modifier = Modifier) {
     ) { measure ->
         val anchors = this
         if (measure) {
-            RunvealMap(modifier = Modifier.fillMaxSize(), state = mapState)
             RunvealMapMarker(
                 type = RunvealMapMarkerType.Current,
                 modifier = Modifier.align(Alignment.Center).offset(y = CURRENT_LOCATION_OFFSET_Y),

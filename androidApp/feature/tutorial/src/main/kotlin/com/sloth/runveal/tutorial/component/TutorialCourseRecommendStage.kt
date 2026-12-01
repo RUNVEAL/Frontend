@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,9 +35,7 @@ import com.sloth.runveal.core.map.MapLayerSpec
 import com.sloth.runveal.core.map.MapLayers
 import com.sloth.runveal.core.map.MapPin
 import com.sloth.runveal.core.map.RecommendedRoute
-import com.sloth.runveal.core.map.RunvealMap
 import com.sloth.runveal.core.map.buildRecommendedRouteGeoJson
-import com.sloth.runveal.core.map.rememberMapState
 import com.sloth.runveal.courserecommend.component.CourseSettingsSummaryRow
 import com.sloth.runveal.designsystem.RunvealIcons
 import com.sloth.runveal.designsystem.component.button.RunvealIconButton
@@ -87,7 +83,10 @@ private const val COURSE_ELEVATION_GAIN = "+45"
 fun TutorialCourseRecommendStage(onTap: () -> Unit, modifier: Modifier = Modifier) {
     val courses by rememberTutorialCourses()
     val highlighted = courses.firstOrNull()
-    val mapState = rememberMapState(TUTORIAL_MAP_CENTER, TUTORIAL_ROAD_ZOOM)
+    val mapState = LocalMapState.current
+    // 코스 추천 화면의 지도는 줌아웃해도 "줌인 상태" 밝기다 — 동 경계를 안 띄우고, 어두워지면
+    // 길이 안 보여 코스를 가늠할 수 없다(홈 Map Shell과 같은 규칙).
+    TutorialMapSetup(keepZoomedInStyle = true)
 
     val density = LocalDensity.current
     val marginScreen = RunvealTheme.layout.marginScreen
@@ -111,109 +110,101 @@ fun TutorialCourseRecommendStage(onTap: () -> Unit, modifier: Modifier = Modifie
             topPadding = with(density) { chipsBottomPx.toDp() } + marginScreen,
             bottomPadding = with(density) { (stageHeightPx - cardsRowTopPx).toDp() } -
                 cardsRowVerticalPadding + marginScreen,
+            // 지도를 일곱 단계가 같이 쓰므로 들어올 때 이미 앞 단계 자리에 있다. 애니메이션으로
+            // 옮기면 밝아진 뒤까지 날아가는 게 보이니, 어두운 동안 그냥 꽂는다.
+            animated = false,
         )
     }
 
-    // 하위 부품([MapLayers]·[MapDotMarkers])이 지도에 선과 마커를 선언하려면 Map Shell이 하듯
-    // 이 무대의 지도 상태를 깔아 줘야 한다.
-    CompositionLocalProvider(LocalMapState provides mapState) {
-        TutorialSpotlight(
-            onTap = onTap,
-            modifier = modifier.onSizeChanged { stageHeightPx = it.height },
-            scrim = true,
-            highlightKeys = listOf(TutorialAnchors.COURSE_CARD),
-            ringKey = TutorialAnchors.COURSE_CARD,
-            // 카드가 라운드 사각(radius/16)이라 알약을 씌우면 좌우가 부풀어 밖으로 나간다.
-            ringShape = RunvealTheme.shapes.radius16,
-            bubbleText = AnnotatedString(stringResource(R.string.tutorial_bubble_course_recommend)),
-            bubbleKey = TutorialAnchors.COURSE_CARD,
-        ) { measure ->
-            val anchors = this
-            if (measure) {
-                // 지도와 그 위 레이어는 **한 번만** 그린다 — 두 번째 copy에 또 띄우면 MapLibre 뷰가
-                // 하나 더 생긴다.
-                RunvealMap(
-                    modifier = Modifier.fillMaxSize(),
-                    state = mapState,
-                    // 코스 추천 화면의 지도는 줌아웃해도 "줌인 상태" 밝기다 — 동 경계를 안 띄우고,
-                    // 어두워지면 길이 안 보여 코스를 가늠할 수 없다(홈 Map Shell과 같은 규칙).
-                    keepZoomedInStyle = true,
-                )
-                MapLayers(
-                    MapLayerSpec(
-                        MapConfig.SOURCE_RECOMMENDED_ROUTE,
-                        buildRecommendedRouteGeoJson(
-                            courses.map { RecommendedRoute(id = it.id, points = it.points, selected = it === highlighted) },
-                        ),
+    TutorialSpotlight(
+        onTap = onTap,
+        modifier = modifier.onSizeChanged { stageHeightPx = it.height },
+        scrim = true,
+        highlightKeys = listOf(TutorialAnchors.COURSE_CARD),
+        ringKey = TutorialAnchors.COURSE_CARD,
+        // 카드가 라운드 사각(radius/16)이라 알약을 씌우면 좌우가 부풀어 밖으로 나간다.
+        ringShape = RunvealTheme.shapes.radius16,
+        bubbleText = AnnotatedString(stringResource(R.string.tutorial_bubble_course_recommend)),
+        bubbleKey = TutorialAnchors.COURSE_CARD,
+    ) { measure ->
+        val anchors = this
+        if (measure) {
+            // 선과 마커는 **한 번만** 선언한다 — 두 번째 copy에서 또 부르면 같은 레이어를 두 번
+            // 등록했다 지우게 된다.
+            MapLayers(
+                MapLayerSpec(
+                    MapConfig.SOURCE_RECOMMENDED_ROUTE,
+                    buildRecommendedRouteGeoJson(
+                        courses.map { RecommendedRoute(id = it.id, points = it.points, selected = it === highlighted) },
                     ),
-                )
-                // 출발 마커. 순환 코스라 도착은 띄우지 않는다 — 결과 화면(B1)과 같은 규칙이고,
-                // 시안의 40짜리 현위치 마커가 아니라 **앱이 쓰는 마커**를 그대로 쓴다(무대는 실제
-                // 화면 재사용이 원칙이다).
-                MapDotMarkers(
-                    listOfNotNull(
-                        highlighted?.points?.firstOrNull()?.let { MapPin(it, RunvealMapMarkerType.Start) },
-                    ),
-                )
-            }
+                ),
+            )
+            // 출발 마커. 순환 코스라 도착은 띄우지 않는다 — 결과 화면(B1)과 같은 규칙이고,
+            // 시안의 40짜리 현위치 마커가 아니라 **앱이 쓰는 마커**를 그대로 쓴다(무대는 실제
+            // 화면 재사용이 원칙이다).
+            MapDotMarkers(
+                listOfNotNull(
+                    highlighted?.points?.firstOrNull()?.let { MapPin(it, RunvealMapMarkerType.Start) },
+                ),
+            )
+        }
 
-            Column(
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.statusBars),
+        ) {
+            RunvealTopAppBar(
+                leading = RunvealTopAppBarLeading.Back,
+                onLeadingClick = onTap,
+                style = RunvealTopAppBarStyle.Map,
+                title = stringResource(R.string.tutorial_course_recommend_title),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            CourseSettingsSummaryRow(
+                // TU_02에서 고른 그대로다 — 5km, 안 가본 길 우선 켬, 필터 없음.
+                distanceLabel = stringResource(R.string.tutorial_make_course_distance),
+                avoidVisitedPreferred = true,
+                selectedFilterCount = 0,
+                onSettingsClick = onTap,
+                // 칩이 보이는 아래 끝을 잰다 — padding **뒤**에 달아야 투명한 여백이 아니라
+                // 칩이 그려지는 영역의 끝이 나온다.
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.statusBars),
-            ) {
-                RunvealTopAppBar(
-                    leading = RunvealTopAppBarLeading.Back,
-                    onLeadingClick = onTap,
-                    style = RunvealTopAppBarStyle.Map,
-                    title = stringResource(R.string.tutorial_course_recommend_title),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                CourseSettingsSummaryRow(
-                    // TU_02에서 고른 그대로다 — 5km, 안 가본 길 우선 켬, 필터 없음.
-                    distanceLabel = stringResource(R.string.tutorial_make_course_distance),
-                    avoidVisitedPreferred = true,
-                    selectedFilterCount = 0,
-                    onSettingsClick = onTap,
-                    // 칩이 보이는 아래 끝을 잰다 — padding **뒤**에 달아야 투명한 여백이 아니라
-                    // 칩이 그려지는 영역의 끝이 나온다.
-                    modifier = Modifier
-                        .padding(horizontal = marginScreen, vertical = RunvealTheme.spacing.space12)
-                        .measureBounds(measure) { chipsBottomPx = it.boundsInRoot().bottom.roundToInt() },
-                )
-            }
+                    .padding(horizontal = marginScreen, vertical = RunvealTheme.spacing.space12)
+                    .measureBounds(measure) { chipsBottomPx = it.boundsInRoot().bottom.roundToInt() },
+            )
+        }
 
-            Column(
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                // "튜토리얼 건너뛰기" 자리를 비운다 — 앱 화면엔 없는 버튼이다.
+                .padding(bottom = TutorialStyle.makeCoursePanelLift),
+        ) {
+            MyLocationButton(onClick = onTap, endMargin = marginScreen)
+            LazyRow(
+                // 튜토리얼에서는 어디를 눌러도 다음으로 가므로 카드를 넘겨 고르지 않는다.
+                userScrollEnabled = false,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                    // "튜토리얼 건너뛰기" 자리를 비운다 — 앱 화면엔 없는 버튼이다.
-                    .padding(bottom = TutorialStyle.makeCoursePanelLift),
+                    .measureBounds(measure) { cardsRowTopPx = it.boundsInRoot().top.roundToInt() },
+                contentPadding = PaddingValues(horizontal = marginScreen, vertical = cardsRowVerticalPadding),
+                horizontalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space16),
             ) {
-                MyLocationButton(onClick = onTap, endMargin = marginScreen)
-                LazyRow(
-                    // 튜토리얼에서는 어디를 눌러도 다음으로 가므로 카드를 넘겨 고르지 않는다.
-                    userScrollEnabled = false,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .measureBounds(measure) { cardsRowTopPx = it.boundsInRoot().top.roundToInt() },
-                    contentPadding = PaddingValues(horizontal = marginScreen, vertical = cardsRowVerticalPadding),
-                    horizontalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space16),
-                ) {
-                    itemsIndexed(courses, key = { _, course -> course.id }) { _, course ->
-                        TutorialCourseCard(
-                            course = course,
-                            selected = course === highlighted,
-                            onClick = onTap,
-                            modifier = if (course === highlighted) {
-                                anchors.measure(TutorialAnchors.COURSE_CARD, measure)
-                            } else {
-                                Modifier
-                            },
-                        )
-                    }
+                itemsIndexed(courses, key = { _, course -> course.id }) { _, course ->
+                    TutorialCourseCard(
+                        course = course,
+                        selected = course === highlighted,
+                        onClick = onTap,
+                        modifier = if (course === highlighted) {
+                            anchors.measure(TutorialAnchors.COURSE_CARD, measure)
+                        } else {
+                            Modifier
+                        },
+                    )
                 }
             }
         }

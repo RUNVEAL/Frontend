@@ -3,7 +3,6 @@ package com.sloth.runveal.tutorial.component
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -34,10 +32,8 @@ import com.sloth.runveal.core.map.MapLayerSpec
 import com.sloth.runveal.core.map.MapLayers
 import com.sloth.runveal.core.map.MapPin
 import com.sloth.runveal.core.map.RecommendedRoute
-import com.sloth.runveal.core.map.RunvealMap
 import com.sloth.runveal.core.map.buildRecommendedRouteGeoJson
 import com.sloth.runveal.core.map.buildVisitedRoadGeoJson
-import com.sloth.runveal.core.map.rememberMapState
 import com.sloth.runveal.designsystem.component.button.RunvealRunPauseButton
 import com.sloth.runveal.designsystem.component.map.RunvealMapMarkerType
 import com.sloth.runveal.designsystem.theme.RunvealTheme
@@ -89,7 +85,9 @@ fun TutorialRunningStage(
     val courses by rememberTutorialCourses()
     // TU_03에서 고른 "코스 A"로 달린다.
     val course = courses.firstOrNull()
-    val mapState = rememberMapState(TUTORIAL_MAP_CENTER, MapConfig.RECORDING_ZOOM)
+    val mapState = LocalMapState.current
+    // 러닝 중 지도도 동 경계를 안 띄우고 "줌인 상태" 밝기로 고정이다(홈 Map Shell과 같은 규칙).
+    TutorialMapSetup(keepZoomedInStyle = true)
 
     // 탭을 기다리는 동안은 출발점에 서 있고(0), 건너뛰면 끝 그림(마지막 단계)으로 간다.
     val waiting = playback == TutorialPlayback.AwaitingTap
@@ -116,9 +114,19 @@ fun TutorialRunningStage(
     }
     val head = runPath.lastOrNull()
 
-    // 카메라는 선 머리를 쫓는다. 줌은 처음 값 그대로 둔다(moveTo에 줌을 안 준다) — 매 걸음 줌까지
-    // 다시 맞추면 지도가 숨을 쉰다.
-    LaunchedEffect(head) { head?.let { mapState.moveTo(it) } }
+    // 카메라는 선 머리를 쫓는다. **첫 자리만 어두운 동안 꽂고**(줌도 여기서 러닝 중 줌으로
+    // 맞춘다 — 지도를 앞 단계와 같이 쓰므로 들어올 때 다른 줌에 있다), 그 뒤로는 애니메이션으로
+    // 따라간다. 이후 걸음에 줌을 안 주는 건 매 걸음 다시 맞추면 지도가 숨을 쉬기 때문이다.
+    var cameraPlaced by remember { mutableStateOf(false) }
+    LaunchedEffect(head) {
+        val point = head ?: return@LaunchedEffect
+        if (cameraPlaced) {
+            mapState.moveTo(point)
+        } else {
+            cameraPlaced = true
+            mapState.moveTo(point, MapConfig.RECORDING_ZOOM, animated = false)
+        }
+    }
 
     val density = LocalDensity.current
     var stageSize by remember { mutableStateOf(IntSize.Zero) }
@@ -147,66 +155,58 @@ fun TutorialRunningStage(
         )
     }
 
-    CompositionLocalProvider(LocalMapState provides mapState) {
-        TutorialSpotlight(
-            onTap = onTap,
-            modifier = modifier.onSizeChanged { stageSize = it },
-            // 시안의 전면 스크림은 꺼져 있다 — 지도가 주인공이라 어둡게 덮지 않는다. 대신 하단
-            // 패널만 따로 덮는다(아래 [TutorialPanelScrim]).
-            scrim = false,
-            bubbleText = bubble,
-            // **①·② 둘 다 마커 위**에 선다. 시안은 ①만 마커 아래였는데, 그건 시안 구도에서
-            // 마커가 화면 위쪽(y=267)에 있어 나온 결과다 — 우리는 카메라가 선 머리를 화면 정가운데로
-            // 가져오므로 아래에 세우면 좌하단 범례를 덮는다. 같은 자리에 서면 2초 뒤 전환이 글자만
-            // 바뀌는 모양이 돼 말풍선이 튀지도 않는다.
-            bubbleTailEdge = TutorialBubbleTailEdge.Bottom,
-            bubbleTarget = anchor,
-        ) { measure ->
-            if (measure) {
-                RunvealMap(
-                    modifier = Modifier.fillMaxSize(),
-                    state = mapState,
-                    // 러닝 중 지도는 동 경계를 안 띄우고 "줌인 상태" 밝기로 고정이다(홈 Map Shell과 같은 규칙).
-                    keepZoomedInStyle = true,
-                )
-                MapLayers(
-                    // 추천 코스는 흰 점선 안내선으로 **전체**를 그린다 — 화면 밖까지 이어져 "아직 남았다"가 읽힌다.
-                    MapLayerSpec(
-                        MapConfig.SOURCE_RECORDING_COURSE_GUIDE,
-                        buildRecommendedRouteGeoJson(
-                            listOfNotNull(
-                                course?.let { RecommendedRoute(id = it.id, points = it.points, selected = true) },
-                            ),
+    TutorialSpotlight(
+        onTap = onTap,
+        modifier = modifier.onSizeChanged { stageSize = it },
+        // 시안의 전면 스크림은 꺼져 있다 — 지도가 주인공이라 어둡게 덮지 않는다. 대신 하단
+        // 패널만 따로 덮는다(아래 [TutorialPanelScrim]).
+        scrim = false,
+        bubbleText = bubble,
+        // **①·② 둘 다 마커 위**에 선다. 시안은 ①만 마커 아래였는데, 그건 시안 구도에서
+        // 마커가 화면 위쪽(y=267)에 있어 나온 결과다 — 우리는 카메라가 선 머리를 화면 정가운데로
+        // 가져오므로 아래에 세우면 좌하단 범례를 덮는다. 같은 자리에 서면 2초 뒤 전환이 글자만
+        // 바뀌는 모양이 돼 말풍선이 튀지도 않는다.
+        bubbleTailEdge = TutorialBubbleTailEdge.Bottom,
+        bubbleTarget = anchor,
+    ) { measure ->
+        if (measure) {
+            MapLayers(
+                // 추천 코스는 흰 점선 안내선으로 **전체**를 그린다 — 화면 밖까지 이어져 "아직 남았다"가 읽힌다.
+                MapLayerSpec(
+                    MapConfig.SOURCE_RECORDING_COURSE_GUIDE,
+                    buildRecommendedRouteGeoJson(
+                        listOfNotNull(
+                            course?.let { RecommendedRoute(id = it.id, points = it.points, selected = true) },
                         ),
                     ),
-                    // 지나온 길은 전부 "처음 가보는 길"이다 — 코스 A가 새 길로만 짜여 있다(TU_03 말풍선).
-                    MapLayerSpec(MapConfig.SOURCE_LIVE_RUN_NEW, buildVisitedRoadGeoJson(listOf(runPath))),
-                )
-                MapDotMarkers(listOfNotNull(head?.let { MapPin(it, RunvealMapMarkerType.Current) }))
-            }
-
-            RecordingNewRoadBadge(
-                distanceLabel = stringResource(R.string.tutorial_run_new_road_value),
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(horizontal = RunvealTheme.layout.marginScreen, vertical = RunvealTheme.spacing.space16),
+                ),
+                // 지나온 길은 전부 "처음 가보는 길"이다 — 코스 A가 새 길로만 짜여 있다(TU_03 말풍선).
+                MapLayerSpec(MapConfig.SOURCE_LIVE_RUN_NEW, buildVisitedRoadGeoJson(listOf(runPath))),
             )
-
-            RecordingOverlay(
-                state = tutorialRecordingState(course),
-                onPanelHeightChange = { panelHeight = it },
-                onLocateClick = onTap,
-                courseProgress = tutorialCourseProgress(),
-                modifier = Modifier.align(Alignment.BottomCenter),
-            ) {
-                RunvealRunPauseButton(onClick = onTap)
-            }
-
-            // 시안이 하단 패널만 40%로 덮는다 — 지금 가르치는 건 지도라, 숫자가 멈춰 있는 패널은
-            // 한 걸음 뒤로 물린다(전면 스크림은 꺼져 있다).
-            TutorialPanelScrim(height = panelHeight, modifier = Modifier.align(Alignment.BottomCenter))
+            MapDotMarkers(listOfNotNull(head?.let { MapPin(it, RunvealMapMarkerType.Current) }))
         }
+
+        RecordingNewRoadBadge(
+            distanceLabel = stringResource(R.string.tutorial_run_new_road_value),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = RunvealTheme.layout.marginScreen, vertical = RunvealTheme.spacing.space16),
+        )
+
+        RecordingOverlay(
+            state = tutorialRecordingState(course),
+            onPanelHeightChange = { panelHeight = it },
+            onLocateClick = onTap,
+            courseProgress = tutorialCourseProgress(),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            RunvealRunPauseButton(onClick = onTap)
+        }
+
+        // 시안이 하단 패널만 40%로 덮는다 — 지금 가르치는 건 지도라, 숫자가 멈춰 있는 패널은
+        // 한 걸음 뒤로 물린다(전면 스크림은 꺼져 있다).
+        TutorialPanelScrim(height = panelHeight, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 

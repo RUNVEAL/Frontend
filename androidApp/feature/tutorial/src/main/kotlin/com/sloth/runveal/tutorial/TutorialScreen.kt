@@ -3,6 +3,7 @@ package com.sloth.runveal.tutorial
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,17 +20,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sloth.runveal.core.map.LocalMapState
+import com.sloth.runveal.core.map.RunvealMap
+import com.sloth.runveal.core.map.rememberMapState
 import com.sloth.runveal.designsystem.component.button.RunvealButton
 import com.sloth.runveal.designsystem.component.button.RunvealButtonGroup
 import com.sloth.runveal.designsystem.component.button.RunvealButtonGroupSingle
 import com.sloth.runveal.designsystem.component.button.RunvealButtonStyle
 import com.sloth.runveal.designsystem.theme.RunvealTheme
 import com.sloth.runveal.feature.tutorial.R
+import com.sloth.runveal.tutorial.component.LocalTutorialMapConfig
+import com.sloth.runveal.tutorial.component.TUTORIAL_BOUNDARY_SOURCE_KEY
+import com.sloth.runveal.tutorial.component.TUTORIAL_MAP_CENTER
+import com.sloth.runveal.tutorial.component.TUTORIAL_ROAD_ZOOM
+import com.sloth.runveal.tutorial.component.TutorialMapConfig
 import com.sloth.runveal.tutorial.component.TutorialStepContent
 import com.sloth.runveal.tutorial.component.TutorialStyle
 import com.sloth.runveal.tutorial.contract.TutorialEffect
@@ -55,6 +64,12 @@ fun TutorialScreen(
     viewModel: TutorialViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+
+    // **지도는 하나뿐이다.** 무대마다 만들면 단계가 갈릴 때마다 MapView·GL·스타일이 다시 서서
+    // 첫 렌더까지 480~940ms가 걸리고(실측), 그동안 화면은 이미 밝아져 있어 지도만 뒤늦게 들어온다.
+    // 자세한 근거는 [TutorialMapConfig] KDoc에 적어 뒀다.
+    val mapState = rememberMapState(TUTORIAL_MAP_CENTER, TUTORIAL_ROAD_ZOOM)
+    val mapConfig = remember { TutorialMapConfig() }
 
     // 단계 전환 — **어둡게 → 교체 → 밝게**. 가장 어두운 지점에서 무대를 갈아 끼우므로 지도 뷰가
     // 한 번에 하나만 산다(크로스페이드였다면 둘이 겹친다). 덮는 농도가 곧 스크림이라, 무대를
@@ -85,14 +100,28 @@ fun TutorialScreen(
             // 버튼이 아닌 곳 어디든 — 버튼이 먼저 받고 남은 탭만 여기로 온다.
             .pointerInput(Unit) { detectTapGestures { onTap() } },
     ) {
-        TutorialStepContent(
-            step = shownStep,
-            // 재생 상태는 지금 단계의 것만 뜻이 있다 — 어두워지는 동안 남아 있는 이전 무대는 멈춘다.
-            playback = if (shownStep == state.step) state.playback else TutorialPlayback.None,
-            onTap = onTap,
-            onPlaybackFinished = { viewModel.onIntent(TutorialIntent.PlaybackFinished) },
+        RunvealMap(
             modifier = Modifier.fillMaxSize(),
+            state = mapState,
+            dongOverlay = mapConfig.dongOverlay,
+            dongGlowPolygonParts = mapConfig.dongGlowPolygonParts,
+            dongBoundarySourceKey = TUTORIAL_BOUNDARY_SOURCE_KEY,
+            keepZoomedInStyle = mapConfig.keepZoomedInStyle,
         )
+
+        CompositionLocalProvider(
+            LocalMapState provides mapState,
+            LocalTutorialMapConfig provides mapConfig,
+        ) {
+            TutorialStepContent(
+                step = shownStep,
+                // 재생 상태는 지금 단계의 것만 뜻이 있다 — 어두워지는 동안 남아 있는 이전 무대는 멈춘다.
+                playback = if (shownStep == state.step) state.playback else TutorialPlayback.None,
+                onTap = onTap,
+                onPlaybackFinished = { viewModel.onIntent(TutorialIntent.PlaybackFinished) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         // 전환용 덮개. 탭을 먹지 않는다(pointerInput이 없으면 Compose가 히트 테스트를 안 한다) —
         // 막는 건 위 [onTap]이 맡는다. 하단 버튼보다 **아래**라 "건너뛰기"는 흐려지지 않는다.
