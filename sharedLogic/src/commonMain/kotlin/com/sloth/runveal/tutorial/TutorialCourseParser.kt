@@ -2,6 +2,9 @@ package com.sloth.runveal.tutorial
 
 import com.sloth.runveal.map.GeoMath
 import com.sloth.runveal.map.LatLon
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -21,30 +24,85 @@ data class TutorialCourse(
     val points: List<LatLon>,
 ) {
     /**
+     * 각 점까지의 누적 거리(m). [prefix]·[pointAt]이 **매 프레임** 불릴 수 있어서 한 번만 재 둔다 —
+     * 안 그러면 호출마다 139번씩 삼각함수를 돈다.
+     */
+    private val cumulative: List<Double> by lazy {
+        var sum = 0.0
+        buildList {
+            add(0.0)
+            for ((from, to) in points.zipWithNext()) {
+                sum += GeoMath.distanceMeters(from, to)
+                add(sum)
+            }
+        }
+    }
+
+    /** 코스 전체 길이(m) — 좌표에서 잰 값이라 [distanceMeters](에셋에 적힌 값)와 미세하게 다를 수 있다. */
+    val lengthMeters: Double get() = cumulative.lastOrNull() ?: 0.0
+
+    /**
+     * 코스를 따라 [meters]만큼 간 자리. 점과 점 **사이도** 비례로 집는다 — TU_04의 마커와 카메라가
+     * 이 값으로 움직이는데, 점 단위로만 끊으면 37m씩 순간이동한다.
+     */
+    fun pointAt(meters: Double): LatLon {
+        if (points.isEmpty()) return LatLon(0.0, 0.0)
+        if (meters <= 0.0 || points.size < 2) return points.first()
+        val index = segmentIndexFor(meters)
+        if (index < 0) return points.last()
+        return interpolate(index, meters)
+    }
+
+    /**
      * 코스 앞쪽 [meters]만큼의 선 — TU_04가 "지금까지 달린 만큼"을 금색으로 칠하는 구간이다.
      *
      * **끝점은 두 점 사이를 비례로 끊어서 정확히 그 거리에 둔다.** 점 간격이 고르지 않아(코스 하나에
-     * 10m짜리와 80m짜리가 섞여 있다) 점 개수로 자르면 재생 속도가 눈에 띄게 들쭉날쭉해진다.
+     * 10m짜리와 80m짜리가 섞여 있다) 점 개수로 자르면 선 끝이 눈에 띄게 들쭉날쭉해진다.
      */
     fun prefix(meters: Double): List<LatLon> {
         if (meters <= 0.0 || points.size < 2) return points.take(1)
-        val result = mutableListOf(points.first())
-        var remaining = meters
-        for ((from, to) in points.zipWithNext()) {
-            val segment = GeoMath.distanceMeters(from, to)
-            if (segment <= 0.0) continue
-            if (segment >= remaining) {
-                val ratio = remaining / segment
-                result += LatLon(
-                    lat = from.lat + (to.lat - from.lat) * ratio,
-                    lon = from.lon + (to.lon - from.lon) * ratio,
-                )
-                return result
-            }
-            result += to
-            remaining -= segment
+        val index = segmentIndexFor(meters)
+        if (index < 0) return points
+        return points.subList(0, index + 1) + interpolate(index, meters)
+    }
+
+    /**
+     * [meters] 지점에서 코스가 향하는 방위각(도, 북쪽 0·시계방향). TU_04의 진행 방향 화살표가
+     * 쓴다 — **나침반이 아니라 경로에서** 구하므로 위치와 같은 값에서 나오고, 따로 튀지 않는다.
+     *
+     * 지구 곡률은 무시하고 평면으로 본다(경도는 `cos(위도)`로 줄인다) — 한 선분이 수십 미터라
+     * 대권 방위각과의 차이가 각도로 보이지 않는다.
+     */
+    fun bearingAt(meters: Double): Float {
+        if (points.size < 2) return 0f
+        val index = segmentIndexFor(meters).let { if (it < 0) points.size - 2 else it }
+        val from = points[index]
+        val to = points[index + 1]
+        val east = (to.lon - from.lon) * cos(from.lat * PI / 180.0)
+        val north = to.lat - from.lat
+        if (east == 0.0 && north == 0.0) return 0f
+        val degrees = atan2(east, north) * 180.0 / PI
+        return ((degrees + 360.0) % 360.0).toFloat()
+    }
+
+    /** [meters]가 걸치는 선분의 시작 점 번호. 코스 끝을 넘으면 -1. */
+    private fun segmentIndexFor(meters: Double): Int {
+        for (i in 1 until cumulative.size) {
+            if (cumulative[i] >= meters) return i - 1
         }
-        return result
+        return -1
+    }
+
+    private fun interpolate(index: Int, meters: Double): LatLon {
+        val from = points[index]
+        val to = points[index + 1]
+        val segment = cumulative[index + 1] - cumulative[index]
+        if (segment <= 0.0) return to
+        val ratio = ((meters - cumulative[index]) / segment).coerceIn(0.0, 1.0)
+        return LatLon(
+            lat = from.lat + (to.lat - from.lat) * ratio,
+            lon = from.lon + (to.lon - from.lon) * ratio,
+        )
     }
 }
 

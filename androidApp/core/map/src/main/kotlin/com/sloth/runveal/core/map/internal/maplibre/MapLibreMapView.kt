@@ -417,7 +417,16 @@ internal fun MapLibreMapView(
         val map = liveMap ?: return@LaunchedEffect
         val center = state.moveToCenter ?: return@LaunchedEffect
         val zoom = state.moveToZoom ?: map.cameraPosition.zoom
-        val update = CameraUpdateFactory.newLatLngZoom(center.toMapLibreLatLng(), zoom)
+        // **여백을 0으로 명시한다.** MapLibre는 `newLatLngBounds`(= [MapState.focusOnBounds])가 쓴
+        // padding을 카메라에 남겨 두고, 그대로 두면 그다음 "이 점을 가운데로"가 그만큼 치우친
+        // 자리를 뜻하게 된다 — 튜토리얼에서 TU_03(bounds)을 거쳐 TU_04(moveTo)로 가면 선 머리가
+        // 화면 가운데에서 113px 위에 떨어졌다(실측 padding `[42, 410, 42, 637]`).
+        val position = CameraPosition.Builder()
+            .target(center.toMapLibreLatLng())
+            .zoom(zoom)
+            .padding(0.0, 0.0, 0.0, 0.0)
+            .build()
+        val update = CameraUpdateFactory.newCameraPosition(position)
         if (state.moveToAnimated) map.animateCamera(update) else map.moveCamera(update)
     }
     // 0은 초기값(= 아직 요청 안 함) — [MapState.focusOnBounds]가 호출될 때만 카메라를 옮긴다.
