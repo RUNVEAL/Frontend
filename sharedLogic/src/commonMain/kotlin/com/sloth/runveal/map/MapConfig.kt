@@ -291,17 +291,15 @@ object MapConfig {
             textSizeSp = 9.0,
             alongLine = false,
         ),
-        PlaceLabelSpec(
-            layerId = "runveal-label-road",
-            minZoom = 15.0,
-            sourceLayer = "transportation_name",
-            field = "class",
-            // "큰길"만. 스타일의 `highway_name_other`를 다시 켜면 `minor`·`service`·`path`까지
-            // 전부 나와(타일 4장에 808개) 길이 글자에 덮인다. 그래서 상위 등급만 따로 만든다.
-            values = listOf("motorway", "trunk", "primary", "secondary"),
-            textSizeSp = 9.0,
-            alongLine = true,
-        ),
+        // 도로 이름(`runveal-label-road`, z15~, `transportation_name`의 motorway·trunk·primary·
+        // secondary)은 **없앴다(2026-12-01 사용자 결정).** 기본 스타일의 도로 라벨
+        // ([BASE_STYLE_ROAD_LABEL_LAYERS])을 켜고 한글로 바꾸면서, 그쪽이 **같은 소스를 더 넓은
+        // 등급으로 줌 전 구간** 그리게 됐다 — 표기까지 같아져 역할이 통째로 겹쳤다. 대신 큰길
+        // 이름의 글꼴·크기·색은 기본 스타일 것을 따른다(우리 건 Noto Sans 9 + poiLabel + 헤일로 1.2였다).
+        //
+        // 되살릴 때를 위해 남기는 배경: 기본 스타일의 `highway_name_other`는 `minor`·`service`·
+        // `path`까지 한 레이어에 담고 있어서(타일 4장에 808개) 소로 이름이 함께 깔린다. 밀도를
+        // 줄이려면 그 레이어에 `class` 필터를 거는 쪽이지, 이 레이어를 되살리는 쪽이 아니다.
         // ── 3단계: 줌 16~ (코스가 어디를 지나는지 읽는 구간).
         PlaceLabelSpec(
             layerId = "runveal-label-leisure",
