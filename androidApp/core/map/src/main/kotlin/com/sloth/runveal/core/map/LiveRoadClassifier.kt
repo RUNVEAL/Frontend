@@ -22,6 +22,10 @@ class LiveRoadClassifier(database: RunvealDatabase) {
         explored.refresh()
     }
 
+    /** 지금 적립 상태의 리비전([ExploredCoverageIndex.revision]) — 코스 썸네일 캐시를 언제 비울지
+     * 가를 때 쓴다. [refreshExploredSegments] 뒤에 부를 것. */
+    fun coverageRevision(): Long = explored.revision()
+
     data class Result(val oldRuns: List<List<LatLon>>, val newRuns: List<List<LatLon>>) {
         /** 처음 가보는 구간들의 길이 합(m) — 기록 화면의 "새로 탐험한 길" 배지가 쓴다
          * ([com.sloth.runveal.result.LiveNewRoadHolder]). 지도에 금색으로 칠하는 선과 같은 근거다. */

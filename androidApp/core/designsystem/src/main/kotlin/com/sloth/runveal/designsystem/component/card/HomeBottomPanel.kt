@@ -35,11 +35,8 @@ import com.sloth.runveal.designsystem.theme.runvealGlass
 
 /**
  * 홈 하단 패널. GNB 위치는 다른 탭과 같게 고정, 패널이 바깥에서 감싼다(너비 = GNB + 좌우 6).
- * 보통 [summary]엔 [RunvealSummaryCard], [tabBar]엔
- * `RunvealTabBar(container = RunvealTabBarContainer.Embedded)`를 넣는다.
- * 위치 권한/서비스가 꺼져 있으면 [banner]에 [RunvealLocationOffBanner]를 넣는다 —
- * [summary]를 대체하지 않고 그 위에 구분선과 함께 얹힌다. 지도를 줌인했을 때처럼 [summary]를
- * 보여줄 자리가 없을 땐 null로 생략할 수 있다(이때도 [banner]는 [tabBar] 위에 그대로 얹힌다).
+ * [tabBar]엔 `RunvealTabBar(container = RunvealTabBarContainer.Embedded)`를 넣는다.
+ * 위치 권한/서비스가 꺼져 있으면 [banner]에 [RunvealLocationOffBanner]를 넣는다 — [tabBar] 위에 얹힌다.
  * [onMyLocationClick]을 주면 패널 우측 상단 바로 위에 "내 위치" 아이콘 버튼이 떠 있는 형태로 추가된다
  * (지도 locate 버튼과 같은 자리를 다시 안 차지하게 패널 바깥, 위로 띄운다).
  */
@@ -55,7 +52,6 @@ fun RunvealHomeBottomPanel(
     tabBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     banner: (@Composable () -> Unit)? = null,
-    summary: (@Composable () -> Unit)? = null,
     onMyLocationClick: (() -> Unit)? = null,
 ) {
     val shape = RunvealTheme.shapes.radius32
@@ -68,20 +64,8 @@ fun RunvealHomeBottomPanel(
                 .padding(PaddingValues(top = RunvealTheme.spacing.space12, start = 6.dp, end = 6.dp, bottom = 6.dp)),
             verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space4),
         ) {
-            if (banner != null) {
-                banner()
-                // summary가 없으면(줌인 상태) 배너가 탭바 바로 위에 구분선 없이 얹힌다.
-                if (summary != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = RunvealTheme.spacing.space20)
-                            .height(1.dp)
-                            .background(RunvealTheme.colors.border.default),
-                    )
-                }
-            }
-            if (summary != null) summary()
+            // 배너는 탭바 바로 위에 구분선 없이 얹힌다 — 위에 요약 카드가 없어서 가를 게 없다.
+            if (banner != null) banner()
             tabBar()
         }
 
@@ -161,14 +145,6 @@ fun RunvealLocationOffBanner(
 private fun RunvealHomeBottomPanelPreview() {
     RunvealTheme {
         RunvealHomeBottomPanel(
-            summary = {
-                RunvealSummaryCard(
-                    dongName = "성수동",
-                    ratePercent = 37,
-                    onClick = {},
-                    isMine = true,
-                )
-            },
             tabBar = {
                 RunvealTabBar(
                     items = listOf(
@@ -196,14 +172,6 @@ private fun RunvealHomeBottomPanelLocationOffPreview() {
                     message = "위치 권한이 꺼져 있어요",
                     actionLabel = "허용하기",
                     onActionClick = {},
-                )
-            },
-            summary = {
-                RunvealSummaryCard(
-                    dongName = "내 동네",
-                    ratePercent = 0,
-                    onClick = {},
-                    isMine = true,
                 )
             },
             tabBar = {

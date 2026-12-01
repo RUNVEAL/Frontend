@@ -1,15 +1,11 @@
 package com.sloth.runveal.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import com.sloth.runveal.designsystem.component.overlay.RunvealLocationServicesSheet
-import com.sloth.runveal.designsystem.component.overlay.RunvealLocationPermissionSheet
-import com.sloth.runveal.designsystem.component.overlay.RunvealLocationPermissionSettingsSheet
-import androidx.compose.ui.graphics.Color
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
@@ -17,6 +13,10 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -27,12 +27,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
@@ -43,6 +46,7 @@ import com.sloth.runveal.core.map.LocalMapOverlayBottomInset
 import com.sloth.runveal.core.map.LocalMapState
 import com.sloth.runveal.core.map.MapLayerSpec
 import com.sloth.runveal.core.map.MapLayers
+import com.sloth.runveal.core.map.MapOverlayLevel
 import com.sloth.runveal.core.map.MapState
 import com.sloth.runveal.core.map.RunvealMap
 import com.sloth.runveal.core.map.buildVisitedRoadGeoJson
@@ -53,28 +57,30 @@ import com.sloth.runveal.courserecommend.navigation.courseDetailOverlay
 import com.sloth.runveal.courserecommend.navigation.courseRecommendOverlay
 import com.sloth.runveal.courserecommend.navigation.courseRecommendResultOverlay
 import com.sloth.runveal.courserecommend.navigation.savedCourseDetailOverlay
-import com.sloth.runveal.data.local.RunvealDatabaseProvider
 import com.sloth.runveal.data.local.FileStore
+import com.sloth.runveal.data.local.RunvealDatabaseProvider
 import com.sloth.runveal.data.local.TrackLocalStore
 import com.sloth.runveal.designsystem.RunvealIcons
 import com.sloth.runveal.designsystem.component.card.RunvealHomeBottomPanel
 import com.sloth.runveal.designsystem.component.card.RunvealLocationOffBanner
-import com.sloth.runveal.designsystem.component.card.RunvealSummaryCard
 import com.sloth.runveal.designsystem.component.navigation.RunvealTabBar
 import com.sloth.runveal.designsystem.component.navigation.RunvealTabBarContainer
 import com.sloth.runveal.designsystem.component.navigation.RunvealTabItemSpec
-import com.sloth.runveal.designsystem.component.overlay.RunvealToast
+import com.sloth.runveal.designsystem.component.overlay.RunvealLocationPermissionSettingsSheet
+import com.sloth.runveal.designsystem.component.overlay.RunvealLocationPermissionSheet
+import com.sloth.runveal.designsystem.component.overlay.RunvealLocationServicesSheet
 import com.sloth.runveal.designsystem.theme.RunvealTheme
-import com.sloth.runveal.map.MapConfig
-import com.sloth.runveal.navigation.RunVealRoute
-import com.sloth.runveal.network.dong.CurrentDongHolder
-import com.sloth.runveal.navigation.rememberRunVealNavigator
+import com.sloth.runveal.devicestate.rememberLocationServicesState
 import com.sloth.runveal.feature.home.R
 import com.sloth.runveal.map.LatLon
+import com.sloth.runveal.map.MapConfig
+import com.sloth.runveal.navigation.RunVealRoute
+import com.sloth.runveal.navigation.RunvealNavTransitions
+import com.sloth.runveal.navigation.rememberRunVealNavigator
+import com.sloth.runveal.network.dong.CurrentDongHolder
 import com.sloth.runveal.permission.LocationPermissionState
 import com.sloth.runveal.permission.RequireLocationPermission
 import com.sloth.runveal.permission.openAppSettings
-import com.sloth.runveal.devicestate.rememberLocationServicesState
 import com.sloth.runveal.permission.rememberLocationPermissionState
 import com.sloth.runveal.recording.RecordingState
 import com.sloth.runveal.recording.TrackRecorder
@@ -95,7 +101,6 @@ import kotlinx.coroutines.withContext
 private val HOME_BOTTOM_PANEL_INNER_INSET = 6.dp
 
 /** 토스트가 떠 있는 시간 — 디자인시스템 토스트 주석의 "3초"를 그대로 따른다. */
-private const val TOAST_DURATION_MS = 3000L
 
 /**
  * 줌인 오버레이의 하단 액션 줄이 하단 패널 배너(위치 안내·서버 데이터 안내) 때문에 더 높아진 패널과
@@ -192,32 +197,136 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
         !isRecordDetail &&
         currentDestination?.destination?.hasRoute<RunVealRoute.HomeTab.Recording>() != true &&
         currentDestination?.destination?.hasRoute<RunVealRoute.HomeTab.Result>() != true
-    // 지도가 보여야 하는 목적지인지. 지도는 항상 그려 두고(끄면 MapLibre가 매번 스타일을 다시
-    // 로드한다) 지도를 쓰지 않는 화면에서만 위를 덮는다 — 그래야 화면 전환 중 양쪽이 반투명해지는
-    // 구간에 뒤의 지도가 비치지 않는다. currentDestination이 아직 null인 첫 프레임은 시작 목적지가
-    // HomeMap이라 덮지 않는다.
-    val isMapDestination = currentDestination == null ||
-        currentDestination?.destination?.hasRoute<RunVealRoute.HomeTab.HomeMap>() == true ||
-        isCourseFlowOverMap ||
-        currentDestination?.destination?.hasRoute<RunVealRoute.HomeTab.Recording>() == true
-    val isZoomedIn = mapState.currentZoom >= MapConfig.ZOOM_IN_THRESHOLD
-
-    // 너무 짧아 저장하지 않은 러닝처럼, 화면 전환만으로는 이유를 알 수 없는 경우에만 띄우는 안내.
-    // 토스트 자체는 타이머를 모르는 순수 컴포넌트라 사라지는 건 여기서 재운다.
-    val discardedToastMessage = stringResource(R.string.home_recording_discarded_toast)
-    var toastMessage by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(toastMessage) {
-        if (toastMessage == null) return@LaunchedEffect
-        delay(TOAST_DURATION_MS)
-        toastMessage = null
-    }
+    /**
+     * 지도가 보여야 하는 목적지인지. 지도는 항상 그려 두고(끄면 MapLibre가 매번 스타일을 다시
+     * 로드한다) 지도를 쓰지 않는 화면에서만 위를 덮는다 — 그래야 화면 전환 중 양쪽이 반투명해지는
+     * 구간에 뒤의 지도가 비치지 않는다.
+     *
+     * 기준이 `currentBackStackEntry`가 **아니라** `visibleEntries`다. 앞의 것은 뒤로가기를 누른
+     * 즉시 바뀌어서, 그걸로 덮개를 걷으면 **아직 사라지는 중인 화면** 뒤로 지도가 비친다 — MY에서
+     * 홈으로 돌아올 때 MY 본문과 홈 지도가 한 화면에 겹쳐 보이던 원인이다. `visibleEntries`는
+     * 전환이 끝날 때까지 나가는 화면도 들고 있어서, 그 화면이 다 사라진 뒤에야 덮개가 걷힌다.
+     *
+     * 비어 있는 첫 프레임은 시작 목적지가 HomeMap이라 덮지 않는다.
+     */
+    val visibleEntries by tabNavigator.navController.visibleEntries.collectAsStateWithLifecycle()
+    val isMapDestination = visibleEntries.isEmpty() ||
+        visibleEntries.all { it.destination.isMapDestination() }
 
     // 지금 서 있는 동 — 조회는 홈 지도 오버레이가 하고(tab-home), 여기선 그 결과만 본다.
-    val currentDong by CurrentDongHolder.state.collectAsStateWithLifecycle()
+
+    /**
+     * 위치 권한·위치 서비스를 **막 켠 경우** 동 조회를 다시 시킨다.
+     *
+     * 홈 지도 오버레이는 화면에 들어올 때 한 번만 조회하는데, 첫 실행에서는 권한 창이 아직 떠 있는
+     * 동안에 그 한 번을 써 버린다 — 현재 위치를 못 받아 조회를 건너뛰고, 그 화면은 권한 상태를
+     * 모르니 허용한 뒤에도 다시 받지 않는다. 그래서 라벨이 "현재 위치"에 그대로 멈춰 있었다.
+     *
+     * 꺼짐 → 켜짐으로 **바뀔 때만** 보낸다. 처음부터 허용된 상태면 오버레이가 제대로 조회하므로
+     * 같은 요청을 두 번 할 이유가 없다.
+     */
+    var wasLocationReady by remember {
+        mutableStateOf(locationPermissionState.isGranted && locationServicesState.isEnabled)
+    }
+    LaunchedEffect(locationPermissionState.isGranted, locationServicesState.isEnabled) {
+        val isLocationReady = locationPermissionState.isGranted && locationServicesState.isEnabled
+        if (isLocationReady && !wasLocationReady) CurrentDongHolder.requestRetry()
+        wasLocationReady = isLocationReady
+    }
     val isDongLoadFailed by CurrentDongHolder.loadFailed.collectAsStateWithLifecycle()
-    // 요약 카드 퍼센트는 지도 빛을 정하는 값과 **같은 출처**를 쓴다 — 따로 세면 카드엔 8%인데
-    // 지도는 다른 단계로 빛나는 식으로 어긋난다. 아직 안 만들어졌거나 0%면 0.
+    // 동 경계·탐험률 묶음 — 지도 레이어와 홈 오버레이가 같은 출처를 쓴다.
     val overlayBundle by DongOverlayHolder.state.collectAsStateWithLifecycle()
+
+    /**
+     * 홈 진입 — **내 위치 중심에 줌 16**([MapConfig.ROAD_SCALE_ENTRY_ZOOM]). 앱 실행과 하단 GNB
+     * "홈"이 같은 동작이라 한 곳에 모아 둔다.
+     *
+     * 위치를 못 받으면(첫 실행에서 권한 창이 떠 있는 동안이 그렇다) 지도 기본 좌표
+     * ([MapConfig.SEOUL_CITY_HALL])로 간다 — **줌은 폴백에서도 16이다.** 위치만 달라지고 줌은 안 바뀐다.
+     *
+     * 사양서 A3-1은 "내 동네 중심"이었는데 사용자가 "내 위치"로 바꿨다. 그래서 폴백 순서가
+     * 뒤집혔다 — 전에는 `내 동네 → 현위치`였고 지금은 `현위치 → 지도 기본 좌표`다.
+     */
+    fun focusHomeEntry() {
+        mapState.recenterToCurrentLocationOrFallback(
+            zoom = MapConfig.ROAD_SCALE_ENTRY_ZOOM,
+            fallbackCenter = MapConfig.SEOUL_CITY_HALL,
+        )
+    }
+
+    /**
+     * 동네 단위 진입 — **보던 자리를 그대로 두고 줌만** [MapConfig.DONG_SCALE_ENTRY_ZOOM]으로
+     * 바꾼다. 사용자 결정으로 사양서 A3-2의 "동 전체 + 주변 동 일부에 맞추기"를 덮었다.
+     *
+     * 그래서 동 경계를 찾을 필요도, 중심을 옮길 필요도 없다 — `mapState.mainDongCode` 조회에
+     * 기대지 않으므로 그 값이 아직 안 와 있어도 진입이 어긋나지 않는다. 보던 동이 계속 "메인 동"으로
+     * 강조되는 것도 중심이 안 움직인 덕이다.
+     *
+     * 줌 변경은 **애니메이션**이다(`moveTo` → `animateCamera`). 중심이 그대로라 화면이 제자리에서
+     * 당겨지는 모양이 되는데, 즉시 바꾸면 축척이 툭 끊겨 같은 자리인지 알아보기 어렵다.
+     */
+    fun focusDongScaleEntry() {
+        mapState.moveTo(mapState.currentCenter, MapConfig.DONG_SCALE_ENTRY_ZOOM)
+    }
+
+    /**
+     * 길 단위 진입(토글 [길 단위]) — **보던 자리를 그대로 두고 줌만** [MapConfig.ROAD_SCALE_ENTRY_ZOOM]
+     * 으로 바꾼다. [focusDongScaleEntry]와 **대칭**이라 토글을 왕복해도 중심이 떠돌지 않는다.
+     *
+     * 하단 GNB "홈"은 이와 다르다 — 그쪽은 **내 위치**로 간다([focusHomeEntry]). 토글은 지금 보는
+     * 자리의 축척만 바꾸고, GNB는 "처음 화면으로"라는 뜻이라서다.
+     */
+    fun focusRoadScaleEntry() {
+        mapState.moveTo(mapState.currentCenter, MapConfig.ROAD_SCALE_ENTRY_ZOOM)
+    }
+
+    /**
+     * 앱을 열고 **한 번만** 지도를 맞춘다. 오버레이 묶음을 기다리는 이유는 탐험률과 동 경계가 거기
+     * 들어 있어서다 — 스플래시가 미리 만들어 두므로 보통 홈에 들어오는 순간 이미 있다.
+     */
+    var didInitialFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(overlayBundle, didInitialFocus) {
+        if (didInitialFocus) return@LaunchedEffect
+        overlayBundle ?: return@LaunchedEffect
+        focusHomeEntry()
+        didInitialFocus = true
+    }
+
+    /**
+     * 하단 GNB "홈"이 누른 진입을 기다리는 중인지 — 보기 단위가 길 단위로 바뀐 **뒤에** 카메라를
+     * 옮겨야 해서 한 박자 미룬다(이유는 [onSelectTabFromGnb] 주석).
+     */
+    var pendingHomeEntryFocus by remember { mutableStateOf(false) }
+    var previousOverlayLevel by remember { mutableStateOf<MapOverlayLevel?>(null) }
+    LaunchedEffect(mapState.overlayLevel) {
+        val previous = previousOverlayLevel
+        val current = mapState.overlayLevel
+        previousOverlayLevel = current
+        when {
+            // 동네 단위로 간다 — 보던 자리에서 축척만 바꾼다.
+            previous == MapOverlayLevel.Road && current == MapOverlayLevel.Dong -> {
+                // 카메라를 옮기기 **전에** 단계를 읍·면·동으로 되돌린다 — 이유는
+                // [MapState.resetRegionTierToDong] 주석 참고.
+                mapState.resetRegionTierToDong()
+                focusDongScaleEntry()
+            }
+            // 길 단위로 돌아온다 — 반대 방향도 같은 방식이다(보던 자리 + 줌만).
+            previous == MapOverlayLevel.Dong && current == MapOverlayLevel.Road -> {
+                // GNB "홈"이 되돌린 경우는 내 위치로 가야 하므로 여기서 움직이지 않는다 — 아래
+                // pendingHomeEntryFocus effect가 맡는다. 토글 [길 단위]를 직접 누른 경우만 여기다.
+                //
+                // **이 effect가 아래 진입 effect보다 먼저 선언돼 있어야 한다.** 동네 단위로 보던 중
+                // GNB "홈"을 누르면 두 effect의 키가 같은 프레임에 바뀌는데, Compose는 선언 순서로
+                // effect를 띄운다. 아래가 먼저 돌면 플래그를 지우고 내 위치로 옮기고, 그 다음 여기가
+                // 돌면서 "보던 자리"로 **덮어써** 카메라가 두 번 움직인다(최종 위치도 틀린다).
+                if (!pendingHomeEntryFocus) focusRoadScaleEntry()
+            }
+            else -> Unit
+        }
+    }
+
+
+
 
     /**
      * 서버에서 지도 데이터를 못 받은 상태. 둘 중 하나라도 실패면 참이다 — 동 이름(`/dong`)과 동
@@ -257,6 +366,35 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
         }
     }
 
+    /**
+     * 하단 GNB에서 탭을 누를 때 쓰는 람다 — 홈이면 앱 실행과 같은 자리로 카메라를 되돌린다(A3-1).
+     *
+     * [onSelectTab]에 직접 넣지 않는 이유: 그걸 코드에서 부르는 다른 흐름(러닝 시작, 코스 만들기)은
+     * 각자 원하는 자리로 이미 카메라를 움직인다 — 거기에 끼어들면 두 번 움직여 튄다.
+     */
+    val onSelectTabFromGnb: (Int) -> Unit = { index ->
+        onSelectTab(index)
+        if (index == 0) {
+            // 보기 단위를 **먼저** 길 단위로 되돌린다 — 동네 단위 상한(15.9)이 걸린 상태로 카메라를
+            // 옮기면 진입 줌 16이 그 상한에 잘려 어중간한 자리(15.9 + 동네 단위 토글)가 된다.
+            // 토글은 feature:tab-home이 들고 있어 요청만 올리고, 길 단위가 된 뒤에 카메라를
+            // 옮긴다(아래 pendingHomeEntryFocus).
+            mapState.requestRoadScaleReset()
+            pendingHomeEntryFocus = true
+        }
+    }
+
+    // 길 단위가 된 다음에 홈 진입 카메라를 적용한다 — 이미 길 단위였다면 그 자리에서 바로 돈다.
+    //
+    // **위 전환 effect보다 뒤에 선언돼 있어야 한다** — 이유는 그쪽 `Dong -> Road` 분기 주석 참고.
+    // 순서를 바꾸면 GNB "홈"에서 카메라가 두 번 움직인다.
+    LaunchedEffect(mapState.overlayLevel, pendingHomeEntryFocus) {
+        if (!pendingHomeEntryFocus) return@LaunchedEffect
+        if (mapState.overlayLevel != MapOverlayLevel.Road) return@LaunchedEffect
+        pendingHomeEntryFocus = false
+        focusHomeEntry()
+    }
+
     CompositionLocalProvider(
         LocalMapState provides mapState,
         LocalMapOverlayBottomInset provides
@@ -278,6 +416,13 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
                 navController = tabNavigator.navController,
                 startDestination = RunVealRoute.HomeTab.Home,
                 modifier = Modifier.fillMaxSize(),
+                // 앱 최상위 NavHost와 같은 전환을 쓴다 — 이유는 [RunvealNavTransitions] 참고.
+                enterTransition = { RunvealNavTransitions.enter },
+                exitTransition = { RunvealNavTransitions.exit },
+                popEnterTransition = { RunvealNavTransitions.enter },
+                popExitTransition = { RunvealNavTransitions.exit },
+                predictivePopEnterTransition = { RunvealNavTransitions.enter },
+                predictivePopExitTransition = { RunvealNavTransitions.exit },
             ) {
                 navigation<RunVealRoute.HomeTab.Home>(startDestination = RunVealRoute.HomeTab.HomeMap) {
                     homeMapOverlay(
@@ -314,16 +459,23 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
                                 popUpTo(RunVealRoute.HomeTab.Recording) { inclusive = true }
                             }
                         },
-                        // 저장하지 않은 러닝은 결과 화면이 없으니 홈 지도로 되돌리고, 왜 기록이 안
-                        // 남았는지 토스트로 알려준다.
+                        // 저장하지 않은 러닝은 결과 화면이 없으니 홈 지도로 되돌리기만 한다. 왜
+                        // 안 남았는지는 바로 앞의 종료 다이얼로그("러닝 기록이 너무 짧아요")가 이미
+                        // 알려 줘서, 돌아온 뒤에 토스트로 한 번 더 말하지 않는다.
                         onDiscarded = {
                             tabNavigator.navController.navigate(RunVealRoute.HomeTab.HomeMap) {
                                 popUpTo(RunVealRoute.HomeTab.Recording) { inclusive = true }
                             }
-                            toastMessage = discardedToastMessage
                         },
                     )
-                    resultOverlay(onClose = tabNavigator::popBackStack)
+                    resultOverlay(
+                        onClose = tabNavigator::popBackStack,
+                        // 기록 탭의 상세 화면을 그대로 재사용한다 — 결과 화면 위로 쌓이므로 뒤로가기로
+                        // 결과 화면("이미지 저장"이 여기에만 있다)으로 돌아온다.
+                        onRecordDetailClick = { trackId ->
+                            tabNavigator.navigate(RunVealRoute.HomeTab.RecordDetail(trackId))
+                        },
+                    )
                 }
                 courseGraph(tabNavigator)
                 savedCourseDetailOverlay(
@@ -336,7 +488,19 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
                         }
                     },
                 )
-                recordGraph(tabNavigator)
+                recordGraph(
+                    tabNavigator,
+                    // 기록이 없을 때의 "러닝 시작하기" — 홈 탭으로 옮기고 지도를 줌인 뷰까지
+                    // 확대한다. 줌인이라야 러닝 시작 버튼이 있는 오버레이가 뜬다
+                    // (ZoomedInMapOverlay는 currentZoom >= ZOOM_IN_THRESHOLD에서만 그려진다).
+                    //
+                    // 기록 탭은 빈 상태가 스택 루트라, MY 탭에서 나올 때처럼 화면을 먼저 떼어낼
+                    // 필요가 없다 — 탭만 바꾸면 된다.
+                    onStartRunningClick = {
+                        onSelectTab(0)
+                        mapState.recenterToCurrentLocation(zoom = MapConfig.HOME_ZOOM_IN)
+                    },
+                )
                 myGraph(
                     tabNavigator,
                     onLoggedOut = onLoggedOut,
@@ -354,22 +518,6 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
                         tabNavigator.navController.popBackStack(RunVealRoute.HomeTab.My, inclusive = false)
                         onSelectTab(0)
                     },
-                )
-            }
-
-            toastMessage?.let { message ->
-                RunvealToast(
-                    message = message,
-                    // 시안(Overlay/Toast)은 하단 — 탭바 위 8에 띄운다.
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                        .padding(
-                            start = RunvealTheme.layout.marginScreen,
-                            end = RunvealTheme.layout.marginScreen,
-                            bottom = RunvealTheme.spacing.space8 + RunvealTheme.layout.sizeTabBar +
-                                RunvealTheme.spacing.space8,
-                        ),
                 )
             }
 
@@ -440,62 +588,40 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
                     )
 
                 when {
-                    // 홈 탭 · 줌아웃: 패널 전체(배너? + 요약 카드 + 탭바).
-                    selectedIndex == 0 && !isZoomedIn -> {
-                        RunvealHomeBottomPanel(
-                            banner = locationOffBanner,
-                            summary = {
-                                // 동 이름 옆에 "내 동네" 꼬리표가 붙으므로 이름은 행정동만 쓴다.
-                                // 아직 못 받았으면(위치 권한 없음·서비스 지역 밖) 꼬리표 없이
-                                // "내 동네"만 — 꼬리표까지 붙이면 "내 동네 내 동네"가 된다.
-                                RunvealSummaryCard(
-                                    dongName = currentDong?.dongOnly
-                                        ?: stringResource(R.string.home_summary_my_dong),
-                                    ratePercent = currentDong?.code
-                                        ?.let { overlayBundle?.dongPercents?.get(it) }
-                                        ?: 0,
-                                    onClick = {},
-                                    isMine = currentDong != null,
-                                )
-                            },
-                            tabBar = {
-                                RunvealTabBar(
-                                    items = tabItems,
-                                    selectedIndex = selectedIndex,
-                                    onSelect = onSelectTab,
-                                    container = RunvealTabBarContainer.Embedded,
-                                )
-                            },
-                            onMyLocationClick = mapState::recenterToCurrentLocation,
-                            modifier = panelModifier,
-                        )
-                    }
-                    // 홈 탭 · 줌인 + 위치 꺼짐: 요약 카드는 생략하고 배너만 탭바 위에 얹는다.
-                    selectedIndex == 0 && isZoomedIn && locationOffBanner != null -> {
+                    // 홈 탭 · 위치 꺼짐: 배너만 탭바 위에 얹는다. 패널은 줌과 무관하게 이 모양 하나다 —
+                    // 줌아웃에서 보여 주던 요약 카드 패널은 더 쓰지 않는다.
+                    selectedIndex == 0 && locationOffBanner != null -> {
                         RunvealHomeBottomPanel(
                             banner = locationOffBanner,
                             tabBar = {
                                 RunvealTabBar(
                                     items = tabItems,
                                     selectedIndex = selectedIndex,
-                                    onSelect = onSelectTab,
+                                    onSelect = onSelectTabFromGnb,
                                     container = RunvealTabBarContainer.Embedded,
                                 )
                             },
                             modifier = panelModifier,
                         )
                     }
-                    // 그 외(줌인 + 위치 정상, 다른 탭): 탭바만 홀로 띄운다.
+                    // 그 외(위치 정상, 다른 탭): 탭바만 홀로 띄운다.
                     else -> {
                         RunvealTabBar(
                             items = tabItems,
                             selectedIndex = selectedIndex,
-                            onSelect = onSelectTab,
+                            onSelect = onSelectTabFromGnb,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                                // 좌우는 화면 여백 16 그대로 — 패널에 들어갈 때와 **같은 자리**다
+                                // (패널은 좌우 10에 서고 그 안에서 6을 더해 탭바가 16에 선다).
+                                //
+                                // 예전엔 여기에 INNER_INSET(6)을 더해 22였다. 줌아웃 요약 카드 패널이
+                                // 기본이던 시절엔 단독 탭바가 예외여서 눈에 안 띄었지만, 패널을 줌인
+                                // 모양으로 통일한 뒤로는 이쪽이 기본이다 — 더하면 위치 안내 배너가
+                                // 떴다 사라질 때 탭바가 좌우로 6씩 움직인다.
                                 .padding(
-                                    horizontal = RunvealTheme.layout.marginScreen + HOME_BOTTOM_PANEL_INNER_INSET,
+                                    horizontal = RunvealTheme.layout.marginScreen,
                                     vertical = RunvealTheme.spacing.space8,
                                 ),
                         )
@@ -628,7 +754,22 @@ private fun HomeMapLayer(
             sigunguOverlay = if (hideOverlays) null else overlayBundle?.sigunguOverlay,
             sidoOverlay = if (hideOverlays) null else overlayBundle?.sidoOverlay,
             locationPermissionGranted = locationPermissionState.isGranted,
-            keepZoomedInStyle = hideOverlays,
+            // 길 단위로 보는 동안도 줌아웃해도 "줌인 상태" 밝기로 둔다 — 동 경계를 안 띄우니 흐리게
+            // 할 이유가 없고, 어두워지면 길이 안 보인다(hideOverlays와 같은 이유).
+            keepZoomedInStyle = hideOverlays || mapState.overlayLevel == MapOverlayLevel.Road,
         )
     }
 }
+
+
+/**
+ * 이 목적지가 지도를 깔고 보여주는 화면인지 — 홈 지도, 지도 위에 올라가는 코스 흐름, 러닝 기록.
+ * 나머지(탭 목록, 약관, 기록 상세, 러닝 결과)는 지도를 쓰지 않으므로 그 위를 덮는다.
+ */
+private fun NavDestination.isMapDestination(): Boolean =
+    hasRoute<RunVealRoute.HomeTab.HomeMap>() ||
+        hasRoute<RunVealRoute.HomeTab.CourseRecommend>() ||
+        hasRoute<RunVealRoute.HomeTab.CourseRecommendResult>() ||
+        hasRoute<RunVealRoute.HomeTab.CourseDetail>() ||
+        hasRoute<RunVealRoute.HomeTab.SavedCourseDetail>() ||
+        hasRoute<RunVealRoute.HomeTab.Recording>()

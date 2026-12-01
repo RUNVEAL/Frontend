@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.sloth.runveal.designsystem.RunvealIcons
 import com.sloth.runveal.designsystem.theme.RunvealTheme
 import com.sloth.runveal.designsystem.theme.runvealGlass
+import com.sloth.runveal.designsystem.theme.runvealGlassLegacy
 
 /** Gold=주요 행동, Secondary=일반 버튼, Danger=삭제처럼 되돌릴 수 없는 행동, Text=배경 없는 보조 행동. */
 enum class RunvealButtonStyle { Gold, Secondary, Danger, Text }
@@ -104,7 +105,10 @@ fun RunvealButton(
             .then(
                 when (style) {
                     RunvealButtonStyle.Gold -> Modifier.background(colors.accent.default, shape)
-                    RunvealButtonStyle.Secondary, RunvealButtonStyle.Danger -> Modifier.runvealGlass(shape)
+                    // 떠 있는 면이 불투명 `surface/floating-aos`로 갔지만([runvealGlass]) **이 버튼은
+                    // 그대로 둔다** — 사용자 규칙이 "표시된 면의 배경만 바꾸고 그 안의 버튼 같은 내부
+                    // 컴포넌트는 유지"다. 바꾸면 바텀시트 안에서 시트 면보다 어두워지기도 한다.
+                    RunvealButtonStyle.Secondary, RunvealButtonStyle.Danger -> Modifier.runvealGlassLegacy(shape)
                     RunvealButtonStyle.Text -> Modifier
                 },
             )

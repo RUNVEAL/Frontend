@@ -36,6 +36,7 @@ dependencyResolutionManagement {
 }
 
 include(":androidApp:app")
+include(":androidApp:core:analytics")
 include(":androidApp:core:designsystem")
 include(":androidApp:core:devicestate")
 include(":androidApp:core:health")
@@ -55,4 +56,5 @@ include(":androidApp:feature:tab-course")
 include(":androidApp:feature:tab-home")
 include(":androidApp:feature:tab-mypage")
 include(":androidApp:feature:tab-record")
+include(":androidApp:feature:tutorial")
 include(":sharedLogic")

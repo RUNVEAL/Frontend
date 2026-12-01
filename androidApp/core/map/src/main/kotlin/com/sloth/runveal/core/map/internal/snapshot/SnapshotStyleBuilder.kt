@@ -8,6 +8,7 @@ import com.sloth.runveal.map.snapshot.SnapshotRequest
 import com.sloth.runveal.map.snapshot.SnapshotVariant
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
@@ -22,6 +23,24 @@ import org.maplibre.geojson.Point
 internal object SnapshotStyleBuilder {
     /** 썸네일은 작게 줄여 보여주는 그림이라 지도 위 선(3dp)보다 굵게 그려야 경로가 읽힌다. */
     private const val ROUTE_WIDTH_DP = 4f
+
+    /**
+     * 처음 가는 구간의 번짐 — 러닝 중 지도([VisitedRoadLayer])와 **같은 두 겹 방식**이다(선 아래에
+     * 넓고 흐린 겹 + 그 절반 겹). 스타일 레이어로는 진짜 블러를 쓸 수 없어서 `lineBlur`로 흉내낸다
+     * (iOS는 Core Graphics라 `CGContext.setShadow`로 그린다 — 양쪽 체감이 갈릴 수 있다).
+     *
+     * **값은 러닝 중 지도(3dp 선에 16dp 폭·14dp 블러)를 그대로 쓰지 않았다.** 그 비율(선의 5배 폭)을
+     * 72dp 썸네일에 적용하면 번짐이 프레임 절반을 덮는다. 선의 2.5배에서 시작하되 **기기에서 보고
+     * 조정해야 하는 값이다** — 동 썸네일이 선 굵기를 따로 줄인 것([SnapshotConfig.DONG_ROAD_WIDTH_DP])과
+     * 같은 성격이다.
+     */
+    private const val GLOW_WIDTH_DP = 10f
+    private const val GLOW_BLUR_DP = 6f
+    private const val GLOW_OPACITY = 0.45f
+
+    /** 번짐 레이어 ID — iOS는 이 방식을 쓰지 않으므로 공용 [SnapshotConfig]에 두지 않는다. */
+    private const val HIGHLIGHT_GLOW_OUTER_LAYER_ID = "snapshot-highlight-glow-outer"
+    private const val HIGHLIGHT_GLOW_MID_LAYER_ID = "snapshot-highlight-glow-mid"
     private const val ENDPOINT_RADIUS_DP = 5f
     private const val ENDPOINT_STROKE_WIDTH_DP = 2f
 
@@ -33,11 +52,17 @@ internal object SnapshotStyleBuilder {
         request: SnapshotRequest,
         colors: SnapshotColors,
         endpointRadiusDp: Float,
+        /** 동 썸네일에서 쓰는 가공된 스타일 JSON([ZoomedInSnapshotStyle]). null이면 원본 URL로 떨어진다. */
+        zoomedInStyleJson: String? = null,
     ): Style.Builder {
         // 러닝 기록은 "오늘 달린 길"(흰색) 위에 "새로 탐험한 길"(금색)을 덧그려 둘을 구분한다 —
         // 결과 화면 범례가 그 두 색으로 설명하고 있어서 기본선도 범례와 같아야 한다. 아직 달리지
         // 않은 코스는 그 구분이 없어 경로색(금색) 한 가지로 그린다.
-        val baseColor = if (request.isRunRoute) colors.todayRoad else colors.route
+        if (request.variant == SnapshotVariant.DONG_THUMBNAIL) {
+            return buildDongThumbnail(request, colors, zoomedInStyleJson)
+        }
+
+        val baseColor = if (request.isTwoToneRoute) colors.todayRoad else colors.route
         val builder = Style.Builder()
             .fromUri(MapConfig.STYLE_URL)
             .withSource(GeoJsonSource(SnapshotConfig.ROUTE_SOURCE_ID, request.routeGeoJson))
@@ -55,6 +80,9 @@ internal object SnapshotStyleBuilder {
         request.highlightGeoJson?.let { highlight ->
             builder
                 .withSource(GeoJsonSource(SnapshotConfig.HIGHLIGHT_SOURCE_ID, highlight))
+                // 번짐은 선 **아래**에 깔려야 하므로 먼저 얹는다(넓고 흐린 겹 → 그 절반 겹 → 선).
+                .withLayer(glowLayer(HIGHLIGHT_GLOW_OUTER_LAYER_ID, colors, GLOW_WIDTH_DP, GLOW_BLUR_DP))
+                .withLayer(glowLayer(HIGHLIGHT_GLOW_MID_LAYER_ID, colors, GLOW_WIDTH_DP / 2, GLOW_BLUR_DP / 2))
                 .withLayer(
                     LineLayer(SnapshotConfig.HIGHLIGHT_LAYER_ID, SnapshotConfig.HIGHLIGHT_SOURCE_ID).withProperties(
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
@@ -116,6 +144,79 @@ internal object SnapshotStyleBuilder {
     }
 
     /** 코스 썸네일의 출발·도착 점 한 개. 테두리는 반지름에 비례해 점을 키워도 실처럼 얇아지지 않는다. */
+    /**
+     * 동 썸네일 스타일 — 베이스 지도(도로·건물) 위에 **그 동 안의 가본 길**을 얹고, 표시 방식에 따라
+     * 동 밖을 덮거나 경계선을 그린다.
+     *
+     * 출발·도착 마커와 "처음 간 길" 구분은 넣지 않는다 — 한 번의 러닝이 아니라 그 동에 쌓인 길
+     * 전체를 보여주는 그림이라 시작점이란 게 없고, 84dp에서 색을 두 가지로 나누면 둘 다 안 읽힌다.
+     *
+     * 동 경계·채색(줌아웃의 퍼센트별 빛)은 **일부러 빼놨다.** 이 그림은 "줌인한 지도를 동 크기로
+     * 본 것"이어야 해서, 그 표현이 들어가면 줌아웃 지도를 축소한 것처럼 보인다.
+     */
+    private fun buildDongThumbnail(
+        request: SnapshotRequest,
+        colors: SnapshotColors,
+        zoomedInStyleJson: String?,
+    ): Style.Builder {
+        // 완성 JSON이 왔으면 그걸로 끝이다 — 가본 길·마스크·경계선이 이미 그 안에 들어 있다.
+        // `withSource`로 더 얹으면 MapSnapshotter 생성자 안에서 스타일 로드 콜백이 동기로 돌면서
+        // native 객체가 준비되기 전에 소스를 추가하다 `invalid native peer`로 죽는다.
+        if (zoomedInStyleJson != null) return Style.Builder().fromJson(zoomedInStyleJson)
+
+        // 스타일을 못 받은 경우 — 원본 URL은 비동기로 로드되므로 아래 `withSource` 경로가 안전하다.
+        // 라벨이 보이고 색 보정이 없지만 그림 자체는 나온다.
+        val builder = Style.Builder()
+            .fromUri(MapConfig.STYLE_URL)
+            .withSource(GeoJsonSource(SnapshotConfig.ROUTE_SOURCE_ID, request.routeGeoJson))
+            .withLayer(
+                LineLayer(SnapshotConfig.ROUTE_LAYER_ID, SnapshotConfig.ROUTE_SOURCE_ID).withProperties(
+                    PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                    PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                    PropertyFactory.lineColor(colors.route),
+                    PropertyFactory.lineWidth(SnapshotConfig.DONG_ROAD_WIDTH_DP.toFloat()),
+                ),
+            )
+
+        // 동 밖을 덮는 뚜껑 — 가본 길까지 가려야 하므로 선 **뒤에** 올린다(나중에 추가 = 위).
+        request.dongMaskGeoJson?.let { mask ->
+            builder
+                .withSource(GeoJsonSource(SnapshotConfig.DONG_MASK_SOURCE_ID, mask))
+                .withLayer(
+                    FillLayer(SnapshotConfig.DONG_MASK_LAYER_ID, SnapshotConfig.DONG_MASK_SOURCE_ID).withProperties(
+                        PropertyFactory.fillColor(colors.dongMask),
+                    ),
+                )
+        }
+
+        request.dongOutlineGeoJson?.let { outline ->
+            builder
+                .withSource(GeoJsonSource(SnapshotConfig.DONG_OUTLINE_SOURCE_ID, outline))
+                .withLayer(
+                    LineLayer(SnapshotConfig.DONG_OUTLINE_LAYER_ID, SnapshotConfig.DONG_OUTLINE_SOURCE_ID)
+                        .withProperties(
+                            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                            PropertyFactory.lineColor(colors.dongOutline),
+                            PropertyFactory.lineWidth(SnapshotConfig.DONG_OUTLINE_WIDTH_DP.toFloat()),
+                        ),
+                )
+        }
+        return builder
+    }
+
+    /** 하이라이트 소스를 흐리게 한 겹 — 색에 이미 알파가 있고 거기에 [GLOW_OPACITY]가 한 번 더
+     * 곱해진다(러닝 중 지도도 같은 방식이다). */
+    private fun glowLayer(layerId: String, colors: SnapshotColors, widthDp: Float, blurDp: Float): LineLayer =
+        LineLayer(layerId, SnapshotConfig.HIGHLIGHT_SOURCE_ID).withProperties(
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+            PropertyFactory.lineColor(colors.newRoadGlow),
+            PropertyFactory.lineWidth(widthDp),
+            PropertyFactory.lineBlur(blurDp),
+            PropertyFactory.lineOpacity(GLOW_OPACITY),
+        )
+
     private fun Style.Builder.addEndpointCircle(
         sourceId: String,
         layerId: String,

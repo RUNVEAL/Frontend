@@ -2,6 +2,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
+      광고 ID 권한. Firebase Analytics가 전이 의존으로 끌고 오는 play-services-ads-identifier가
+      매니페스트 머지로 **이미 넣고 있다**(머지된 release 매니페스트에서 확인했다) — 그래서 이
+      선언은 동작을 바꾸지 않는다.
+
+      그래도 적어 두는 이유: 앱이 광고 ID를 쓴다는 사실이 전이 의존 안에만 숨어 있으면 다음
+      사람이 놓친다. Play 데이터 보안 설문에서 "광고 ID 수집"을 '예'로 답해야 하는 근거가 이
+      한 줄이다. Analytics를 걷어내면 이 선언도 같이 지워야 한다.
+    -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
+
+    <!--
       자동 백업(allowBackup)을 끈다. 켜 두면 앱을 지웠다 다시 깔아도 Android가 예전 데이터를
       그대로 복원하는데, 그때 **스키마가 옛 버전인 runveal.db까지 복원**돼서 앱이 시작하자마자
       죽는다(`no such table: explored_segment`). 이 프로젝트엔 SQLDelight 마이그레이션(.sqm)이
@@ -63,6 +74,19 @@
                 <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
             </intent-filter>
         </activity-alias>
+
+        <!--
+          Firebase Analytics 수집을 켤지 — 값은 build.gradle.kts의 manifestPlaceholders가 넣는다
+          (defaultConfig에서 false, release에서만 true). 꺼져 있으면 SDK가 이벤트를 모으지도
+          보내지도 않는다.
+
+          Gradle 설정을 스위치로 둔 이유: 런타임에 BuildConfig.DEBUG로 끄면 앱이 시작되고 이 값을
+          적용하기까지의 짧은 사이에 자동 이벤트(first_open 등)가 이미 나갈 수 있다. 매니페스트
+          값은 SDK가 켜지기 전에 읽히므로 그 틈이 없다.
+        -->
+        <meta-data
+            android:name="firebase_analytics_collection_enabled"
+            android:value="${analyticsCollectionEnabled}" />
 
         <!--
           카카오 계정 로그인(웹)이 끝나고 커스텀 스킴으로 돌아올 때 인증 코드를 받는 SDK 액티비티.
