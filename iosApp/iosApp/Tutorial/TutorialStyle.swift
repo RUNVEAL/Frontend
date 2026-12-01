@@ -56,6 +56,62 @@ extension View {
     }
 }
 
+/**
+ 단계 전환 길이 — **초 단위**다(SwiftUI 애니메이션과 `Task.sleep` 둘 다 이 값을 쓴다).
+
+ 사용자가 "화면 전환이 뚝뚝 끊긴다"고 해서 넣었다(2026-12-01). 양쪽이 같은 길이·같은 순서를 쓴다.
+
+ **단계 전환은 크로스페이드가 아니라 `어둡게 → 교체 → 밝게`다.** 크로스페이드는 두 무대를 겹쳐
+ 그려야 하는데, 그러면 **MapLibre 뷰가 그 시간 동안 둘 살아 있다** — 이 폴더가 처음부터 피해 온
+ 일이다(`TutorialSpotlight`의 `drawsMap`이 바로 그것 때문에 있다). `RunvealMap`은 인스턴스마다
+ `MLNMapView`를 만들어 스타일을 받고 베이스 레이어를 손보며 `showsUserLocation`까지 켜고,
+ TU_06·TU_07은 거기에 동 오버레이와 빛 이미지까지 올린다. **기기에서 확인할 수 없는 상태라**
+ 둘을 동시에 살리는 쪽을 고르지 않았다 — 지도 뷰 하나를 모든 단계가 공유하게 고치는 건 무대
+ 일곱을 다시 짜는 일이라 범위를 벗어난다.
+
+ **가운데에서 깜깜해지지 않는다.** 무대를 0까지 내리지 않고 [stageFadeFloor]까지만 내린다.
+ 화면 배경이 `bg/canvas`(= `neutral900`, **#0E0E0E**)이고 스크림도 같은 #0E0E0E 40%라,
+ 무대를 60%로 내린 그림은 **40% 스크림을 덮은 것과 수학적으로 같다**. 검은 화면이 한 번 스치면
+ 전환이 더 끊겨 보인다.
+ */
+enum TutorialTransition {
+    /// 단계 전환 한쪽 — 어둡게 150ms, 교체, 밝게 150ms.
+    static let stageFade: TimeInterval = 0.15
+
+    /// 전환 중 무대가 내려가는 바닥 — 스크림(40%)과 같은 밝기다(위 설명 참고).
+    static let stageFadeFloor: Double = 0.6
+
+    /// 무대가 자리 잡은 뒤 말풍선·링이 붙기까지 — "무대가 먼저 서고 설명이 따라붙는" 순서를 만든다.
+    static let overlayDelay: TimeInterval = 0.1
+    /// 그 말풍선·링의 페이드 인.
+    static let overlayFade: TimeInterval = 0.15
+
+    /// 한 무대 안에서 말풍선 문구가 갈릴 때(TU_04 ① → ②) — 글자만 툭 바뀌면 튄다.
+    static let bubbleSwapFade: TimeInterval = 0.15
+}
+
+extension View {
+    /// 무대가 자리 잡은 뒤 **조금 늦게** 붙는 설명에 건다 — 말풍선·강조 링·마무리 카드.
+    ///
+    /// 단계가 바뀌면 이 뷰도 새로 생기므로 `.task`가 **단계마다 한 번** 돈다.
+    func tutorialOverlayFade() -> some View {
+        modifier(TutorialOverlayFadeModifier())
+    }
+}
+
+private struct TutorialOverlayFadeModifier: ViewModifier {
+    @State private var shown = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .task {
+                try? await Task.sleep(for: .seconds(TutorialTransition.overlayDelay))
+                withAnimation(.easeIn(duration: TutorialTransition.overlayFade)) { shown = true }
+            }
+    }
+}
+
 /// 튜토리얼이 쓰는 값 중 **앱 토큰과 다른 것**들.
 enum TutorialStyle {
 

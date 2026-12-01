@@ -152,6 +152,7 @@ struct TutorialSpotlight<Stage: View>: View {
                     }
                 }
 
+                // 링과 말풍선은 **무대가 자리 잡은 뒤 조금 늦게** 붙는다(`tutorialOverlayFade`).
                 if let ring = ringKey.flatMap({ targets[$0] }) {
                     TutorialHighlightRing(
                         size: ring.size,
@@ -159,10 +160,12 @@ struct TutorialSpotlight<Stage: View>: View {
                         outset: ringOutset
                     )
                     .offset(x: ring.minX, y: ring.minY)
+                    .tutorialOverlayFade()
                 }
 
                 if let bubbleText, let anchor = bubbleAnchor {
                     bubbleView(text: bubbleText, target: anchor, stageWidth: stageGeometry.size.width)
+                        .tutorialOverlayFade()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

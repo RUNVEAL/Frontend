@@ -87,7 +87,16 @@ struct TutorialRunningStage: View {
         grownStep = 0
         while !Task.isCancelled, grownStep < TutorialTiming.runSteps {
             try? await Task.sleep(for: TutorialTiming.runStepInterval)
-            grownStep += 1
+            let next = grownStep + 1
+            if next == TutorialTiming.runBubbleSwitchStep {
+                // ① → ②로 갈리는 바로 그 단계 — 여기만 애니메이션을 걸어 말풍선이 겹쳐 흐려진다.
+                // 다른 단계는 선만 길어지므로 애니메이션을 걸 게 없다.
+                withAnimation(.easeInOut(duration: TutorialTransition.bubbleSwapFade)) {
+                    grownStep = next
+                }
+            } else {
+                grownStep = next
+            }
         }
         guard !Task.isCancelled else { return }
         onPlaybackFinished()
@@ -154,12 +163,20 @@ struct TutorialRunningStage: View {
         }
         // 안내일 뿐이라 탭을 먹지 않는다 — 화면 어디를 눌러도 진행해야 한다.
         .allowsHitTesting(false)
+        // 무대가 자리 잡은 뒤 조금 늦게 붙는다 — `TutorialSpotlight`를 쓰는 단계들과 같은 순서다.
+        .tutorialOverlayFade()
     }
 
     /// 꼬리는 가운데 아래다 — 가리키는 마커가 화면 가운데에 있다(`TutorialBubble`의 기본값).
+    ///
+    /// ① → ② 교체는 **크로스페이드**다. `.id`로 정체성을 갈라 두면 바뀔 때 옛 말풍선이 사라지고
+    /// 새 말풍선이 들어오는 전환이 같이 돌아 겹쳐 흐려진다 — 글자만 툭 바뀌면 튄다. 전환을 실제로
+    /// 돌리는 건 [play]가 그 단계만 `withAnimation`으로 감싸기 때문이다.
     private var bubble: some View {
         TutorialBubble(text: bubbleText)
             .padding(.horizontal, RunvealLayout.marginScreen)
+            .id(showsStartBubble)
+            .transition(.opacity)
     }
 
     /// ①은 평문, ②는 `새로운 길`만 굵다 — 한 타입으로 모아 넘긴다.

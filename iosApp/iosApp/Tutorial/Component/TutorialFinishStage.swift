@@ -39,10 +39,12 @@ struct TutorialFinishStage: View {
                 scrim: true
             )
 
+            // 이 카드가 다른 단계의 말풍선 자리다 — 등장 순서도 같게 조금 늦게 붙인다.
             TutorialMessageCard(
                 title: TutorialStrings.finishTitle,
                 description: TutorialStrings.finishDescription
             )
+            .tutorialOverlayFade()
         }
         .onAppear { overlay = TutorialDongOverlay.build(stage: stage) }
     }

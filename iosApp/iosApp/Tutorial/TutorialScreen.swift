@@ -49,11 +49,17 @@ struct TutorialScreen: View {
     /// 지금 단계의 재생 상태 — 탭이 무엇을 할지가 이 값으로 갈린다([advance]).
     @State private var playback: TutorialPlayback = .none
 
+    /// 단계 전환 중 무대 불투명도 — 1 → 바닥 → 1(`TutorialTransition` 참고).
+    @State private var stageOpacity: Double = 1
+    /// 전환이 도는 동안 탭을 먹지 않는다 — 300ms 사이에 두 번 누르면 단계가 둘 넘어간다.
+    @State private var isTransitioning = false
+
     var body: some View {
         ZStack {
             RunvealTheme.colors.bg.canvas.ignoresSafeArea()
 
             stageContent
+                .opacity(stageOpacity)
 
             VStack {
                 Spacer()
@@ -126,6 +132,9 @@ struct TutorialScreen: View {
     }
 
     private func advance() {
+        // 전환이 도는 동안은 아무 일도 하지 않는다.
+        guard !isTransitioning else { return }
+
         switch playback {
         case .awaitingTap:
             // 첫 탭이 재생을 시작한다 — 아직 다음 단계로 가지 않는다(TU_04).
@@ -140,10 +149,33 @@ struct TutorialScreen: View {
         }
         // `next()`는 마지막 단계에서 nil — 그때가 끝이다(`isLast`와 같은 판단을 한 번만 한다).
         if let next = step.next() {
-            step = next
-            playback = Self.initialPlayback(next)
+            transition(to: next)
         } else {
             finish()
+        }
+    }
+
+    /**
+     단계 전환 — **어둡게 → 교체 → 밝게**다. 크로스페이드가 아닌 이유와 바닥 밝기의 근거는
+     `TutorialTransition`에 적어 뒀다(요약: 무대를 겹치면 MapLibre 뷰가 둘 살아 있게 된다).
+
+     교체는 **가장 어두운 지점**에서 일어난다 — 그때 화면은 스크림을 덮은 것과 같은 밝기여서
+     바뀌는 게 눈에 덜 띈다.
+     */
+    private func transition(to next: TutorialStep) {
+        isTransitioning = true
+        withAnimation(.easeOut(duration: TutorialTransition.stageFade)) {
+            stageOpacity = TutorialTransition.stageFadeFloor
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(TutorialTransition.stageFade))
+            step = next
+            playback = Self.initialPlayback(next)
+            withAnimation(.easeIn(duration: TutorialTransition.stageFade)) {
+                stageOpacity = 1
+            }
+            try? await Task.sleep(for: .seconds(TutorialTransition.stageFade))
+            isTransitioning = false
         }
     }
 
