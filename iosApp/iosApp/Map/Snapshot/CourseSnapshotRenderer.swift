@@ -19,13 +19,34 @@ final class CourseSnapshotRenderer {
     private static let endpointRadius: CGFloat = 5
     private static let endpointStrokeWidth: CGFloat = 2
 
-    /// 코스 썸네일의 출발·도착 점 반지름 = 그림 높이 x 이 비율. 디자인시스템 마커(지름 18) 크기로
-    /// 그려 봤더니 썸네일 안에서는 너무 작아 보여서 **지름 기준 2.5배**로 키웠다 — 160 카드에서
-    /// 반지름 17.5(지름 35). Android `ENDPOINT_RADIUS_RATIO`와 같은 값이다.
+    /**
+     코스 썸네일의 출발·도착 점 반지름 = 그림 높이 x 이 비율. 디자인시스템 마커(지름 18) 크기로
+     그려 봤더니 썸네일 안에서는 너무 작아 보여서 **지름 기준 2.5배**로 키웠다 — 160 카드에서
+     반지름 17.5(지름 35).
+
+     ⚠ **Android와 숫자는 같지만 "같은 값"이 아니다**(2026-12-01 양쪽 스크린샷 실측).
+     Android `ENDPOINT_RADIUS_RATIO`도 `17.5f/160f`인데, 화면에서 재면 마커 지름이 썸네일 높이의
+     **약 12%**(공식대로면 28%)다 — 기기 density(2.75)만큼 작다. MapLibre Android의 `circleRadius`가
+     dp가 아니라 출력 비트맵 픽셀로 해석되는 것으로 보인다. iOS는 공식대로 **약 33%**로 그려서
+     양쪽이 2.5~3배 벌어져 있었다. **상수가 같다는 이유로 "맞춰져 있다"고 믿지 말 것.**
+
+     **사용자 판단은 Android 쪽 그림이다** — iOS를 그쪽에 맞춘다. 목표 비율은 Android가 재서 보내는
+     "썸네일 높이(dp) ↔ 보이는 마커 지름(dp)" 쌍으로 정하고, 그때 이 세 상수를 같이 조정한다.
+     그 전에 눈대중으로 깎지 않는다(2026-12-01 보류).
+     */
     private static let thumbnailEndpointRadiusRatio: CGFloat = 17.5 / 160
     /// 아주 작은 썸네일에서도 점이 보이게, 큰 그림에서 과하게 커지지 않게 두는 한계.
+    ///
+    /// ⚠ **작은 썸네일에서는 하한이 실제 크기를 정한다** — 80pt 썸네일이면 `80 x 17.5/160 = 8.75`라
+    /// 하한 11.25로 끌어올려지고, 그 지름이 높이의 **32%**가 된다. 비율만 보고 "키가 작으면 점도
+    /// 작아진다"고 읽으면 안 된다.
     private static let thumbnailEndpointRadiusRange: ClosedRange<CGFloat> = 11.25...20
-    /// 테두리는 반지름에 비례한다 — 점을 키워도 실처럼 얇아지지 않게(Android `START_STROKE_RATIO`).
+    /// 테두리는 반지름에 비례한다 — 점을 키워도 실처럼 얇아지지 않게.
+    ///
+    /// Android `START_STROKE_RATIO`와 숫자는 같지만 **그려지는 자리가 다르다**: MapLibre
+    /// `circle-stroke-width`는 반지름 **바깥**이고, 여기 `strokeEllipse(in:)`는 경로 **가운데**라
+    /// 절반만 바깥이다. 그래서 같은 반지름이어도 겉지름이 Android `2r + 2(r·2/7)`, iOS `2r + r·2/7`로
+    /// 갈린다 — 겉지름을 비교할 때 꼭 감안한다.
     private static let thumbnailEndpointStrokeRatio: CGFloat = 2.0 / 7.0
     private static let timeout: TimeInterval = 15
 
@@ -138,6 +159,48 @@ final class CourseSnapshotRenderer {
 
     private static var pixelRatio: CGFloat { UIScreen.main.scale }
 
+    /**
+     [bounds]를 **세로로 미리 벌려서**, 위아래 띠를 잘라 낸 뒤에 원래 bounds가 보이는 칸을 꽉 채우게
+     한다. 세로 비율 `찍는 높이 / 보이는 높이`만큼 벌리면 된다.
+
+     **메르카토르 y에서 벌린다.** 위도를 그냥 비례로 늘리면 투영이 비선형이라(고위도가 더 늘어난다)
+     벌린 양이 화면에서 정확히 그 비율이 되지 않는다 — 서울 위도에서 22pt면 오차가 작지만, 공식이
+     맞으면 어디서나 맞는다.
+
+     가로는 손대지 않는다 — 잘라 내는 건 위아래뿐이다. 둘 중 **가로가 걸리는** 그림이면(짧고 넓은
+     경로) 세로에 여유가 생겨 이 보정이 저절로 아무 일도 하지 않는다.
+     */
+    private static func boundsFittingVisibleBand(
+        _ bounds: MLNCoordinateBounds,
+        visibleHeight: CGFloat,
+        renderedHeight: CGFloat
+    ) -> MLNCoordinateBounds {
+        guard visibleHeight > 0, renderedHeight > visibleHeight else { return bounds }
+        let factor = Double(renderedHeight / visibleHeight)
+        let southY = mercatorY(bounds.sw.latitude)
+        let northY = mercatorY(bounds.ne.latitude)
+        let centerY = (southY + northY) / 2
+        let halfY = (northY - southY) / 2 * factor
+        return MLNCoordinateBounds(
+            sw: CLLocationCoordinate2D(latitude: latitude(fromMercatorY: centerY - halfY), longitude: bounds.sw.longitude),
+            ne: CLLocationCoordinate2D(latitude: latitude(fromMercatorY: centerY + halfY), longitude: bounds.ne.longitude)
+        )
+    }
+
+    /// 웹 메르카토르 y — 위도를 화면 세로 좌표에 **선형으로** 대응시키는 좌표다.
+    private static func mercatorY(_ latitude: CLLocationDegrees) -> Double {
+        let clamped = min(max(latitude, -Self.mercatorLatitudeLimit), Self.mercatorLatitudeLimit)
+        return log(tan(.pi / 4 + clamped * .pi / 360))
+    }
+
+    private static func latitude(fromMercatorY y: Double) -> CLLocationDegrees {
+        let degrees = (2 * atan(exp(y)) - .pi / 2) * 180 / .pi
+        return min(max(degrees, -Self.mercatorLatitudeLimit), Self.mercatorLatitudeLimit)
+    }
+
+    /// 메르카토르가 발산하는 극지 경계 — 지도 타일이 쓰는 값과 같다.
+    private static let mercatorLatitudeLimit: CLLocationDegrees = 85.05112878
+
     // MARK: - 렌더링
 
     private func snapshot(request: SnapshotRequest, widthPx: Int, heightPx: Int) async -> UIImage? {
@@ -150,6 +213,16 @@ final class CourseSnapshotRenderer {
         let bounds = MLNCoordinateBounds(
             sw: CLLocationCoordinate2D(latitude: request.bounds.south, longitude: request.bounds.west),
             ne: CLLocationCoordinate2D(latitude: request.bounds.north, longitude: request.bounds.east)
+        )
+        // ⚠ **보이는 띠에 맞춰 벌린 bounds를 준다.** 아래 `coordinateBounds`는 찍는 크기
+        // ([renderSize]) 전체에 bounds를 맞추는데, 그 중 위아래 [attributionInset]씩은 잘라 버린다 —
+        // 그대로 두면 공용 `SnapshotConfig.PADDING_RATIO`(12%)로 둔 여백을 그 띠가 다 먹고 경로까지
+        // 잘린다(160 카드에서 경로가 2.3pt, 출발점 마커는 지름의 56%가 잘렸다 — 2026-12-01 사용자
+        // 스크린샷의 "출발점이 모서리에 반쯤 잘림"이 이것이다).
+        let fitted = Self.boundsFittingVisibleBand(
+            bounds,
+            visibleHeight: size.height,
+            renderedHeight: renderSize.height
         )
         let options = MLNMapSnapshotOptions(styleURL: styleURL, camera: MLNMapCamera(), size: renderSize)
         options.scale = scale
@@ -166,7 +239,7 @@ final class CourseSnapshotRenderer {
         //
         // 덤으로 **밀도 의존이 사라진다**: bounds 맞춤은 밀도와 무관한데, 고정 줌 경로는 고밀도 기기가
         // 픽셀이 많아 fit 줌이 깊게 나와 상한에 더 세게 걸렸다(같은 경로가 기기마다 다르게 보였다).
-        options.coordinateBounds = bounds
+        options.coordinateBounds = fitted
 
         let snapshotter = MLNMapSnapshotter(options: options)
         let snapshot: MLNMapSnapshot? = await withCheckedContinuation { continuation in
