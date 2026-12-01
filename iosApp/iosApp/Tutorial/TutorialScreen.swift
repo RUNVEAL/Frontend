@@ -2,6 +2,23 @@ import SharedLogic
 import SwiftUI
 
 /**
+ 한 단계의 **재생 상태** — 화면이 쥐고 무대가 읽는다.
+
+ Bool로는 모자라다. TU_04는 "아직 안 눌렀다"(①만 띄우고 경로 없음)와 "다 끝났다"(경로가 끝까지
+ 자람)가 **둘 다 재생 중이 아닌데 그림이 다르다.**
+ */
+enum TutorialPlayback {
+    /// 재생이 없는 단계.
+    case none
+    /// **탭을 기다린다** — TU_04가 여기서 시작한다(말풍선 ①이 터치를 요구한다).
+    case awaitingTap
+    /// 재생 중.
+    case playing
+    /// 재생이 끝났다, 또는 재생 중 탭으로 **끝 그림으로 건너뛰었다**.
+    case finished
+}
+
+/**
  온보딩 직후 한 번 보여주는 7단계 튜토리얼(디자인 섹션 `3072:33630`) — Android `TutorialScreen`.
 
  **실제 화면을 재사용하지 않는 독립 화면이다.** 홈·러닝 화면에 "튜토리얼 모드" 분기를 넣지 않는다
@@ -10,10 +27,14 @@ import SwiftUI
  데이터를 먹이는 쪽이 작고 선명하다. 경계는 번들 파일 하나를 쓴다
  (`RunvealBundleAsset.tutorialDongGeoJson`) — 서버를 타지 않으므로 네트워크와 무관하다.
 
- **단계당 탭 1회다.** `Running`·`ExploreRate`는 한 단계 안에서 여러 컷이 **자동 재생**되고,
- 재생 중에 탭하면 **그 단계의 끝 상태로 점프**한다(한 번 더 탭하면 다음 단계). 두 번째로 보는
- 사람이 컷에 갇히지 않게 — Android와 같은 판단이다. `Running` 첫 컷의 말풍선이 "화면을 터치해"라고
- 직접 요구하는 자리라, 탭을 먹어 버리면 안내와 어긋나기도 한다.
+ **단계당 탭 1회다.** `ExploreRate`는 한 단계 안에서 여러 컷이 **자동 재생**되고, 재생 중에
+ 탭하면 **그 단계의 끝 상태로 점프**한다(한 번 더 탭하면 다음 단계). 두 번째로 보는 사람이 컷에
+ 갇히지 않게 — Android와 같은 판단이다.
+
+ **`Running`(TU_04)만 그 원칙이 뒤집힌다 — 자동으로 시작하지 않고 탭을 기다린다**(2026-12-01
+ 사용자 결정). 첫 컷의 말풍선이 "화면을 터치해"라고 **요구하는** 문구인데 안 눌러도 흘러가면
+ 안내와 어긋난다. 그래서 그 단계는 탭 셋을 받는다: 첫 탭이 재생을 시작하고, 재생 중 탭은 끝
+ 그림으로 건너뛰고, 그다음 탭이 다음 단계로 간다([TutorialPlayback]).
 
  끝까지 보든 "튜토리얼 건너뛰기"를 누르든 **"봤다"로 적고**(`IosTutorial.markCompleted`) 홈으로 간다.
  적기 전에 앱을 끄면 다음 실행에 **다시 이 화면으로 돌아온다**(`SplashScreen.resolveStartDestination`).
@@ -25,9 +46,8 @@ struct TutorialScreen: View {
     /// `OnboardingScreen`은 단계 enum을 iOS 쪽에 따로 뒀지만, 이쪽은 공용에 있어 복제하지 않는다.
     @State private var step: TutorialStep = .home
 
-    /// 지금 단계가 **컷을 자동 재생하는 중**인지(TU_04). 재생 중 탭은 다음 단계로 가지 않고
-    /// **그 단계의 끝 그림으로 점프**한다 — 두 번째 탭이 다음 단계다(Android와 같은 판단).
-    @State private var playing = false
+    /// 지금 단계의 재생 상태 — 탭이 무엇을 할지가 이 값으로 갈린다([advance]).
+    @State private var playback: TutorialPlayback = .none
 
     var body: some View {
         ZStack {
@@ -66,9 +86,9 @@ struct TutorialScreen: View {
         } else if step == .running {
             // TU_04 — 러닝 중. 한 단계 안에서 금색 경로가 자라는 컷이 재생된다.
             TutorialRunningStage(
-                playing: playing,
+                playback: playback,
                 onTap: advance,
-                onPlaybackFinished: { playing = false }
+                onPlaybackFinished: { playback = .finished }
             )
         } else if step == .homeDong {
             // TU_05 — 러닝을 마치고 돌아온 홈에서 "동네 단위" 토글을 가리킨다.
@@ -76,9 +96,9 @@ struct TutorialScreen: View {
         } else if step == .exploreRate {
             // TU_06 — 동네 단위로 넘어와 탐험률이 네 단계에 걸쳐 오른다.
             TutorialExploreRateStage(
-                playing: playing,
+                playback: playback,
                 onTap: advance,
-                onPlaybackFinished: { playing = false }
+                onPlaybackFinished: { playback = .finished }
             )
         } else if step == .finish {
             // TU_07 — 마무리. 지도는 0%로 돌아가고 가운데 카드가 선다.
@@ -106,23 +126,35 @@ struct TutorialScreen: View {
     }
 
     private func advance() {
-        // 재생 중이면 먼저 **그 단계의 끝 그림**으로 점프한다 — 두 번째 탭이 다음 단계로 간다.
-        if playing {
-            playing = false
+        switch playback {
+        case .awaitingTap:
+            // 첫 탭이 재생을 시작한다 — 아직 다음 단계로 가지 않는다(TU_04).
+            playback = .playing
             return
+        case .playing:
+            // 재생 중 탭은 **그 단계의 끝 그림**으로 점프한다 — 그다음 탭이 다음 단계로 간다.
+            playback = .finished
+            return
+        case .none, .finished:
+            break
         }
         // `next()`는 마지막 단계에서 nil — 그때가 끝이다(`isLast`와 같은 판단을 한 번만 한다).
         if let next = step.next() {
             step = next
-            playing = Self.playsAutomatically(next)
+            playback = Self.initialPlayback(next)
         } else {
             finish()
         }
     }
 
-    /// 한 단계 안에서 컷이 자동 재생되는 단계 — TU_04(러닝 중)와 TU_06(탐험률)이다.
-    private static func playsAutomatically(_ step: TutorialStep) -> Bool {
-        step == .running || step == .exploreRate
+    /// 그 단계에 들어갔을 때의 재생 상태.
+    ///
+    /// TU_04는 **탭을 기다리고**(말풍선이 터치를 요구한다), TU_06은 **바로 재생**한다(시안이
+    /// `시작 대기 0.6초`까지 적어 둔 자동 연출이고 말풍선이 터치를 요구하지 않는다).
+    private static func initialPlayback(_ step: TutorialStep) -> TutorialPlayback {
+        if step == .running { return .awaitingTap }
+        if step == .exploreRate { return .playing }
+        return .none
     }
 
     /// 끝까지 봤든 건너뛰었든 같은 처리 — "봤다"로 적고 홈으로.

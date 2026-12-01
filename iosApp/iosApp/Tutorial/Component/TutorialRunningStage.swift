@@ -9,10 +9,14 @@ import SwiftUI
  그려 뒀고, 선이 자라는 동안 숫자가 같이 오르면 "재생"이 아니라 "실제 기록"으로 읽힌다. 그래서
  패널은 `RecordingScreenState()`의 **기본값 그대로**를 먹인다(그 기본값이 마침 시안 수치와 같다).
 
- 재생은 `TutorialTiming` 결정을 그대로 쓴다 — 시안 8컷을 8단계로 쓰지 않고 같은 4초를
- 40단계 x 100ms로 쪼갠다. 그 앞에 **①을 읽을 2초 대기**(`runStartHold`)가 있고, 성장이 시작된 뒤
- 5단계째에 ① → ②로 바뀐다(`runBubbleSwitchStep`). 달리는 거리는 코스 전부가 아니라 **앞 500m**다
- (`runPreviewMeters`) — 4초에 5.2km를 지나가면 한 걸음에 반 화면씩 튄다.
+ **탭을 기다렸다가 재생한다** — 이 단계만 자동 재생이 아니다(2026-12-01 사용자 결정). 말풍선
+ ①이 "화면을 터치해"라고 **요구하는** 문구인데 안 눌러도 흘러가면 안내와 어긋난다. 들어오면
+ ①만 띄운 채 경로 없이 멈춰 있고(시안 컷 1A·1B), **첫 탭**이 성장을 시작한다.
+
+ 성장은 `TutorialTiming` 결정을 그대로 쓴다 — 시안 8컷을 8단계로 쓰지 않고 같은 4초를
+ 40단계 x 100ms로 쪼갠다. 성장이 시작된 뒤 5단계째에 ① → ②로 바뀐다(`runBubbleSwitchStep`).
+ 달리는 거리는 코스 전부가 아니라 **앞 500m**다(`runPreviewMeters`) — 4초에 5.2km를 지나가면
+ 한 걸음에 반 화면씩 튄다.
 
  ⚠ 시안과 갈리는 셋.
  1. **지도가 돌지 않는다** — `RunvealMapState`에 베어링을 넘기는 길이 없다.
@@ -28,9 +32,9 @@ import SwiftUI
  카메라가 머리를 따라가 지도가 흐르는 것까지는 시안과 같다.
  */
 struct TutorialRunningStage: View {
-    /// 재생 중인지 — `TutorialScreen`이 쥔다. 재생 중 탭하면 false가 되고, 그때 **끝 그림으로
-    /// 점프**한다(한 번 더 탭하면 다음 단계).
-    let playing: Bool
+    /// 재생 상태 — `TutorialScreen`이 쥔다. `.awaitingTap`이면 ①만 띄우고 멈춰 있고, 재생 중
+    /// 탭하면 `.finished`가 되어 **끝 그림으로 점프**한다(한 번 더 탭하면 다음 단계).
+    let playback: TutorialPlayback
     let onTap: () -> Void
     let onPlaybackFinished: () -> Void
 
@@ -61,21 +65,26 @@ struct TutorialRunningStage: View {
             .runvealMapLayers(mapState, courseGuideLayer)
             .runvealMapLayers(mapState, grownRoadLayer)
             .runvealMapDotMarkers(mapState, markers, owner: markersOwner)
-            .task(id: playing) { await play() }
+            .task(id: playback) { await play() }
             .onChange(of: grownStep) { _, _ in followHead() }
     }
 
     // MARK: - 재생
 
     private func play() async {
-        guard playing else {
-            // 탭으로 건너뛴 자리 — 이 단계의 **끝 그림**을 바로 보여 준다.
+        switch playback {
+        case .awaitingTap, .none:
+            // 아직 안 눌렀다 — ①만 띄우고 금색 경로는 없다(시안 컷 1A·1B).
+            grownStep = 0
+            return
+        case .finished:
+            // 탭으로 건너뛰었거나 다 돌았다 — 이 단계의 **끝 그림**을 바로 보여 준다.
             grownStep = TutorialTiming.runSteps
             return
+        case .playing:
+            break
         }
         grownStep = 0
-        // ①을 읽을 시간 — 시안 컷 1A·1B가 금색 경로 없는 정지 컷이다.
-        try? await Task.sleep(for: TutorialTiming.runStartHold)
         while !Task.isCancelled, grownStep < TutorialTiming.runSteps {
             try? await Task.sleep(for: TutorialTiming.runStepInterval)
             grownStep += 1

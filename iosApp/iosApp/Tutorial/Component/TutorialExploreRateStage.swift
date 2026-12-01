@@ -7,16 +7,17 @@ import SwiftUI
  **동네 단위 홈**이고 스크림도 강조 링도 없다 — 말풍선이 가리키는 건 UI 요소가 아니라 **가운데서
  빛나는 내 동네**라서, 잴 사각형 대신 좌표를 직접 준다(`TutorialSpotlight.bubbleTarget`).
 
- **탭하면 끝으로 건너뛴다**(`playing`이 false가 되는 순간 마지막 단계로 간다). 두 번째로 보는
- 사람이 연출이 끝날 때까지 갇히지 않게 하기 위해서다.
+ **탭하면 끝으로 건너뛴다**(`playback`이 `.finished`가 되는 순간 마지막 단계로 간다). 두 번째로
+ 보는 사람이 연출이 끝날 때까지 갇히지 않게 하기 위해서다.
 
  시안은 "지금 밝기 ↔ 다음 밝기" 크로스페이드인데 여기서는 **단계마다 오버레이를 다시 만들어
  갈아 끼운다** — 그 결정과 근거는 `TutorialStyle`에 적어 뒀다(소스를 두 세트 드는 건 아무도 기기에서
  보지 않은 문제에 대한 선행 투자다).
  */
 struct TutorialExploreRateStage: View {
-    /// 재생 중인지 — `TutorialScreen`이 쥔다.
-    let playing: Bool
+    /// 재생 상태 — `TutorialScreen`이 쥔다. 이 단계는 들어오면 바로 `.playing`이다(TU_04와 달리
+    /// 탭을 기다리지 않는다 — 시안이 시작 대기 0.6초까지 적어 둔 자동 연출이다).
+    let playback: TutorialPlayback
     let onTap: () -> Void
     let onPlaybackFinished: () -> Void
 
@@ -56,7 +57,7 @@ struct TutorialExploreRateStage: View {
                 bubbleTarget: bubbleAnchor(in: geometry.size)
             )
         }
-        .task(id: playing) { await play() }
+        .task(id: playback) { await play() }
         // 단계가 바뀌면 그 퍼센트로 오버레이를 다시 만든다.
         .onChange(of: stageIndex, initial: true) { _, _ in rebuildOverlay() }
     }
@@ -79,7 +80,7 @@ struct TutorialExploreRateStage: View {
     }
 
     private func play() async {
-        guard playing else {
+        guard playback == .playing else {
             // 탭으로 건너뛰었다 — 끝 그림을 바로 보여준다.
             if !stages.isEmpty { stageIndex = stages.count - 1 }
             return
