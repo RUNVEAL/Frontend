@@ -29,9 +29,18 @@ final class CourseSnapshotRenderer {
      ⚠ **Android와 맞추는 건 "같은 상수"가 아니라 "같은 보이는 비율"이다.** 전에는 양쪽이
      `17.5f/160f`라는 **같은 숫자**를 들고 "맞춰져 있다"고 믿었는데, 화면에서 재 보니 마커 지름이
      Android 약 12% / iOS 약 33%로 **2.5~3배** 벌어져 있었다(2026-12-01 양쪽 스크린샷 실측).
-     기기 density(2.75)와 거의 같은 비율이라, MapLibre Android의 `circleRadius`가 dp가 아니라 출력
-     비트맵 픽셀로 해석되는 것으로 보인다. 그래서 **양쪽이 같은 식을 쓸 필요가 없다** — 보이는
-     비율만 8%로 같으면 된다(Android 식은 그쪽 단위 문제까지 안고 따로 간다).
+
+     **그 배수의 정체가 확인됐다**(2026-12-01 Android 실측): density가 아니라 **pixelRatio**다(두
+     값이 같아서 헷갈렸다). `MapSnapshotter.Options(widthPx, heightPx)`가 넘긴 수를 **논리 픽셀로
+     해석**하고 거기에 pixelRatio를 곱한 비트맵을 만든 뒤, 그 비트맵이 원래 자리로 축소돼 올라온다 —
+     그래서 Android에서는 **`circleRadius`에 넣은 숫자가 곧 보이는 물리 픽셀**이고, dp로 읽히지
+     않는다. iOS는 포인트 = 보이는 크기라 공식 그대로 그려져 33%였다.
+
+     그래서 **양쪽이 같은 식을 쓸 수 없다** — 보이는 비율만 같으면 된다. 확정된 두 식:
+     - iOS: 칠 반지름 = **높이(pt) x 0.035**(= `0.08 / (2 + 2/7)`, 아래 [thumbnailEndpointRadius])
+     - Android: 칠 반지름 = **heightPx x 0.03111**(= `0.08 x 7/18`, 테두리가 반지름 바깥이라 배수가 다르다)
+
+     둘 다 겉지름이 높이의 8%로 재진다(Android는 density 2.625·3.0에서 7.5~8.0%).
      */
     private static let thumbnailEndpointDiameterRatio: CGFloat = 0.08
 
