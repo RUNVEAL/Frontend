@@ -3,8 +3,8 @@ import SharedLogic
 
 /// 튜토리얼이 지도에 올리는 추천 코스 하나 — 번들 에셋(`tutorial_course.geojson`)의 피처 하나다.
 struct TutorialCourse {
-    /// 에셋 피처의 `properties.id`. **강조 대상은 첫 피처**다 — 지금 에셋은 `"tutorial-course"`
-    /// 한 줄이고, 시안의 A·B·C가 들어오면 그 순서대로 늘어난다.
+    /// 에셋 피처의 `properties.id` — `"A"`·`"B"`·`"C"`다. **강조 대상은 첫 피처(코스 A)**이고,
+    /// TU_04가 달리는 코스도 그것이다.
     let id: String
     let points: [LatLon]
     let distanceMeters: Int
@@ -67,23 +67,26 @@ enum TutorialCourseAsset {
     static func firstCourse() -> TutorialCourse? { courses().first }
 
     /**
-     TU_03 카드 줄.
+     TU_03 카드 줄 — 시안 `Course Cards`(`3072:34558`)의 **세 장**이다(화면에는 B가 반쯤 보인다).
 
-     **시안이 수치를 적어 둔 카드는 코스 A 하나뿐이다.** 에셋에 B·C가 들어오면 그 카드 수치도
-     시안에서 받아 여기에 이어 붙인다 — 지금 지어내면 나중에 Android와 갈린다. 그래서 지도에
-     그리는 선은 **에셋에 있는 만큼** 전부 그리고, 카드는 **이 목록만큼** 그린다.
+     **셋의 수치가 같다**: 태그 공원·하천길, 5.2km, 32분, +45m, 새 길 5.2km. 시안 원본은 B의 새
+     길이 1.3km이고 C는 새 길 칸 자체가 없는데, 둘 다 `List/Course Card` 컴포넌트 **기본값
+     잔재**다(기본 이름이 "코스 A", 기본 새 길이 1.3이다). 지도에 A·B·C가 **전부 금색**으로 그려져
+     있고 튜토리얼 전제가 "한 번도 안 달림 = 전부 새 길"이므로 **셋 다 새 길 = 거리**로 둔다.
+     고도가 셋 다 +45m인 것도 기본값이지만 지어내지 않고 시안 그대로 간다(2026-12-01 확정).
 
-     새 길이 거리와 같은 5.2km인 건 시안 컷2 기준이다 — 컷1은 1.3km로 그려져 있지만 말풍선이
-     "새 길로만 된 5.2km"라고 말하므로 5.2가 맞고, 컷1 쪽을 베이스 컴포넌트 잔재로 본다.
+     **A만 Selected다** — 가운데에 와 있는 카드가 선택이라는 앱 B1 규칙과 같고, 시안도 A에만
+     테두리 `accent/default`와 이름 `text/accent`를 줬다. 강조는 그 **Selected 상태 + 바깥 1의
+     링** 둘 다다(시안이 그렇게 겹쳐 뒀다).
      */
-    static let cards: [TutorialCourseCard] = [
+    static let cards: [TutorialCourseCard] = ["A", "B", "C"].map { label in
         TutorialCourseCard(
-            label: "A",
+            label: label,
             tags: [CourseRecommendStrings.tagPark, CourseRecommendStrings.tagRiverside],
             distance: "5.2",
             time: "32",
             elevation: "+45",
             newRoad: "5.2"
-        ),
-    ]
+        )
+    }
 }
