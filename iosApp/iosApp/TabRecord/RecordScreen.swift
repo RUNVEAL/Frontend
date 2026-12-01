@@ -75,6 +75,11 @@ struct RecordScreen: View {
     /// 월 선택 패널을 앱바 **바로 아래**에 놓으려고 재는 값 — 앱바 높이는 글꼴·안전 영역에 따라 달라진다.
     @State private var appBarHeight: CGFloat = 0
 
+    /// 상단 배경 그래픽 크기(시안 `Graphic/My Course`). **화면보다 넓어서 좌우가 잘린다** — 시안
+    /// 수치가 그렇고, 저장 이미지 템플릿(`ResultShareImage`)도 같은 480x136을 쓴다.
+    private static let heroWidth: CGFloat = 480
+    private static let heroHeight: CGFloat = 136
+
     var body: some View {
         let colors = RunvealTheme.colors
         ZStack(alignment: .top) {
@@ -103,6 +108,10 @@ struct RecordScreen: View {
                         newRoadValue: summary?.newRoadValue ?? "+0.00"
                     )
                     .padding(.horizontal, RunvealLayout.marginScreen)
+                    // 앱바 아래와 "이번 달 러닝 N회" 사이 13(시안). 바깥 `VStack`이 `spacing: 0`이고
+                    // 요약 뷰에도 위 여백이 없어 **0이었다**. 13에 맞는 토큰이 없어 하드코딩한다
+                    // (이 파일의 9/36·60과 같은 처리다).
+                    .padding(.top, 13)
 
                     RunvealImages.record
                         .resizable()
@@ -112,7 +121,10 @@ struct RecordScreen: View {
                         .frame(maxWidth: .infinity)
                         .clipShape(RunvealShapes.radius16)
                         .padding(.horizontal, RunvealLayout.marginScreen)
-                        .padding(.vertical, RunvealSpacing.space12)
+                        // 위는 12, **아래는 24**(시안). 예전엔 `.vertical`로 위아래 다 12였다 —
+                        // 곡선과 기록 리스트가 붙어 보였다.
+                        .padding(.top, RunvealSpacing.space12)
+                        .padding(.bottom, RunvealSpacing.space24)
 
                     let items = summary?.items ?? []
                     if !items.isEmpty {
@@ -144,6 +156,30 @@ struct RecordScreen: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.bottom, RunvealLayout.sizeTabBar + RunvealSpacing.space24)
+            }
+            // **상단 배경 그래픽을 형제가 아니라 배경으로 깐다**(시안 `Graphic/My Course`, 480x136).
+            // **상태바·앱바 뒤**까지 올라간다.
+            //
+            // **형제로 두면 화면이 깨진다.** `ZStack`은 가장 큰 자식에 맞춰 크기가 정해지므로, 390
+            // 화면에 480짜리 형제를 넣으면 ZStack이 480 폭이 되고 그 안의 앱바·제목·목록·탭바가
+            // 480 기준으로 배치된다 — 왼쪽이 잘리고 전체가 밀려 보인다(실제로 그렇게 깨졌다).
+            // **배경은 레이아웃에 영향을 주지 않아** 그 문제가 없다.
+            //
+            // **같은 480 글로우를 `ResultScreen`이 이미 배경으로 깔고 있다** — 거기 주석에 같은
+            // 증상("닫기 버튼이 사라지고 글자가 양옆으로 잘리던 원인")과 해법이 적혀 있다. 이 파일을
+            // 먼저 고칠 때 그걸 못 보고 형제로 뒀다가 같은 함정에 걸렸다. **셋이 같은 수법을 쓴다.**
+            //
+            // Android는 `requiredSize`로 같은 일을 한다 — 부모 제약을 무시하면서 부모 크기에는
+            // 영향을 주지 않는다. SwiftUI `.frame`에는 그 성질이 없어서 배경으로 돌린다.
+            //
+            // `RunvealImages`는 에셋 카탈로그가 아니라 **번들 PNG**를 그대로 읽어서(배율 메타데이터가
+            // 없다) 크기는 쓰는 쪽이 정해야 한다 — 생성 파일 주석에도 그렇게 적혀 있다.
+            .background(alignment: .top) {
+                RunvealImages.myCourse
+                    .resizable()
+                    .frame(width: Self.heroWidth, height: Self.heroHeight)
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
             }
 
             if isMonthPickerOpen {

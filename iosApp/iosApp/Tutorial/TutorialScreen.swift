@@ -1,0 +1,376 @@
+import SharedLogic
+import SwiftUI
+
+/**
+ 한 단계의 **재생 상태** — 화면이 쥐고 무대가 읽는다.
+
+ Bool로는 모자라다. TU_04는 "아직 안 눌렀다"(①만 띄우고 경로 없음)와 "다 끝났다"(경로가 끝까지
+ 자람)가 **둘 다 재생 중이 아닌데 그림이 다르다.**
+ */
+enum TutorialPlayback {
+    /// 재생이 없는 단계.
+    case none
+    /// **탭을 기다린다** — TU_04가 여기서 시작한다(말풍선 ①이 터치를 요구한다).
+    case awaitingTap
+    /// 재생 중.
+    case playing
+    /// 재생이 끝났다, 또는 재생 중 탭으로 **끝 그림으로 건너뛰었다**.
+    case finished
+}
+
+/**
+ 온보딩 직후 한 번 보여주는 7단계 튜토리얼(디자인 섹션 `3072:33630`) — Android `TutorialScreen`.
+
+ **실제 화면을 재사용하지 않는 독립 화면이다.** 홈·러닝 화면에 "튜토리얼 모드" 분기를 넣지 않는다
+ (2026-11-30 사용자 확정). 지도만 진짜 MapLibre를 쓰고 카메라·데이터는 고정값을 주입한다 —
+ 시안의 동 빛·라벨이 실제 컴포넌트가 `percents` 맵으로 그리는 그림이라, 그림 20장을 굽는 것보다
+ 데이터를 먹이는 쪽이 작고 선명하다. 경계는 번들 파일 하나를 쓴다
+ (`RunvealBundleAsset.tutorialDongGeoJson`) — 서버를 타지 않으므로 네트워크와 무관하다.
+
+ **단계당 탭 1회다.** `ExploreRate`는 한 단계 안에서 여러 컷이 **자동 재생**되고, 재생 중에
+ 탭하면 **그 단계의 끝 상태로 점프**한다(한 번 더 탭하면 다음 단계). 두 번째로 보는 사람이 컷에
+ 갇히지 않게 — Android와 같은 판단이다.
+
+ **`Running`(TU_04)만 그 원칙이 뒤집힌다 — 자동으로 시작하지 않고 탭을 기다린다**(2026-12-01
+ 사용자 결정). 첫 컷의 말풍선이 "화면을 터치해"라고 **요구하는** 문구인데 안 눌러도 흘러가면
+ 안내와 어긋난다. 그래서 그 단계는 탭 셋을 받는다: 첫 탭이 재생을 시작하고, 재생 중 탭은 끝
+ 그림으로 건너뛰고, 그다음 탭이 다음 단계로 간다([TutorialPlayback]).
+
+ 끝까지 보든 "튜토리얼 건너뛰기"를 누르든 **"봤다"로 적고**(`IosTutorial.markCompleted`) 홈으로 간다.
+ 적기 전에 앱을 끄면 다음 실행에 **다시 이 화면으로 돌아온다**(`SplashScreen.resolveStartDestination`).
+ */
+struct TutorialScreen: View {
+    let onFinished: () -> Void
+
+    /// 지금 단계. 공용 `TutorialStep`(commonMain)을 그대로 쓴다 — Android와 순서·개수가 한 벌이다.
+    /// `OnboardingScreen`은 단계 enum을 iOS 쪽에 따로 뒀지만, 이쪽은 공용에 있어 복제하지 않는다.
+    @State private var step: TutorialStep = .home
+
+    /// 지금 단계의 재생 상태 — 탭이 무엇을 할지가 이 값으로 갈린다([advance]).
+    @State private var playback: TutorialPlayback = .none
+
+    /**
+     **지도는 이 화면이 하나만 들고 있다.** 무대는 자기 지도를 만들지 않고 카메라와 레이어만
+     선언한다 — 단계마다 `MLNMapView`를 새로 만드는 게 전환을 끊는 원인이었다(Android 실측:
+     첫 전체 렌더까지 480~940ms, 전환 구간 프레임 102·164·87·51·62ms 대 평소 18~20ms, GPU는
+     전부 12ms 이하 = 전부 CPU/메인 스레드). 기다렸다 밝히거나 미리 띄우는 대안은 필요한 시간의
+     1/4도 못 벌어 숫자로 탈락했다.
+
+     **한 번만 만들어지는 근거**: 이 지도는 [body]의 `ZStack`에서 **고정된 자리의 형제**이고
+     `.id()`를 걸지 않는다. 단계가 갈리는 건 옆에 있는 `stageContent`(if/else = `_ConditionalContent`)
+     쪽이라, SwiftUI가 뷰를 맞춰 볼 때 **이 자리의 `RunvealMap`은 늘 같은 뷰**로 보인다 — 그래서
+     `makeUIView`가 한 번만 돈다. ⚠ 이 뷰를 `stageContent` 안으로 옮기거나 `.id(step)`을 걸면
+     그 보장이 깨진다(지금 고친 게 바로 그 상태였다).
+     */
+    @StateObject private var mapState = RunvealMapState(
+        initialCenter: LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
+        initialZoom: TutorialCamera.roadZoom
+    )
+
+    /// 지금 지도에 깔 동 경계·빛 — TU_06·TU_07만 올린다. 단계가 갈릴 때(가장 어두운 지점) 비운다.
+    @State private var dongOverlay: RunvealDongOverlayBundle?
+
+    /// 단계 전환 중 무대 불투명도 — 1 → 바닥 → 1(`TutorialTransition` 참고).
+    @State private var stageOpacity: Double = 1
+
+    /**
+     전환이 도는 동안 탭을 먹지 않게 하는 잠금 — **`@State`가 아니라 참조 상자**다.
+
+     300ms 사이에 두 번 누르면 단계가 **둘** 넘어간다. Android가 실기에서 그걸 겪었다 —
+     플래그를 화면 쪽에 두니 TU_01에서 연타하면 TU_03까지 갔고, "상태를 켠 순간"과 "뷰가 그 변화를
+     본 순간" 사이로 두 번째 탭이 샜다.
+
+     iOS에서도 같은 틈이 생길 수 있는지는 `@State` 읽기가 **쓰기 직후에 바로 보이는지**에 달려 있다.
+     `State`는 저장소 상자를 참조로 들고 있어 보통은 최신 값이 보이지만, SwiftUI는 `body` 밖에서의
+     읽기를 보장하지 않고 갱신 트랜잭션 중에는 스냅숏을 돌려줄 수 있다 — **기기에서 확인할 수 없는
+     상태에서 그 보장에 기대지 않는다.**
+
+     그래서 플래그를 클래스에 담아 **읽기·쓰기가 같은 저장소를 즉시 거치게** 했다. 이 값으로 화면을
+     다시 그릴 일이 없어(그림은 [stageOpacity]가 맡는다) `@State`일 이유도 없다.
+     */
+    @State private var tapLock = TutorialTapLock()
+
+    var body: some View {
+        ZStack {
+            RunvealTheme.colors.bg.canvas.ignoresSafeArea()
+
+            // 지도와 무대가 **함께** 어두워진다 — 전환은 둘을 한 장으로 본다. 불투명도는 수식어라
+            // 뷰를 다시 만들지 않으므로 지도 정체성에 영향이 없다([mapState] 참고).
+            ZStack {
+                RunvealMap(state: mapState, overlay: dongOverlay)
+                    .ignoresSafeArea()
+                    // 카메라를 무대가 쥐고 있다 — 끌어서 옮기면 현위치 점과 어긋나고, 지도 자리의
+                    // 탭도 화면 탭 제스처로 내려가야 한다.
+                    .allowsHitTesting(false)
+
+                stageContent
+            }
+            .opacity(stageOpacity)
+
+            VStack {
+                Spacer()
+                // 띠와 버튼을 **아래 정렬로 겹친다** — 시안도 띠(76)와 버튼 묶음(60)이 아래끝을
+                // 맞추고 있어서 띠가 버튼 위로 16만큼 더 올라온다.
+                ZStack(alignment: .bottom) {
+                    bottomBand
+                    bottomButton
+                }
+            }
+            // 띠의 단색만 `ignoresSafeArea`라 이 `VStack`은 safe area 안에 남는다 — 홈 인디케이터를
+            // 따로 피할 필요가 없다(Android가 `navigationBars` 인셋을 직접 더하는 자리와 다르다).
+            // 이 줄은 **무대 밖**이라 전환 페이드에 함께 흐려지지 않는다.
+        }
+        // 화면 아무 데나 탭하면 진행한다. 자동 재생으로 단계가 넘어가지는 않는다.
+        .contentShape(Rectangle())
+        .onTapGesture { advance() }
+    }
+
+    /// 지금 단계의 무대 — **일곱 단계가 전부 들어왔다.**
+    ///
+    /// 공용 `TutorialStep`은 Kotlin enum이라 Swift에는 **클래스로** 건너온다. `switch`의 패턴
+    /// 매칭도 되지만 그건 `Equatable`을 타는 것이라 결국 같은 비교다 — 단계가 늘면 `else if`로
+    /// 이어 붙인다.
+    @ViewBuilder
+    private var stageContent: some View {
+        if step == .home {
+            // TU_01 — 홈(길 단위, 0%)에서 "코스 만들기"를 가리킨다.
+            TutorialHomeIntroStage(mapState: mapState, onTap: advance)
+        } else if step == .makeCourse {
+            // TU_02 — 코스 만들기 패널에서 "경로 추천 받기"를 가리킨다.
+            TutorialMakeCourseStage(mapState: mapState, onTap: advance)
+        } else if step == .courseRecommend {
+            // TU_03 — 추천 결과에서 코스 A 카드를 가리킨다.
+            TutorialCourseRecommendStage(mapState: mapState, onTap: advance)
+        } else if step == .running {
+            // TU_04 — 러닝 중. 한 단계 안에서 금색 경로가 자라는 컷이 재생된다.
+            TutorialRunningStage(
+                mapState: mapState,
+                playback: playback,
+                onTap: advance,
+                onPlaybackFinished: { playback = .finished }
+            )
+        } else if step == .homeDong {
+            // TU_05 — 러닝을 마치고 돌아온 홈에서 "동네 단위" 토글을 가리킨다.
+            TutorialHomeDongStage(mapState: mapState, onTap: advance)
+        } else if step == .exploreRate {
+            // TU_06 — 동네 단위로 넘어와 탐험률이 네 단계에 걸쳐 오른다.
+            TutorialExploreRateStage(
+                mapState: mapState,
+                playback: playback,
+                onDongOverlay: { dongOverlay = $0 },
+                onTap: advance,
+                onPlaybackFinished: { playback = .finished }
+            )
+        } else if step == .finish {
+            // TU_07 — 마무리. 지도는 0%로 돌아가고 가운데 카드가 선다.
+            TutorialFinishStage(
+                mapState: mapState,
+                onDongOverlay: { dongOverlay = $0 },
+                onTap: advance
+            )
+        } else {
+            // 공용 `TutorialStep`에 단계가 늘면 여기로 떨어진다 — 그때 분기를 추가한다.
+            // 지금은 일곱이 전부라 닿지 않는 자리다.
+            EmptyView()
+        }
+    }
+
+    /**
+     하단 버튼 줄을 받치는 띠 — 위가 투명으로 빠진다(`TutorialBottomBand` 참고).
+
+     색은 `bg/canvas`를 쓴다. 시안이 `color/neutral/900`을 가리키는데 그 값(#0E0E0E)이 곧 화면
+     배경색이고, 이 띠가 하는 일이 **화면 배경이 아래에서 올라와 버튼을 받치는 것**이라 의미도
+     맞는다 — 원시 색을 따로 박지 않는다.
+     */
+    private var bottomBand: some View {
+        let band = RunvealTheme.colors.bg.canvas
+        return VStack(spacing: 0) {
+            LinearGradient(
+                colors: [band.opacity(0), band],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: TutorialBottomBand.fadeHeight)
+
+            band
+                .frame(height: TutorialBottomBand.solidHeight)
+                // 홈 인디케이터 영역까지 **같은 단색으로** 이어 붙인다. 배경을 단색 조각에만
+                // 걸어야 한다 — 띠 전체에 걸면 위쪽 페이드 구간 뒤로 단색이 비쳐 투명이 사라진다.
+                .background { band.ignoresSafeArea(edges: .bottom) }
+        }
+        // 띠는 안내일 뿐이라 탭을 먹지 않는다 — 버튼만 받는다.
+        .allowsHitTesting(false)
+    }
+
+    /// 하단 버튼 — 시안의 `Tutorial btn` 자리다. **마지막 단계에서만 모양이 바뀐다.**
+    ///
+    /// TU_01~06은 "튜토리얼 건너뛰기" **텍스트 버튼**이고, TU_07(`Finish`)은 **금색 `시작하기`**다
+    /// (시안 `3072:34574`). 누르면 둘 다 같은 일을 한다 — "봤다"로 적고 홈으로.
+    @ViewBuilder
+    private var bottomButton: some View {
+        if step.isLast {
+            RunvealButtonGroupSingle(label: TutorialStrings.start, onClick: finish)
+        } else {
+            RunvealButtonGroup {
+                RunvealButton(label: TutorialStrings.skip, style: .text, fillWidth: true, onClick: finish)
+            }
+        }
+    }
+
+    private func advance() {
+        // 전환이 도는 동안은 아무 일도 하지 않는다([tapLock] 참고 — 연타로 단계가 둘 넘어간다).
+        guard !tapLock.isTransitioning else { return }
+
+        switch playback {
+        case .awaitingTap:
+            // 첫 탭이 재생을 시작한다 — 아직 다음 단계로 가지 않는다(TU_04).
+            playback = .playing
+            return
+        case .playing:
+            // 재생 중 탭은 **그 단계의 끝 그림**으로 점프한다 — 그다음 탭이 다음 단계로 간다.
+            playback = .finished
+            return
+        case .none, .finished:
+            break
+        }
+        // `next()`는 마지막 단계에서 nil — 그때가 끝이다(`isLast`와 같은 판단을 한 번만 한다).
+        if let next = step.next() {
+            transition(to: next)
+        } else {
+            finish()
+        }
+    }
+
+    /**
+     단계 전환 — **어둡게 → 교체 → 밝게**다. 크로스페이드가 아닌 이유와 바닥 밝기의 근거는
+     `TutorialTransition`에 적어 뒀다(요약: 무대를 겹치면 MapLibre 뷰가 둘 살아 있게 된다).
+
+     교체는 **가장 어두운 지점**에서 일어난다 — 그때 화면은 스크림을 덮은 것과 같은 밝기여서
+     바뀌는 게 눈에 덜 띈다.
+     */
+    private func transition(to next: TutorialStep) {
+        // 어떤 await보다 **먼저** 잠근다 — 다음 탭이 이 자리에 닿기 전에 켜져 있어야 한다.
+        tapLock.isTransitioning = true
+        withAnimation(.easeOut(duration: TutorialTransition.stageFade)) {
+            stageOpacity = TutorialTransition.stageFadeFloor
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(TutorialTransition.stageFade))
+            // 가장 어두운 지점 — 여기서 단계와 지도가 같이 갈린다. 동 오버레이는 비우고, 쓰는
+            // 단계가 뜨면서 자기 것을 다시 올린다(카메라도 무대가 뜨면서 옮긴다).
+            dongOverlay = nil
+            step = next
+            playback = Self.initialPlayback(next)
+            withAnimation(.easeIn(duration: TutorialTransition.stageFade)) {
+                stageOpacity = 1
+            }
+            try? await Task.sleep(for: .seconds(TutorialTransition.stageFade))
+            tapLock.isTransitioning = false
+        }
+    }
+
+    /// 그 단계에 들어갔을 때의 재생 상태.
+    ///
+    /// TU_04는 **탭을 기다리고**(말풍선이 터치를 요구한다), TU_06은 **바로 재생**한다(시안이
+    /// `시작 대기 0.6초`까지 적어 둔 자동 연출이고 말풍선이 터치를 요구하지 않는다).
+    private static func initialPlayback(_ step: TutorialStep) -> TutorialPlayback {
+        if step == .running { return .awaitingTap }
+        if step == .exploreRate { return .playing }
+        return .none
+    }
+
+    /// 끝까지 봤든 건너뛰었든 같은 처리 — "봤다"로 적고 홈으로.
+    private func finish() {
+        Task {
+            // **적기를 기다렸다가 넘어간다.** 먼저 넘어가면 그 사이에 앱이 죽었을 때 다음 실행에
+            // 튜토리얼이 또 뜬다. 적기에 실패해도 홈으로는 보낸다 — 여기서 막히는 게 더 나쁘고,
+            // 다음 실행에 한 번 더 보는 건 감수할 수 있다(`IosOnboarding` 쪽과 같은 판단).
+            do {
+                try await IosTutorial.shared.markCompleted()
+            } catch {
+                print("[Tutorial] 완료를 못 적었다: \(error)")
+            }
+            onFinished()
+        }
+    }
+}
+
+/// 전환 중 탭 잠금을 담는 상자 — `TutorialScreen.tapLock`의 설명 참고.
+///
+/// 화면을 다시 그리는 값이 아니라 **직전 쓰기를 즉시 읽어야 하는** 값이라 참조 타입이다.
+final class TutorialTapLock {
+    var isTransitioning = false
+}
+
+enum TutorialStrings {
+    static let skip = "튜토리얼 건너뛰기"
+    /// 마지막 단계의 금색 버튼.
+    static let start = "시작하기"
+
+    /// TU_02 말풍선.
+    static let bubbleMakeCourse = "안 가본 길 위주로\n5km 코스를 추천받아 보세요"
+    /// 지도는 늘 성수동을 본다. 사용자의 실제 위치와 무관한 고정 값이다.
+    static let dongName = "성수동"
+    /// TU_01~TU_04의 꼬리표. 아직 "내 동네"로 정해지기 전이다.
+    static let tagCurrentLocation = "현위치"
+    /// TU_05 이후의 꼬리표.
+    static let tagMyDong = "내 동네"
+
+    /// TU_01 말풍선.
+    static let bubbleHome = "달린 길만큼 동네가 밝혀져요\n먼저 코스를 만들어볼까요?"
+    /// TU_05 말풍선 — 퍼센트는 `TutorialExploreRates`의 첫 단계 값(시안 4%)이다. 지도에 뜨는 숫자와
+    /// 같은 데서 가져와야 글과 화면이 어긋나지 않는다.
+    static func bubbleDongToggle(_ percent: Int) -> String {
+        "달린만큼 탐험률이 \(percent)% 올랐어요\n동네 단위도 확인해볼까요?"
+    }
+    /// TU_06 말풍선.
+    static let bubbleExploreRate = "달린 길이 늘어날수록\n동네가 점점 더 밝아져요"
+
+    /// TU_07 마무리 카드 — 말풍선이 아니라 가운데에 서는 카드다.
+    static let finishTitle = "이제 0%에서 시작해요"
+    static let finishDescription = "첫 러닝으로 우리 동네를 밝혀보세요"
+
+    /// TU_03 말풍선.
+    static let bubbleCourseRecommend = "새 길로만 된 5.2km 코스예요\n코스 A로 바로 달려볼까요?"
+    /// TU_03 조건 칩의 필터 개수 — 시안 고정값.
+    static let courseRecommendFilterCount = "2"
+
+    /// TU_04 말풍선 ① — 재생 앞부분(시안 컷1B).
+    static let bubbleRunningStart = "화면을 터치해\n직접 만든 코스를 보며 달려보세요"
+    /**
+     TU_04 말풍선 ② — 재생 뒷부분(시안 컷3~8). **시안은 `새로운 길`만 볼드다.**
+
+     굵은 쪽은 `bodyMSemibold`로 준다 — 디자인시스템에 "볼드"가 따로 없고 **같은 14pt의
+     SemiBold**가 그 자리다. 크기가 같아서 줄 높이(폴더 규칙의 `tutorialLineHeight`)도 흔들리지
+     않는다. Android는 `AnnotatedString`으로 같은 구간을 굵게 한다.
+     */
+    static var bubbleRunningGrow: AttributedString {
+        var text = AttributedString(bubbleRunningGrowPlain)
+        if let strong = text.range(of: bubbleRunningGrowStrong) {
+            text[strong].font = RunvealTheme.typography.bodyMSemibold.font
+        }
+        return text
+    }
+
+    private static let bubbleRunningGrowPlain = "오늘 달린 새로운 길은\n노란색으로 표시돼요"
+    /// 굵게 할 구간 — 본문에 한 번만 나온다.
+    private static let bubbleRunningGrowStrong = "새로운 길"
+
+    /// TU_04 좌상단 배지 — 시안이 `+0.0km`로 그려 뒀다(앱의 실시간 값은 소수점 두 자리다).
+    static let runningNewRoadDistance = "0.0"
+    /// TU_04 하단 패널 "남은 거리" — 시안 고정값. 단위는 패널이 붙인다.
+    static let runningRemainingDistance = "5.2"
+
+    /// 코스 카드 단위 — 앱 결과 화면이 쓰는 것과 같은 문자열이다.
+    static let unitKilometer = "km"
+    static let unitMinute = "분"
+    static let unitMeter = "m"
+
+    /// 거리 칩 — 시안이 박아 둔 값이다(앱에서는 사용자가 고른 거리가 온다). TU_02 패널과 TU_03
+    /// 조건 칩이 같은 값을 쓴다.
+    ///
+    /// 패널에 들어가는 나머지 글자는 **앱의 기본값을 그대로 가져다 쓴다**
+    /// (`CourseRecommendStrings`) — 앱이 "현위치"를 다르게 쓰기 시작하면 튜토리얼도 따라가야
+    /// 한다. Android는 모듈이 갈려 문자열을 복제했지만 iOS는 한 타깃이라 그럴 이유가 없다.
+    static let makeCourseDistance = "5km"
+}

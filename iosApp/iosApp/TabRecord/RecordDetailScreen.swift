@@ -18,6 +18,13 @@ struct RecordDetailScreen: View {
 
     @StateObject private var viewModel = RecordDetailViewModel()
     @State private var isNotReadyToastVisible = false
+    /// 떠 있는 더보기 메뉴가 차지할 자리. nil이면 안 떠 있다.
+    @State private var moreMenuAnchor: CGRect?
+
+    /// 더보기 아이콘 자리를 재는 기준 좌표 공간 — 화면 루트에 이름을 붙여 둔다.
+    private static let menuSpace = "record-more-menu"
+    /// 아이콘과 메뉴 사이 간격. 아이콘을 가리지 않게 **아래로** 띄운다.
+    private static let menuGap: CGFloat = 4
 
     var body: some View {
         ZStack {
@@ -49,13 +56,9 @@ struct RecordDetailScreen: View {
                     )
                     // 읽을 기록이 있을 때만 더보기를 단다 — 빈 화면에 메뉴만 떠 있을 이유가 없다.
                     if viewModel.state.ready != nil {
-                        RecordMoreMenuIcon(
-                            onRenameClick: { viewModel.onIntent(.renameClicked) },
-                            // TODO: GPX 파일은 이미 저장돼 있다(`IosRecordDetail.gpx`) — 공유 시트로
-                            //  내보내는 길만 붙이면 된다. 그때까지는 "개발 중" 안내만 띄운다.
-                            onExportGpxClick: { isNotReadyToastVisible = true },
-                            onDeleteClick: { viewModel.onIntent(.deleteClicked) }
-                        )
+                        RecordMoreMenuButton(coordinateSpace: Self.menuSpace) { anchor in
+                            moreMenuAnchor = anchor
+                        }
                         .padding(.trailing, RunvealSpacing.space4)
                     }
                 }
@@ -69,6 +72,10 @@ struct RecordDetailScreen: View {
                             splitsSection(ready.data.splits)
                         }
                         .padding(.horizontal, RunvealLayout.marginScreen)
+                        // 앱바 아래와 날짜 줄 사이 12(시안). 바깥 `VStack`이 `spacing: 0`이고
+                        // `runningSummary`에도 위 여백이 없어 **0이었다**. 스크롤 안쪽에 두므로
+                        // 내려서 읽을 때 같이 올라간다 — 앱바에 붙은 고정 여백이 아니다.
+                        .padding(.top, RunvealSpacing.space12)
                         .padding(.bottom, RunvealSpacing.space24)
                     }
                 } else {
@@ -77,14 +84,20 @@ struct RecordDetailScreen: View {
             }
 
             if isNotReadyToastVisible {
+                // 시안은 토스트를 **하단**에 둔다(`Overlay/Toast`: "하단 GNB(또는 하단 버튼) 위 8").
+                // 전체 화면이라 탭바가 없다 — 추가로 띄울 높이가 없다.
                 VStack {
+                    Spacer()
                     RunvealToast(message: TabRecordStrings.notReady)
                         .padding(.horizontal, RunvealLayout.marginScreen)
-                        .padding(.vertical, RunvealSpacing.space16)
-                    Spacer()
+                        .padding(.bottom, RunvealSpacing.space8)
                 }
             }
+
+            moreMenuOverlay
         }
+        // 더보기 아이콘이 자기 자리를 재는 기준 — 메뉴를 띄우는 자리와 같은 공간이어야 한다.
+        .coordinateSpace(name: Self.menuSpace)
         .task(id: trackId) { viewModel.onIntent(.load(trackId: trackId)) }
         .collectEffect(viewModel.effects) { effect in
             switch effect {
@@ -126,6 +139,47 @@ struct RecordDetailScreen: View {
         .onDisappear { viewModel.cancelRunningTasks() }
     }
 
+    /// 더보기 메뉴 — **화면 루트에서** 그린다.
+    ///
+    /// 아이콘 안에서 그리면 바깥을 눌러 닫을 자리가 없고, 조상 뷰가 자르거나 나중에 그려지는
+    /// 요소가 덮을 수 있다(내 코스 탭과 같은 구조).
+    ///
+    /// 자리는 아이콘 **바로 아래**다 — 아이콘을 가리지 않아야 한다.
+    @ViewBuilder
+    private var moreMenuOverlay: some View {
+        if let anchor = moreMenuAnchor {
+            ZStack(alignment: .topLeading) {
+                // 바깥 어디를 눌러도 닫힌다. 보이지는 않지만 터치는 받아야 해서 `contentShape`를 준다.
+                //
+                // **`ignoresSafeArea`를 주지 않는다.** 그러면 이 ZStack이 화면 밖까지 커져서
+                // 기준점(top-leading)이 위로 밀리고, 아이콘 자리를 잰 좌표와 어긋난다.
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { moreMenuAnchor = nil }
+
+                RecordMoreMenuContent(
+                    onRenameClick: {
+                        moreMenuAnchor = nil
+                        viewModel.onIntent(.renameClicked)
+                    },
+                    // TODO: GPX 파일은 이미 저장돼 있다(`IosRecordDetail.gpx`) — 공유 시트로
+                    //  내보내는 길만 붙이면 된다. 그때까지는 "개발 중" 안내만 띄운다.
+                    onExportGpxClick: {
+                        moreMenuAnchor = nil
+                        isNotReadyToastVisible = true
+                    },
+                    onDeleteClick: {
+                        moreMenuAnchor = nil
+                        viewModel.onIntent(.deleteClicked)
+                    }
+                )
+                // 오른쪽 끝을 아이콘에 맞추고, 아이콘 아래로 내린다.
+                .alignmentGuide(.leading) { dimension in -(anchor.maxX - dimension.width) }
+                .alignmentGuide(.top) { _ in -(anchor.maxY + Self.menuGap) }
+            }
+        }
+    }
+
     // MARK: - 섹션
 
     private func runningSummary(_ data: RecordDetailData) -> some View {
@@ -138,7 +192,17 @@ struct RecordDetailScreen: View {
                     .runvealTextStyle(RunvealTheme.typography.heading2)
                     .foregroundStyle(RunvealTheme.colors.text.primary)
             }
-            HStack(alignment: .bottom, spacing: RunvealSpacing.space24) {
+            // **값 두 개의 텍스트 베이스라인을 맞춘다**(시안: "text baseline에 맞춤").
+            //
+            // 예전엔 `.bottom`이라 **상자 아래쪽**이 맞춰졌다. 거리는 한 줄(display)이고 새 길은
+            // 라벨+값 두 줄이라, 상자를 맞추면 글자 크기가 다른 두 숫자의 베이스라인이 어긋나
+            // 새 길 쪽이 떠 보였다.
+            //
+            // `.lastTextBaseline`이면 스택이 **마지막 자식의 베이스라인**을 물려준다 — 새 길의
+            // `VStack`은 마지막 자식이 값 줄(`StatValue`)이고, 그 `StatValue`는 자기도
+            // `.lastTextBaseline`이라 숫자와 단위(`km`)의 공통 베이스라인을 내놓는다. 그래서
+            // **숫자↔단위 정렬을 깨지 않고** 값끼리만 맞는다.
+            HStack(alignment: .lastTextBaseline, spacing: RunvealSpacing.space24) {
                 RunvealStat(
                     value: data.distanceValue,
                     unit: TabRecordStrings.distanceUnit,
@@ -300,10 +364,14 @@ private struct SplitBar: View {
             ZStack(alignment: .leading) {
                 Capsule()
                     .fill(colors.progress.track)
-                Capsule()
-                    .fill(fillColor)
-                    .frame(width: width)
-                    .runvealDropShadow(isFastest ? RunvealEffects.glowGold : [])
+                // **0은 "막대 없음"이다** — 페이스를 낼 수 없는 구간이라 트랙만 둔다. 정상 비율은 늘
+                // 0.3 이상이어서 "아주 짧은 막대"와 섞이지 않는다(`RecordDetailSplitRow.barRatio`).
+                if ratio > 0 {
+                    Capsule()
+                        .fill(fillColor)
+                        .frame(width: width)
+                        .runvealDropShadow(isFastest ? RunvealEffects.glowGold : [])
+                }
             }
             .frame(height: Self.height)
             .frame(height: geometry.size.height, alignment: .center)

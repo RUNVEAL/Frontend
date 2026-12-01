@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// 홈 하단 패널. GNB 위치는 다른 탭과 같게 고정, 패널이 바깥에서 감싼다(너비 = GNB + 좌우 6).
-/// 보통 [summary]엔 [RunvealSummaryCard], [tabBar]엔
-/// `RunvealTabBar(container: .embedded)`를 넣는다.
+/// [tabBar]엔 보통 `RunvealTabBar(container: .embedded)`를 넣는다. [summary] 자리는 v2에서 비었다 —
+/// 줌아웃 요약 카드가 사라지면서 넣을 게 없어졌고, 슬롯 자체는 되살아날 여지가 있어 남겨 둔다.
 /// 위치 권한/서비스가 꺼져 있으면 [banner]에 [RunvealLocationOffBanner]를 넣는다 —
 /// [summary]를 대체하지 않고 그 위에 구분선과 함께 얹힌다. 지도를 줌인했을 때처럼 [summary]를
 /// 보여줄 자리가 없을 땐 nil로 생략할 수 있다(이때도 [banner]는 [tabBar] 위에 그대로 얹힌다).
@@ -87,20 +87,32 @@ struct RunvealHomeBottomPanel: View {
 struct RunvealLocationOffBanner: View {
     private let message: String
     private let actionLabel: String
+    private let icon: RunvealIconSpec
+    private let iconTint: Color?
     private let onActionClick: () -> Void
 
-    init(message: String, actionLabel: String, onActionClick: @escaping () -> Void) {
+    /// [iconTint]가 nil이면 벡터 자체 색을 쓴다 — location-off 아이콘이 그런 경우다(아래 주석).
+    /// 서버 데이터 안내처럼 다른 뜻의 배너는 [icon]과 [iconTint]를 바꿔 쓴다(Android와 같은 구조).
+    init(
+        message: String,
+        actionLabel: String,
+        icon: RunvealIconSpec = RunvealIcons.locationOff,
+        iconTint: Color? = nil,
+        onActionClick: @escaping () -> Void
+    ) {
         self.message = message
         self.actionLabel = actionLabel
+        self.icon = icon
+        self.iconTint = iconTint
         self.onActionClick = onActionClick
     }
 
     var body: some View {
         let colors = RunvealTheme.colors
         HStack(spacing: RunvealSpacing.space8) {
-            // tint를 주면 location-off 아이콘의 사선이 두꺼워 보인다 — 벡터 자체 색
-            // (전경 F4EEEA + 배경 272626 knockout)을 그대로 쓴다.
-            RunvealIcon(RunvealIcons.locationOff, size: 16)
+            // tint를 주면 location-off 아이콘의 사선이 두꺼워 보인다 — 그래서 기본은 tint 없이
+            // 벡터 자체 색(전경 F4EEEA + 배경 272626 knockout)을 그대로 쓴다.
+            RunvealIcon(icon, tint: iconTint, size: 16)
             Text(message)
                 .runvealTextStyle(RunvealTheme.typography.bodyMRegular)
                 .foregroundStyle(colors.text.secondary)
@@ -133,9 +145,7 @@ private var previewTabItems: [RunvealTabItemSpec] {
 
 #Preview {
     VStack(spacing: 24) {
-        RunvealHomeBottomPanel(
-            summary: AnyView(RunvealSummaryCard(dongName: "성수동", ratePercent: 37, isMine: true) {})
-        ) {
+        RunvealHomeBottomPanel {
             RunvealTabBar(items: previewTabItems, selectedIndex: 0, container: .embedded) { _ in }
         }
 

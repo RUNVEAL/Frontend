@@ -2,6 +2,7 @@ package com.sloth.runveal.ios
 
 import com.sloth.runveal.dong.DongBoundary
 import com.sloth.runveal.dong.DongBoundaryParser
+import com.sloth.runveal.dong.DongExploreRate
 import com.sloth.runveal.dong.DongPolygonPart
 import com.sloth.runveal.dong.Polylabel
 import com.sloth.runveal.dong.region.RegionHierarchy
@@ -42,7 +43,17 @@ data class DongOverlayGeoJsonBundle(
      * 만들어 둔 빛 이미지가 자동으로 버려진다(안 그러면 새 테두리와 어긋난 채로 남는다). */
     val boundarySourceKey: String,
 ) {
+    /**
+     * 서버에서 동 경계를 못 받아 비어 있는 묶음인지([empty]로 만든 것). 참이면 동 테두리·라벨·빛이
+     * 통째로 안 보이고 탐험률이 전부 0%가 되는데, 설명이 없으면 "원래 그런 화면"처럼 보인다 —
+     * 홈이 이 값으로 "지도 데이터를 받지 못했어요" 배너를 띄운다(Android `isServerDataMissing`).
+     */
+    val isServerDataMissing: Boolean get() = boundarySourceKey == NO_BOUNDARY_SOURCE_KEY
+
     companion object {
+        /** [boundarySourceKey]가 이 값이면 동 경계가 없다는 뜻 — [isServerDataMissing] 참고. */
+        const val NO_BOUNDARY_SOURCE_KEY: String = "none"
+
         /**
          * 서버 동 경계를 못 받았을 때 — 동/시군구/시도 레이어를 비워 둔다. 지도는 그대로 뜨고 경계만
          * 안 보인다. 다음에 다시 만들 때 서버가 살아 있으면 정상으로 채워진다.
@@ -63,7 +74,7 @@ data class DongOverlayGeoJsonBundle(
                 // 경계를 못 받았으면 탐험률도 비운다 — 분자·분모는 로컬에도 있지만, 서버와 코드
                 // 체계가 어긋난 채로 숫자만 띄우면 지도는 안 빛나는데 헤더만 8%라고 하게 된다.
                 query = DongOverlayQuery.empty(),
-                boundarySourceKey = "none",
+                boundarySourceKey = NO_BOUNDARY_SOURCE_KEY,
             )
         }
     }
@@ -92,6 +103,8 @@ class DongOverlayQuery internal constructor(
     private val percents: Map<String, Int>,
     private val walkedLengths: Map<String, Double>,
     private val totalLengths: Map<String, Double>,
+    /** 코드 -> 행정동 이름("부성2동"). 지도 라벨에 쓰는 것과 같은 이름이다 — [nameOf] 참고. */
+    private val names: Map<String, String>,
 ) {
 
     /**
@@ -135,11 +148,28 @@ class DongOverlayQuery internal constructor(
     /** 동 탐험률(%). 줌인 헤더의 "내 동네 N%" — 지도 빛 단계를 정하는 값 그대로다. */
     fun percentOf(admCd2: String): Int = percents[admCd2] ?: 0
 
+    /**
+     * 탐험률이 가장 높은 행정동 코드 — 홈이 "내 동네" 꼬리표의 기준으로 쓴다(앱 시작 포커스는
+     * v2에서 현재 위치 기준으로 바뀌어 더 이상 이 값을 안 쓴다).
+     * 비어 있으면 **기록이 아직 없다**는 뜻이다(0%인 동은 집계에 안 들어온다).
+     *
+     * Swift가 Kotlin `Map`을 직접 다루지 않게 여기서 감싼다([percentOf]와 같은 이유).
+     */
+    fun topDongCode(): String? = DongExploreRate.topDongCode(percents)
+
     /** [percentOf]의 분자 — 그 동에서 "가본 길" 길이(m). */
     fun walkedMetersOf(admCd2: String): Double = walkedLengths[admCd2] ?: 0.0
 
     /** [percentOf]의 분모 — 그 동 전체 도로 길이(m). */
     fun totalMetersOf(admCd2: String): Double = totalLengths[admCd2] ?: 0.0
+
+    /**
+     * 행정동 이름("부성2동") — 지도 라벨이 쓰는 이름 그대로다. 경계를 못 받은 동이면 null.
+     *
+     * 요약 카드가 **코드만 아는 동**(탐험률이 가장 높은 동)의 이름을 꺼낼 때 쓴다. 좌표로
+     * `/api/v1/dong`을 다시 묻지 않아도 되고, 지도에 적힌 이름과 카드 이름이 어긋나지도 않는다.
+     */
+    fun nameOf(admCd2: String): String? = names[admCd2]
 
     private class BoundsBox(
         val minLat: Double,
@@ -169,7 +199,7 @@ class DongOverlayQuery internal constructor(
     companion object {
         /** 동 경계를 못 받았을 때 — 무엇을 물어도 비어 있다고 답한다. */
         fun empty(): DongOverlayQuery =
-            DongOverlayQuery(emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptyMap())
+            DongOverlayQuery(emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptyMap())
     }
 }
 
@@ -182,6 +212,28 @@ class DongOverlayQuery internal constructor(
  * 그 결과를 GeoJSON 문자열로 엮는 것뿐이다. Swift로 옮기면 같은 로직을 두 번 쓰게 된다. Android가
  * `org.maplibre.geojson`으로 하는 일을 여기서는 kotlinx.serialization으로 한다.
  */
+/**
+ * 탐험률 최고 동 라벨의 세 번째 줄 문구.
+ *
+ * Swift `TabHomeStrings`에 두지 못한다 — 라벨은 GeoJSON `label` 속성에 **미리 구워 넣는 문자열**이라
+ * 지도 레이어가 그릴 때는 이미 결정돼 있어야 한다. Android도 같은 이유로 Kotlin 쪽
+ * `Expression.format`에 직접 쓴다.
+ */
+private const val MY_DONG_LABEL = "내 동네"
+
+/**
+ * 동 라벨 레이어의 기본 글자 크기 — Swift `DongOverlayLayer.labelSize`와 **같은 값이어야 한다.**
+ *
+ * 섹션 배수(`scaleName` 등)가 이 값을 기준으로 계산되므로, 레이어 쪽을 바꾸면 여기도 바꿔야
+ * 메인 라벨이 시안 크기로 나온다. Android 라벨 레이어도 기본이 11이라 같은 배수를 쓴다.
+ */
+private const val BASE_LABEL_SIZE = 11.0
+
+/** 메인 라벨(시안 TU_05·TU_06의 가운데 큰 라벨) 섹션 크기 — 이름 / 숫자 / `%`. */
+private const val MAIN_LABEL_NAME_SIZE = 14.0
+private const val MAIN_LABEL_NUM_SIZE = 32.0
+private const val MAIN_LABEL_UNIT_SIZE = 20.0
+
 object IosDongOverlayBuilder {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -243,6 +295,60 @@ object IosDongOverlayBuilder {
                 percents = dongPercents,
                 walkedLengths = walkedLengthsByDong,
                 totalLengths = totalLengthsByDong,
+                names = dongNames,
+            ),
+            boundarySourceKey = boundarySourceKey,
+        )
+    }
+
+    /**
+     * **동 레이어만** 만든다 — 튜토리얼(TU_06·TU_07)이 번들 경계 `tutorial_dong.geojson`으로 쓴다.
+     *
+     * [build]와 갈리는 점 둘.
+     *
+     * 1. **시군구·시도를 만들지 않는다.** 그 둘은 전국 경계 원본을 파싱해야 해서 몇 초가 걸리는데,
+     *    튜토리얼은 동네 단위 줌에서 **동 경계만** 보여 주고 탐험률 단계마다 다시 만든다
+     *    (TU_06은 네 번). 만들어도 쓰지 않는 걸 네 번 만들 이유가 없다. 레이어는 빈
+     *    FeatureCollection을 받아 아무것도 그리지 않는다.
+     * 2. **메인 라벨을 켠다**([buildDongLabelGeoJson]의 `mainLabelEnabled`). 시안 TU_05·TU_06의
+     *    가운데 큰 라벨이 그것이고, 홈 지도는 켜지 않는다.
+     *
+     * 분자·분모([DongOverlayQuery]의 walked/total)는 비운다 — 튜토리얼 헤더의 "N km"는 화면이
+     * 고정값으로 직접 넘기므로(`TutorialExploreStage.cumulativeKm`) 오버레이에서 읽지 않는다.
+     *
+     * **suspend가 아니다.** 이 경계는 25개 동 271정점 9KB라 파싱이 순식간이다 — [build]처럼
+     * 전국을 읽는 자리가 아니어서 스레드를 옮길 이유가 없다.
+     */
+    fun buildDongOnly(
+        dongBoundaryGeoJson: String,
+        dongPercents: Map<String, Int>,
+        boundarySourceKey: String,
+    ): DongOverlayGeoJsonBundle {
+        val dongParts = DongBoundaryParser.parsePolygonParts(dongBoundaryGeoJson)
+        val dongNames = DongBoundaryParser.parse(dongBoundaryGeoJson)
+            .associate { it.admCd2 to it.name }
+        val empty = emptyFeatureCollection()
+
+        return DongOverlayGeoJsonBundle(
+            dongFillGeoJson = buildFillGeoJson(dongBoundaryGeoJson, dongPercents),
+            dongLineGeoJson = buildLineGeoJson(dongParts, dongPercents),
+            dongLabelGeoJson = buildDongLabelGeoJson(
+                partsByCode = dongParts,
+                namesByCode = dongNames,
+                percents = dongPercents,
+                mainLabelEnabled = true,
+            ),
+            sigunguLineGeoJson = empty,
+            sigunguLabelGeoJson = empty,
+            sidoLineGeoJson = empty,
+            sidoLabelGeoJson = empty,
+            query = DongOverlayQuery(
+                partsByAdmCd2 = dongParts,
+                levelByAdmCd2 = dongParts.keys.associateWith { levelOf(dongPercents[it] ?: 0) },
+                percents = dongPercents,
+                walkedLengths = emptyMap(),
+                totalLengths = emptyMap(),
+                names = dongNames,
             ),
             boundarySourceKey = boundarySourceKey,
         )
@@ -316,7 +422,12 @@ object IosDongOverlayBuilder {
         partsByCode: Map<String, List<DongPolygonPart>>,
         namesByCode: Map<String, String>,
         percents: Map<String, Int>,
+        mainLabelEnabled: Boolean = false,
     ): String {
+        // "내 동네"를 붙일 동 — 홈 패널 꼬리표와 **같은 기준**(`DongExploreRate.topDongCode`)이라
+        // 지도와 패널이 같은 동을 가리킨다. `percents`는 0%인 동을 담지 않으므로 **기록이 없으면
+        // null**이고, 그때는 어느 동에도 세 번째 줄이 붙지 않는다.
+        val topCode = DongExploreRate.topDongCode(percents)
         val features = partsByCode.mapNotNull { (code, parts) ->
             val name = namesByCode[code] ?: return@mapNotNull null
             val anchor = labelAnchor(parts) ?: return@mapNotNull null
@@ -329,9 +440,33 @@ object IosDongOverlayBuilder {
                 // 라벨끼리 겹칠 때 탐험률 높은 쪽을 살리는 데 쓴다(라벨 레이어의 symbolSortKey).
                 // 표시용 `percentValue`는 문자열이라 계산에 못 쓴다.
                 put("percent", percent)
-                // iOS 라벨 레이어는 `Expression.format`(토큰마다 다른 색)을 쓸 수 없어서 한 레이어에
-                // 문자열 하나만 넣는다 — 두 줄 라벨을 여기서 미리 만들어 둔다.
-                put("label", name + "\n" + percent + "%")
+                // 라벨은 **섹션 넷**으로 나눠 보낸다 — 이름 / 숫자 / `%` / 꼬리표.
+                //
+                // 쪼개는 이유는 **섹션마다 크기·색을 달리 줘야** 해서다. MapLibre iOS 6.x의
+                // `MLNAttributedExpression`이 그걸 해 준다(예전 주석의 "iOS는 `format`을 못 쓴다"는
+                // 틀린 서술이었다). 줄바꿈까지 여기 넣어 둬서 Swift는 문자열을 만지지 않는다.
+                put("labelName", name + "\n")
+                put("labelNum", percent.toString())
+                put("labelUnit", "%")
+                // 세 번째 줄 — **색이 본문과 달라서**(`text/tertiary`) 같은 문자열에 못 섞는다.
+                // Swift가 이 속성을 **별도 섹션**으로 받아 색만 다르게 그린다
+                // (`MapExpressions.dongLabelText`). 줄바꿈까지 여기 넣어 둬서 Swift는 문자열을
+                // 만지지 않는다 — 최고 동이 아니면 **빈 문자열**이라 섹션에 글자가 없다.
+                //
+                // 문구를 Swift `TabHomeStrings`에서 못 가져온다 — GeoJSON에 미리 구워 넣는 값이라
+                // 지도 레이어가 그릴 때는 이미 결정돼 있어야 한다(Android도 `format`에 직접 쓴다).
+                put("labelTag", if (code == topCode) "\n" + MY_DONG_LABEL else "")
+                // **섹션별 글자 크기 배수.** 레이어 기본 크기([BASE_LABEL_SIZE])에 곱해진다 —
+                // Android 라벨 레이어도 기본이 11이라 같은 배수가 양쪽에서 같은 결과를 낸다.
+                //
+                // 평소에는 전부 1.0이고, **튜토리얼처럼 [mainLabelEnabled]를 켠 자리에서만** 최고
+                // 동이 "메인 라벨"로 커진다(시안: 이름 14 / 숫자 32 / `%` 20 / 꼬리표 11). 홈 지도는
+                // 켜지 않으므로 **지금 보이는 모양이 그대로다** — 일반 라벨 크기를 양쪽이 맞출지는
+                // 아직 안 정해진 사안이라 여기서 바꾸지 않는다.
+                val main = mainLabelEnabled && code == topCode
+                put("scaleName", if (main) MAIN_LABEL_NAME_SIZE / BASE_LABEL_SIZE else 1.0)
+                put("scaleNum", if (main) MAIN_LABEL_NUM_SIZE / BASE_LABEL_SIZE else 1.0)
+                put("scaleUnit", if (main) MAIN_LABEL_UNIT_SIZE / BASE_LABEL_SIZE else 1.0)
             }
         }
         return featureCollection(features)

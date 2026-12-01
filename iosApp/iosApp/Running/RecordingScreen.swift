@@ -29,10 +29,30 @@ struct RecordingScreen: View {
     var body: some View {
         ZStack(alignment: .top) {
             if viewModel.state.phase != .idle {
-                NewRoadBadge(distanceLabel: viewModel.state.newRoadLabel)
-                    .padding(.leading, RunvealLayout.marginScreen)
-                    .padding(.top, RunvealSpacing.space16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: RunvealSpacing.space12) {
+                    // 일시정지 중에는 기록이 멈췄다는 걸 지도 위에서도 알린다(시안 C0-1) — 하단
+                    // 패널의 숫자가 멈춘 것만으로는 멈췄는지 느린지 알기 어렵다(Android와 같다).
+                    if viewModel.state.phase == .paused {
+                        RunvealNavigationBanner(
+                            icon: RunvealIcons.pause,
+                            instruction: RunningStrings.pausedBannerTitle,
+                            description: RunningStrings.pausedBannerDescription
+                        )
+                    }
+                    // 신호가 약하면 기록이 끊길 수 있다는 걸 알린다 — 나중에 결과에서 거리가 짧게
+                    // 나왔을 때 이유를 알 수 있어야 한다. 일시정지 중에는 기록을 안 하므로 띄우지 않는다.
+                    if viewModel.state.isGpsWeak, viewModel.state.phase == .recording {
+                        RunvealNavigationBanner(
+                            icon: RunvealIcons.alert,
+                            instruction: RunningStrings.weakGpsBannerTitle,
+                            description: RunningStrings.weakGpsBannerDescription
+                        )
+                    }
+                    NewRoadBadge(distanceLabel: viewModel.state.newRoadLabel)
+                }
+                .padding(.horizontal, RunvealLayout.marginScreen)
+                .padding(.top, RunvealSpacing.space16)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             VStack {
@@ -200,7 +220,10 @@ struct RecordingScreen: View {
 
 /// 좌상단 "새로 탐험한 길" 배지 — 총 거리가 아니라 이미 가본 구간을 뺀 거리다. 지도가 금색으로
 /// 칠하는 구간과 같은 분류 결과를 쓴다(전부 로컬 판정, `docs/api/API.md` §3.5).
-private struct NewRoadBadge: View {
+///
+/// **튜토리얼 TU_04가 그대로 가져다 쓴다** — 그래서 private이 아니다(복사하면 러닝 화면이 바뀔 때
+/// 갈린다).
+struct NewRoadBadge: View {
     let distanceLabel: String
 
     var body: some View {
@@ -215,7 +238,8 @@ private struct NewRoadBadge: View {
         }
         .padding(.horizontal, RunvealSpacing.space12)
         .padding(.vertical, RunvealSpacing.space8)
-        .background(colors.surface.raised, in: RunvealShapes.full)
+        // 지도 위에 계속 떠 있는 칩이라 `effect/glass`다 — 불투명 `surface/raised`였다.
+        .runvealGlass(RunvealShapes.full)
     }
 }
 
@@ -257,7 +281,9 @@ private struct RecordingOverlay<Action: View>: View {
 }
 
 /// 지도 범례 칩([showCourseGuide]면 추천 코스 칩이 그 위에 따로 한 줄 더) + 내 위치 버튼.
-private struct MapLegendRow: View {
+///
+/// **튜토리얼 TU_04가 그대로 가져다 쓴다** — [NewRoadBadge]와 같은 이유로 private이 아니다.
+struct MapLegendRow: View {
     let showCourseGuide: Bool
     let onLocateClick: () -> Void
 
@@ -295,8 +321,7 @@ private struct MapLegendRow: View {
             Button(action: onLocateClick) {
                 RunvealIcon(RunvealIcons.locate, tint: colors.icon.primary, size: RunvealLayout.sizeIcon)
                     .frame(width: Self.locateVisibleSize, height: Self.locateVisibleSize)
-                    .background(colors.surface.default, in: RunvealShapes.full)
-                    .overlay { RunvealShapes.full.stroke(colors.border.default, lineWidth: 1) }
+                    .runvealGlass(RunvealShapes.full)
                     .frame(width: Self.locateTouchSize, height: Self.locateTouchSize)
                     .contentShape(Rectangle())
             }
@@ -375,7 +400,10 @@ struct LegendItem: View {
 
 /// 기록 중/일시정지 공통 패널 — 거리, 경과 시간/평균 페이스(+코스 진행), 하단 액션만 상태별로 다르다.
 /// 바텀시트처럼 화면 하단에 깔리지만 드래그 핸들은 없다.
-private struct RecordingPanel<Action: View>: View {
+///
+/// **튜토리얼 TU_04가 그대로 가져다 쓴다** — 그때는 `RecordingScreenState()`의 기본값을 그대로
+/// 넘긴다(시안이 8컷 내내 고정으로 그려 둔 수치와 같다). 그래서 private이 아니다.
+struct RecordingPanel<Action: View>: View {
     let state: RecordingScreenState
     let courseProgress: RecordingCourseProgress?
     @ViewBuilder let action: () -> Action

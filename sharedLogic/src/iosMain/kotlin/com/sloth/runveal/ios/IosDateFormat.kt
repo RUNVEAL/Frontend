@@ -3,6 +3,7 @@ package com.sloth.runveal.ios
 import platform.Foundation.NSCalendar
 import platform.Foundation.NSCalendarUnitDay
 import platform.Foundation.NSCalendarUnitHour
+import platform.Foundation.NSCalendarUnitMinute
 import platform.Foundation.NSCalendarUnitMonth
 import platform.Foundation.NSCalendarUnitWeekday
 import platform.Foundation.NSCalendarUnitYear
@@ -22,11 +23,16 @@ internal object IosDateFormat {
 
     private val calendar: NSCalendar get() = NSCalendar.currentCalendar
 
+    /**
+     * 쓰는 항목을 **빠짐없이** 넣어야 한다 — 요청하지 않은 항목은 `NSDateComponents`가
+     * `NSDateComponentUndefined`(= Long.MAX_VALUE)를 돌려줘서, 기록 상세의 분이
+     * "10:9223372036854775807"로 찍히던 적이 있다.
+     */
     private fun components(epochMs: Long): NSDateComponents {
         val date = NSDate.dateWithTimeIntervalSince1970(epochMs / 1000.0)
         return calendar.components(
             NSCalendarUnitYear or NSCalendarUnitMonth or NSCalendarUnitDay or
-                NSCalendarUnitHour or NSCalendarUnitWeekday,
+                NSCalendarUnitHour or NSCalendarUnitMinute or NSCalendarUnitWeekday,
             fromDate = date,
         )
     }
@@ -124,6 +130,15 @@ internal object IosDateFormat {
         return paceSecondsLabel((elapsedMs / 1000.0) / (distanceMeters / 1000.0))
     }
 
+    /**
+     * 페이스를 낼 수 없을 때 쓰는 자리표시자.
+     *
+     * `0'00″`을 쓰면 **"0분 0초에 1km를 달렸다"로 읽혀 틀린 정보**가 된다. [paceSecondsLabel]은 0·음수·
+     * NaN에 그런 값을 내므로(0과 NaN은 `0'00″`, 음수는 `pad2`가 부호를 끼워 `-1'0-30″`) 그대로 보여
+     * 줄 수 없다. 분·초 자리만 `--`로 바꿔 형식은 같게 둔다. Android도 같은 문자(`'`, `″`)를 쓴다.
+     */
+    const val PACE_UNKNOWN_LABEL = "--'--″"
+
     /** "6'05″" 형태 — km당 분'초″. 구간 기록은 이미 초/km로 계산돼 있어 이쪽을 바로 쓴다. */
     fun paceSecondsLabel(paceSecondsPerKm: Double): String {
         val minutes = (paceSecondsPerKm / 60).toInt()
@@ -131,7 +146,7 @@ internal object IosDateFormat {
         return "$minutes'${pad2(seconds.toLong())}″"
     }
 
-    /** "2026.11.20 12:34" — 기록 상세 상단. */
+    /** "2026.11.20 12:34" — 기록 상세 상단. Android `yyyy.MM.dd HH:mm`과 같다. */
     fun dateTimeLabel(epochMs: Long): String {
         val parts = components(epochMs)
         return "${parts.year}." + pad2(parts.month) + "." + pad2(parts.day) +

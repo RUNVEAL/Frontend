@@ -132,17 +132,23 @@ struct SplashScreen: View {
     ///  판정한다(Android도 같은 TODO 상태다).
     private nonisolated func resolveStartDestination() async -> RunvealAppRoute {
         do {
-            // 온보딩을 아직 안 봤으면 홈보다 먼저 보여준다(끝내거나 건너뛰면 "봤다"로 적힌다).
+            // 분기가 **셋**이다 — 온보딩 X → 온보딩 / 온보딩 O·튜토리얼 X → 튜토리얼 / 둘 다 O → 홈.
+            // Android `SplashGraph.resolveStartDestination()`과 같은 모양이다.
+            //
+            // **튜토리얼은 중간에 앱을 꺼도 다시 뜬다**(온보딩과 다른 점). 끝까지 보거나
+            // "튜토리얼 건너뛰기"를 눌러야 "봤다"로 적힌다 — 2026-11-30 사용자 확정.
             //
             // `suspend fun` 의 반환값은 ObjC 블록 콜백으로 넘어오면서 **원시 타입이 박싱된다** —
             // Kotlin `Boolean`이 `Bool`이 아니라 `KotlinBoolean`(NSNumber)으로 온다. 같은 함수가
             // suspend가 아니었다면 `Bool`이었을 자리라 그냥 쓰면 컴파일이 깨진다.
-            let completed = try await IosOnboarding.shared.isCompleted()
-            return completed.boolValue ? .home : .onboarding
+            let onboarded = try await IosOnboarding.shared.isCompleted()
+            guard onboarded.boolValue else { return .onboarding }
+            let tutorialSeen = try await IosTutorial.shared.isCompleted()
+            return tutorialSeen.boolValue ? .home : .tutorial
         } catch {
             // 못 읽으면 홈으로 보낸다 — 온보딩을 한 번 더 보여주는 것보다, 첫 화면을 못 띄우는
             // 쪽이 나쁘다.
-            print("[Splash] 온보딩 완료 여부를 못 읽었다: \(error)")
+            print("[Splash] 온보딩·튜토리얼 완료 여부를 못 읽었다: \(error)")
             return .home
         }
     }

@@ -8,8 +8,15 @@ struct RunvealHomeShell: View {
     /// 홈 하단 패널이 탭바를 바깥에서 6만큼 감싼다(너비 = 탭바 + 좌우 6).
     private static let panelInnerInset: CGFloat = 6
 
+    /// 하단 패널 상자의 좌우 여백 — **화면 마진(16)의 예외로, 시안이 10을 정해 뒀다.**
+    ///
+    /// 패널이 탭바를 좌우 [panelInnerInset](6)씩 감싸는 구조라, **10이어야 그 안의 탭바가 다른
+    /// 탭의 단독 탭바와 같은 16에 선다**(10 + 6 = 16). 임의로 고른 값이 아니라 그 역산값이다 —
+    /// 16으로 되돌리면 배너가 떴다 사라질 때 탭바가 좌우로 6씩 움직인다.
+    /// Android `HOME_PANEL_SIDE_MARGIN`과 같은 값이다.
+    private static let panelSideMargin: CGFloat = RunvealLayout.marginScreen - panelInnerInset
+
     /// 토스트가 떠 있는 시간 — 디자인시스템 토스트 주석의 "3초"를 그대로 따른다.
-    private static let toastDuration: Duration = .seconds(3)
 
     /// 줌인 오버레이의 하단 액션 줄이 위치 안내 배너 때문에 더 높아진 패널과 안 겹치게 추가로 띄워야
     /// 하는 높이. 배너(40) + 패널 안쪽 top padding(12) + 배너·탭바 사이 gap(4) - 패널이 대신하는
@@ -22,7 +29,16 @@ struct RunvealHomeShell: View {
     @StateObject private var permissionState = RunvealLocationPermissionState()
     @ObservedObject private var pendingCourseRun = RunvealPendingCourseRun.shared
 
-    @State private var toastMessage: String?
+
+    /// 서버에서 동 이름을 못 받았는지 — 조회는 홈 지도 오버레이가 하고 그 결과만 올려 준다.
+    @State private var isDongLoadFailed = false
+
+    /// 앱을 열고 지도를 한 번만 맞췄는지.
+    @State private var didInitialFocus = false
+    /// "다시 시도"를 눌러 다시 받는 중 — 누른 직후에도 같은 배너가 그대로면 눌린 줄 모른다.
+    @State private var isRetryingServerData = false
+    /// 올릴 때마다 동 조회가 다시 돈다([HomeMapOverlayScreen.retryToken]).
+    @State private var serverDataRetryToken = 0
 
     /**
      러닝을 시작하기 전에 위치가 준비됐는지 보고, 안 됐으면 그 자리에서 안내 시트를 띄운다.
@@ -105,21 +121,16 @@ struct RunvealHomeShell: View {
         ZStack {
             RunvealMap(
                 state: mapState,
-                overlay: mapData.visibleOverlay(hideRegionOverlays: isCourseRecommendFlow)
+                // 동·시군구·시도 경계는 홈 토글이 "동네 단위"일 때만 — 코스 추천 흐름에서는 그대로 숨긴다.
+                overlay: mapData.visibleOverlay(
+                    hideRegionOverlays: isCourseRecommendFlow || mapState.homeMapScale == .road
+                )
             )
             .ignoresSafeArea()
-            .runvealMapLayers(mapState, mapData.layers)
+            // 누적 "가본 길"은 반대로 "길 단위"일 때만 — 둘 중 하나만 보이는 게 토글의 뜻이다.
+            .runvealMapLayers(mapState, mapData.visibleLayers(hideVisitedRoad: mapState.homeMapScale == .dong))
 
             content
-
-            if let toastMessage {
-                VStack {
-                    RunvealToast(message: toastMessage)
-                        .padding(.horizontal, RunvealLayout.marginScreen)
-                        .padding(.vertical, RunvealSpacing.space16)
-                    Spacer()
-                }
-            }
 
             if showTabBar {
                 VStack {
@@ -129,24 +140,25 @@ struct RunvealHomeShell: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .environment(\.runvealMapOverlayBottomInset, isLocationBannerNeeded ? Self.locationBannerExtraInset : 0)
+        // 서버 데이터 배너도 같은 자리를 차지하므로 함께 본다 — 빠뜨리면 줌인 오버레이의
+        // 하단 액션 줄이 배너와 겹친다(Android도 두 조건을 OR로 묶는다).
+        .environment(\.runvealMapOverlayBottomInset,
+                     (isLocationBannerNeeded || isServerDataMissing) ? Self.locationBannerExtraInset : 0)
         .requireLocationPermission(permissionState)
         .onAppear {
             mapData.start()
             recenterOnceWhenLocationReady()
         }
+        // 오버레이 묶음이 오면 **한 번만** 지도를 맞춘다 — 탐험률과 동 경계가 거기 들어 있다.
+        // 스플래시가 미리 만들어 두므로 보통 홈에 들어오는 순간 이미 있다.
+        .onChange(of: mapData.overlay?.boundarySourceKey) { _, _ in focusInitiallyIfNeeded() }
+        .onAppear { focusInitiallyIfNeeded() }
         .onDisappear { mapData.stop() }
         // "내 코스" 탭에서 코스를 바로 시작하면(탭 화면은 내비게이터를 직접 못 만진다) 여기서 받아
         // 기록 흐름으로 넘어간다 — 코스 자체는 `SelectedCourseHolder`에 이미 담겨 있다.
         .onChange(of: pendingCourseRun.requestId) { _, newValue in
             guard newValue > 0 else { return }
             navigator.replaceStack(with: .recording)
-        }
-        // 토스트 자체는 타이머를 모르는 순수 컴포넌트라 사라지는 건 여기서 재운다.
-        .task(id: toastMessage) {
-            guard toastMessage != nil else { return }
-            try? await Task.sleep(for: Self.toastDuration)
-            toastMessage = nil
         }
         // 러닝 시작을 눌렀는데 위치가 준비 안 된 경우 — 무엇이 모자란지에 맞는 시트를 띄운다.
         // 권한을 먼저 보고, 권한이 있으면 위치 서비스를 본다(둘 중 하나만 꺼져도 좌표를 못 받는다).
@@ -187,7 +199,9 @@ struct RunvealHomeShell: View {
                 mapState: mapState,
                 // 코스 탐색은 위치 없이도 들어갈 수 있다 — 실제로 뛸 때만 위치가 필요하다.
                 onCreateCourseClick: { navigator.push(.courseRecommend) },
-                onRunStartClick: { requireLocationForRun { navigator.push(.recording) } }
+                onRunStartClick: { requireLocationForRun { navigator.push(.recording) } },
+                onDongLoadFailedChange: { isDongLoadFailed = $0 },
+                retryToken: serverDataRetryToken
             )
         case .course:
             CourseScreen(
@@ -255,15 +269,19 @@ struct RunvealHomeShell: View {
                 mapState: mapState,
                 // 기록 화면을 스택에서 빼야 결과에서 닫으면 홈이 된다.
                 onFinished: { navigator.replaceStack(with: .result) },
-                // 저장하지 않은 러닝은 결과 화면이 없으니 홈 지도로 되돌리고, 왜 기록이 안 남았는지
-                // 토스트로 알려 준다.
-                onDiscarded: {
-                    navigator.popToTab()
-                    toastMessage = HomeStrings.recordingDiscardedToast
-                }
+                // 저장하지 않은 러닝은 결과 화면이 없으니 홈 지도로 되돌리기만 한다. 왜 안 남았는지는
+                // 바로 앞의 종료 다이얼로그("러닝 기록이 너무 짧아요")가 이미 알려 줘서, 돌아온 뒤에
+                // 토스트로 한 번 더 말하지 않는다(Android도 같다).
+                onDiscarded: { navigator.popToTab() }
             )
         case .result:
-            ResultScreen(onClose: { navigator.popToTab() })
+            // **상세를 결과 위에 쌓는다**(같은 오버레이 경로). 그래서 상세의 뒤로가기(`pop()`)가
+            // 결과로 돌아오고, 결과의 X(`popToTab()`)가 흐름 전체를 닫는다 — 결과에만 있는
+            // "이미지 저장"에 다시 닿을 수 있어야 해서 결과를 치우지 않는다.
+            ResultScreen(
+                onClose: { navigator.popToTab() },
+                onDetailClick: { navigator.push(.recordDetail(trackId: $0)) }
+            )
         case .recordDetail(let trackId):
             RecordDetailScreen(trackId: trackId, onBack: { navigator.pop() })
         case .termsDetail(let item):
@@ -273,38 +291,31 @@ struct RunvealHomeShell: View {
 
     // MARK: - 하단 패널/탭바
 
+    /// 하단 패널 — **줌과 무관하게 줌인 모양 하나로 통일했다**(v2).
+    ///
+    /// 예전에는 줌아웃일 때 요약 카드가 들어간 패널 전체를 띄웠지만, 이제 그 분기는 없다. 남는 건
+    /// 위치 배너가 있느냐뿐이다 — 있으면 배너를 탭바 위에 얹고, 없으면 탭바만 홀로 띄운다.
     @ViewBuilder
     private var bottomBar: some View {
         let banner = locationOffBanner
-        let isZoomedIn = mapState.isZoomedIn
 
-        if navigator.selectedTab == .home && !isZoomedIn {
-            // 홈 탭 · 줌아웃: 패널 전체(배너? + 요약 카드 + 탭바).
-            RunvealHomeBottomPanel(
-                banner: banner,
-                // TODO: 러닝 기록 연동 추가 예정(Android도 같은 TODO 상태다).
-                summary: AnyView(
-                    RunvealSummaryCard(dongName: "내 동네", ratePercent: 0, isMine: true) {}
-                ),
-                onMyLocationClick: { mapState.recenterToCurrentLocation() }
-            ) {
-                tabBar(container: .embedded)
-            }
-            .padding(.horizontal, RunvealLayout.marginScreen)
-            .padding(.top, RunvealSpacing.space8)
-            .padding(.bottom, RunvealSpacing.space8 - Self.panelInnerInset)
-        } else if navigator.selectedTab == .home && isZoomedIn && banner != nil {
-            // 홈 탭 · 줌인 + 위치 꺼짐: 요약 카드는 생략하고 배너만 탭바 위에 얹는다.
+        if navigator.selectedTab == .home && banner != nil {
+            // 홈 탭 · 위치 꺼짐: 배너만 탭바 위에 얹는다.
             RunvealHomeBottomPanel(banner: banner) {
                 tabBar(container: .embedded)
             }
-            .padding(.horizontal, RunvealLayout.marginScreen)
+            .padding(.horizontal, Self.panelSideMargin)
             .padding(.top, RunvealSpacing.space8)
             .padding(.bottom, RunvealSpacing.space8 - Self.panelInnerInset)
         } else {
-            // 그 외(줌인 + 위치 정상, 다른 탭): 탭바만 홀로 띄운다.
+            // 그 외(위치 정상, 다른 탭): 탭바만 홀로 띄운다.
+            //
+            // **좌우는 화면 마진 16 그대로다 — `panelInnerInset`을 더하지 않는다.**
+            // 예전에는 패널 바깥 여백이 16(시안은 10)이라 그 안의 탭바가 22에 섰고, 단독 탭바도
+            // 거기 맞추느라 22였다. 패널을 시안값 10으로 되돌린 지금은 양쪽 모두 16이다
+            // ([panelSideMargin]) — 배너가 떴다 사라져도 탭바가 움직이지 않는다.
             tabBar(container: .floating)
-                .padding(.horizontal, RunvealLayout.marginScreen + Self.panelInnerInset)
+                .padding(.horizontal, RunvealLayout.marginScreen)
                 .padding(.vertical, RunvealSpacing.space8)
         }
     }
@@ -316,6 +327,16 @@ struct RunvealHomeShell: View {
             container: container
         ) { index in
             guard let tab = RunvealHomeTab(rawValue: index) else { return }
+            // "홈"은 **이미 홈에 있어도** 보기 단위를 길 단위로 되돌리고 지도를 진입 위치로
+            // 옮긴다 — 멀리 끌어 두거나 동네 단위로 바꿔 둔 채 홈을 다시 누르면 처음 모습으로
+            // 돌아오는 게 이 버튼의 뜻이다.
+            //
+            // **순서가 중요하다**: 단위를 먼저 길 단위로 바꿔 줌 범위가 12.0~19.0이 된 뒤에 옮긴다.
+            // 반대로 하면 동네 단위 상한(15.9)에 진입 줌 16이 잘린다.
+            if tab == .home {
+                mapState.resetHomeScaleToRoad()
+                HomeCamera.moveToEntry(mapState)
+            }
             navigator.select(tab: tab)
         }
     }
@@ -338,6 +359,31 @@ struct RunvealHomeShell: View {
                 onCloseClick: { pendingRunStart = nil }
             )
         }
+    }
+
+    /**
+     줌아웃 하단 요약 카드 — 지도 가운데 동의 이름·탐험률·꼬리표를 보여준다.
+
+     `>`를 누르면 그 동을 가운데 두고 줌인한다(기록 탭 "러닝 시작하기"와 같은 배율). 아직 동을
+     못 받았으면 아이콘을 그리지 않는다 — 눌러도 아무 일 없는 아이콘을 남기면 고장으로 보인다.
+     */
+    /**
+     앱을 열고 처음 지도를 맞춘다.
+
+      - 기록이 있으면 탐험률이 가장 높은 동으로 — 줌은 그대로 둬서 줌아웃 상태를 유지한다.
+      - 기록이 없으면 현재 위치로.
+      - 둘 다 없으면 아무것도 하지 않는다 — `recenterToCurrentLocation`은 위치를 못 받으면 조용히
+        무시되므로 지도가 초기 좌표에 그대로 남는다.
+
+     `recenterOnceWhenLocationReady`가 따로 현재 위치로 한 번 옮기지만, 기록이 있으면 이쪽이
+     나중에 덮어쓴다 — 둘 다 "한 번만" 돌아서 서로 싸우지 않는다.
+     */
+    private func focusInitiallyIfNeeded() {
+        guard !didInitialFocus else { return }
+        didInitialFocus = true
+        // 동 오버레이를 기다리지 않는다 — 진입 기준이 "내 동네"에서 **현재 위치**로 바뀌면서
+        // 탐험률 집계가 필요 없어졌다.
+        HomeCamera.moveToEntry(mapState)
     }
 
     private var locationOffBanner: AnyView? {
@@ -368,6 +414,50 @@ struct RunvealHomeShell: View {
                 }
             )
         }
+        // 위치 안내를 먼저 띄운다 — 위치를 못 받으면 동 조회를 아예 건너뛰므로, 위치가 꺼진
+        // 상태에서 "데이터를 받지 못했어요"를 먼저 보여 주면 엉뚱한 안내가 된다(Android와 같은 순서).
+        if isServerDataMissing {
+            return AnyView(
+                RunvealLocationOffBanner(
+                    message: serverDataErrorMessage,
+                    actionLabel: HomeStrings.serverDataErrorBannerAction,
+                    icon: RunvealIcons.alert,
+                    iconTint: RunvealTheme.colors.status.error,
+                    onActionClick: retryServerData
+                )
+            )
+        }
         return nil
+    }
+
+    /// 서버에서 지도 데이터를 못 받은 상태. 둘 중 하나라도 실패면 참이다 — 동 이름(`/dong`)과
+    /// 동 경계·탐험률(`/meta` + 지도 파일).
+    ///
+    /// 오버레이 묶음이 아직 nil인 건 **만들고 있는 중**이라 실패로 보지 않는다.
+    private var isServerDataMissing: Bool {
+        isDongLoadFailed || mapData.overlay?.isServerDataMissing == true
+    }
+
+    /// 둘 중 뭘 못 받았는지에 따라 문구가 다르다 — 동 이름만 실패했으면 지도는 제대로 보이는데
+    /// "지도 데이터를 못 받았다"는 틀린 안내가 된다.
+    private var serverDataErrorMessage: String {
+        if isRetryingServerData { return HomeStrings.serverDataErrorBannerMessageRetrying }
+        if mapData.overlay?.isServerDataMissing == true { return HomeStrings.serverDataErrorBannerMessageMap }
+        return HomeStrings.serverDataErrorBannerMessageDong
+    }
+
+    /// 동 조회와 지도 데이터를 다시 받는다. 받는 동안에는 문구를 "다시 받고 있어요"로 바꿔서
+    /// 누른 게 먹었다는 걸 알린다.
+    private func retryServerData() {
+        guard !isRetryingServerData else { return }
+        isRetryingServerData = true
+        // 동 조회는 탭 화면(HomeMapOverlayScreen)이 하므로 trigger만 올린다.
+        serverDataRetryToken += 1
+        Task {
+            // 지금 묶음이 반영하고 있던 기록을 그대로 유지한다 — 다른 값을 넣으면 지도 레이어가
+            // 묶음을 "낡은 것"으로 보고 또 한 번 다시 만든다.
+            await mapData.refreshOverlayFromServer()
+            isRetryingServerData = false
+        }
     }
 }

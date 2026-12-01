@@ -7,9 +7,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -23,6 +26,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,8 +62,9 @@ import com.sloth.runveal.ui.toast.rememberNotReadyToastState
 @Composable
 fun CourseScreen(
     onCreateCourseClick: () -> Unit,
-    /** 목록에서 한 건을 눌렀다 — 코스 상세로 간다. */
-    onCourseClick: (SavedCourseUiModel) -> Unit,
+    /** 목록 줄의 오른쪽 아이콘을 눌렀다 — 코스 상세로 간다. 줄 전체를 누르는 건 상세로 가지
+     * 않고 위 큰 카드를 그 코스로 바꾸는 동작이라, 화면 안에서 끝낸다. */
+    onCourseDetailClick: (SavedCourseUiModel) -> Unit,
     onStartCourse: (SavedCourseUiModel) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: CourseListViewModel = viewModel(),
@@ -66,12 +73,27 @@ fun CourseScreen(
     // 탭을 나갔다 들어올 때마다(restoreState로 화면만 재구성) 새로 저장한 코스가 반영되게 매번 다시 불러온다.
     LaunchedEffect(Unit) { viewModel.onIntent(CourseListIntent.Load) }
     val readyState = state as? CourseListState.Ready
+    val courses = readyState?.courses ?: emptyList()
+
+    /**
+     * 목록에서 고른 코스 — 위 큰 카드가 이걸 띄운다. 아직 아무것도 안 골랐으면 ViewModel이 정한
+     * 기본값(가장 최근에 저장한 코스)을 쓴다.
+     *
+     * UiModel이 아니라 **ID로** 들고 있다. 목록은 이름을 바꾸거나 코스를 지울 때마다 다시
+     * 불러오면서([CourseListIntent.Load]) UiModel을 새로 만드는데, 객체를 들고 있으면 이름을 바꾼
+     * 뒤에도 카드에 옛 제목이 남는다. 고른 코스를 지웠으면 ID를 못 찾으니 기본값으로 돌아간다.
+     */
+    var selectedCourseId by rememberSaveable { mutableStateOf<String?>(null) }
+    val featured = selectedCourseId?.let { id -> courses.firstOrNull { it.id == id } }
+        ?: readyState?.featuredCourse
+
     CourseListContent(
-        courses = readyState?.courses ?: emptyList(),
-        featured = readyState?.featuredCourse,
+        courses = courses,
+        featured = featured,
         isLoading = state is CourseListState.Loading,
         onCreateCourseClick = onCreateCourseClick,
-        onCourseClick = onCourseClick,
+        onCourseSelect = { selectedCourseId = it.id },
+        onCourseDetailClick = onCourseDetailClick,
         onStartCourse = onStartCourse,
         onDeleteCourseClick = { viewModel.onIntent(CourseListIntent.DeleteCourseClicked(it.id)) },
         isDeleteDialogVisible = readyState?.pendingDeleteCourseId != null,
@@ -92,7 +114,10 @@ private fun CourseListContent(
     featured: SavedCourseUiModel?,
     isLoading: Boolean,
     onCreateCourseClick: () -> Unit,
-    onCourseClick: (SavedCourseUiModel) -> Unit,
+    /** 줄 전체를 눌렀다 — 위 큰 카드([featured])를 그 코스로 바꾼다. */
+    onCourseSelect: (SavedCourseUiModel) -> Unit,
+    /** 줄 오른쪽 아이콘을 눌렀다 — 코스 상세로 간다. */
+    onCourseDetailClick: (SavedCourseUiModel) -> Unit,
     onStartCourse: (SavedCourseUiModel) -> Unit,
     /** 더보기 메뉴에서 "삭제"를 골랐다 — 바로 지우지 않고 확인 다이얼로그를 띄운다. */
     onDeleteCourseClick: (SavedCourseUiModel) -> Unit,
@@ -143,7 +168,11 @@ private fun CourseListContent(
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                // 목록이 탭바 **뒤로 지나가는 건** 그대로 두고(글래스 탭바 아래로 보인다), 끝까지
+                // 내렸을 때 마지막 항목이 탭바·OS 내비게이션에 가리지 않게 그만큼 여백을 둔다.
+                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                .padding(bottom = RunvealTheme.layout.sizeTabBar + RunvealTheme.spacing.space24),
         ) {
             RunvealTopAppBarLarge(
                 title = stringResource(R.string.tab_course_title),
@@ -200,8 +229,8 @@ private fun CourseListContent(
                             runCountLabel = course.notRunLabel,
                             lastRunLabel = "",
                             moreMenu = moreMenuFor(course),
-                            onClick = { onCourseClick(course) },
-                            onStartClick = { onStartCourse(course) },
+                            onClick = { onCourseSelect(course) },
+                            onDetailClick = { onCourseDetailClick(course) },
                             thumbnailRequest = course.snapshotRequest,
                         )
                     }
@@ -296,7 +325,8 @@ private fun CourseListContentPreview() {
     RunvealTheme {
         CourseListContent(
             featured = null,
-            onCourseClick = {},
+            onCourseSelect = {},
+            onCourseDetailClick = {},
             courses = listOf(
                 SavedCourseUiModel(
                     id = "preview-1",
@@ -332,7 +362,8 @@ private fun CourseListContentEmptyPreview() {
     RunvealTheme {
         CourseListContent(
             featured = null,
-            onCourseClick = {},
+            onCourseSelect = {},
+            onCourseDetailClick = {},
             courses = emptyList(),
             isLoading = false,
             onCreateCourseClick = {},

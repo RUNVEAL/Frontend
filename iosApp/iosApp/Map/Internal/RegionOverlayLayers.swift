@@ -10,10 +10,29 @@ private let labelFontNames = ["Noto Sans Regular"]
 /// 색으로 보인다. 테두리는 반대로 단계별 색을 그대로 써서, 빛 이미지가 뜨기 전에도 테두리만으로
 /// 단계를 알 수 있게 한다.
 ///
-/// `SIGUNGU_SWITCH_ZOOM`~`ZOOM_IN_THRESHOLD` 사이에서만 보인다.
+/// `SIGUNGU_SWITCH_ZOOM`부터 보인다 — **줌 상한은 없다**(v2). 예전에는 `ZOOM_IN_THRESHOLD`보다
+/// 확대하면 숨겨서 가본 길에 자리를 내줬지만, 이제 길이냐 동네냐는 홈 토글이 정한다. 상한을 남겨
+/// 두면 "동네 단위"로 두고 확대했을 때 경계가 사라져 "토글로만"이 깨진다.
 enum DongOverlayLayer {
     private static let lineWidth: Double = 1.2
     private static let labelSize: Double = 11
+
+    /**
+     동 라벨 줄 간격(em 배수) — **MapLibre 기본값은 1.2**이고 그걸 낮춘 값이다.
+
+     동 라벨만 여러 줄이다(이름 / 퍼센트 / "내 동네"). 시안은 **줄 사이 보이는 간격 2**인데, 이 속성은
+     "보이는 간격"이 아니라 **베이스라인 간 거리**를 `labelSize`의 배수로 정한다. 기본 1.2면 13.2pt가
+     되고, 글자가 차지하는 높이를 빼면 보이는 간격이 **이름↔퍼센트 약 4.1 / 퍼센트↔"내 동네" 약 3.5**다.
+
+     한글은 em 상자를 거의 꽉 채우고(위 ~0.88em·아래 ~0.12em) 숫자는 대문자 높이(~0.71em)까지만
+     올라와 **줄마다 글자 높이가 달라서**, 속성 하나로 두 간격을 똑같이 2로 만들 수는 없다. 1.06이
+     둘을 2에 가장 가깝게 놓는다(약 2.5 / 2.0).
+
+     ⚠ 위 숫자는 **추정이다.** 지도 글꼴(`Noto Sans Regular`)은 저장소에 없고 스타일 서버가 주는
+     SDF 글리프라 로컬에서 지표를 못 재서, 일반적인 한글·라틴 비율로 계산했다. **기기에서 확인한 뒤
+     조정해야 한다.** 줄여도 손해는 없다 — 라벨 상자가 작아져 겹침으로 사라지는 라벨이 줄어든다.
+     */
+    private static let labelLineHeight: Double = 1.06
 
     static func apply(style: MLNStyle, overlay: DongOverlayGeoJson?, colors: RunvealMapColors) {
         MapSourceSupport.upsertShapeSource(
@@ -24,7 +43,6 @@ enum DongOverlayLayer {
             let layer = MLNFillStyleLayer(identifier: RunvealMapConfig.layerDongFill, source: source)
             layer.fillColor = NSExpression(forConstantValue: UIColor(RunvealDong.style(level: 0).fill))
             layer.minimumZoomLevel = Float(RunvealMapConfig.sigunguSwitchZoom)
-            layer.maximumZoomLevel = Float(RunvealMapConfig.zoomInThreshold)
             style.addLayer(layer)
         }
 
@@ -41,7 +59,6 @@ enum DongOverlayLayer {
             }
             layer.lineWidth = NSExpression(forConstantValue: lineWidth)
             layer.minimumZoomLevel = Float(RunvealMapConfig.sigunguSwitchZoom)
-            layer.maximumZoomLevel = Float(RunvealMapConfig.zoomInThreshold)
             style.addLayer(layer)
         }
 
@@ -51,14 +68,14 @@ enum DongOverlayLayer {
             geoJson: overlay?.labelGeoJson
         ) { source in
             let layer = MLNSymbolStyleLayer(identifier: RunvealMapConfig.layerDongLabel, source: source)
-            layer.text = MapExpressions.dongLabelText
+            layer.text = MapExpressions.dongLabelText(colors: colors)
             layer.textFontNames = NSExpression(forConstantValue: labelFontNames)
             layer.textFontSize = NSExpression(forConstantValue: labelSize)
             layer.textColor = NSExpression(forConstantValue: colors.dongLabelPrimary)
+            layer.textLineHeight = NSExpression(forConstantValue: labelLineHeight)
             // 겹쳐서 하나만 남을 때 탐험률 높은 동을 살린다.
             layer.symbolSortKey = MapExpressions.labelSortKeyByPercent
             layer.minimumZoomLevel = Float(RunvealMapConfig.sigunguSwitchZoom)
-            layer.maximumZoomLevel = Float(RunvealMapConfig.zoomInThreshold)
             style.addLayer(layer)
         }
     }

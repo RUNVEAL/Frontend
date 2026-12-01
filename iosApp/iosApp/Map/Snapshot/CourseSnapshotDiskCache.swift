@@ -10,6 +10,13 @@ import UIKit
 enum CourseSnapshotDiskCache {
     private static let rootDirName = "course_snapshots"
 
+    /// **iOS 렌더링 판 번호** — 합성 방식이 바뀌면 올린다. 올리면 예전에 구워 둔 이미지를 더 쓰지
+    /// 않고 다시 굽는다. 공용 `STYLE_VERSION`을 건드리면 Android 캐시까지 버리게 돼서 따로 둔다.
+    ///
+    /// 2 — 스냅샷 하단의 출처 표기 띠를 잘라 내기 시작([CourseSnapshotRenderer]).
+    /// 3 — "새로 탐험한 길"에 글로우를 그리기 시작(`effect/glow-gold-strong`).
+    private static let iosRenderVersion = 3
+
     static func fileName(
         request: SnapshotRequest,
         widthPx: Int,
@@ -17,7 +24,7 @@ enum CourseSnapshotDiskCache {
         pixelRatio: CGFloat
     ) -> String {
         let version = SnapshotConfig.shared.STYLE_VERSION
-        return "\(request.cacheKeyBase())_\(version)_\(widthPx)x\(heightPx)@\(pixelRatio).png"
+        return "\(request.cacheKeyBase())_\(version)r\(iosRenderVersion)_\(widthPx)x\(heightPx)@\(pixelRatio).png"
     }
 
     static func existingFile(
@@ -60,6 +67,23 @@ enum CourseSnapshotDiskCache {
         }
         deleteStaleVersions(root: root, cacheKeyBase: request.cacheKeyBase(), keepFileName: name)
         return target
+    }
+
+    /// **코스 썸네일만** 지운다 — "가본 길"이 바뀌어 분할을 다시 그려야 할 때 쓴다.
+    ///
+    /// 파일 이름에 경로 내용이나 가본 길 상태가 **안 들어가서**(`cacheKeyBase` = variant + ownerId)
+    /// 내용이 달라져도 이름이 그대로다 — 그래서 명시적으로 지워야 한다.
+    ///
+    /// 기록 목록 썸네일도 `thumbnail_` 접두사를 쓰지만(ownerId가 trackId다) 그쪽은 **러닝별로 저장된**
+    /// 분할을 쓰므로 가본 길이 바뀌어도 그림이 같다 — 접두사로 싸잡아 지우면 똑같은 그림을 다시
+    /// 굽게 된다. 그래서 코스 id를 받아 그것만 지운다.
+    static func deleteThumbnails(ownerIds: [String]) {
+        guard let root = rootDir(), !ownerIds.isEmpty else { return }
+        let prefixes = ownerIds.map { "thumbnail_\($0)_" }
+        let entries = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        for entry in entries where prefixes.contains(where: { entry.lastPathComponent.hasPrefix($0) }) {
+            try? FileManager.default.removeItem(at: entry)
+        }
     }
 
     static func deleteAll(ownerId: String) {

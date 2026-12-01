@@ -80,7 +80,7 @@ class SnapshotBoundsTest {
         // 결과 카드든 기록 썸네일이든 러닝이면 처음 간 길을 금색으로 덧그린다.
         listOf(SnapshotVariant.RESULT_CARD, SnapshotVariant.THUMBNAIL).forEach { variant ->
             val request = assertNotNull(route.toSnapshotRequest("id", variant, newRoad))
-            assertTrue(request.isRunRoute)
+            assertTrue(request.isTwoToneRoute)
             val highlight = assertNotNull(request.highlightGeoJson, "variant=$variant")
             assertTrue("MultiLineString" in highlight, highlight)
             assertTrue("127.002" in highlight, highlight)
@@ -93,7 +93,7 @@ class SnapshotBoundsTest {
 
         // 아직 달리지 않은 코스 — 넘기는 값이 없으면 러닝이 아니다.
         val course = assertNotNull(route.toSnapshotRequest("id", SnapshotVariant.THUMBNAIL))
-        assertEquals(false, course.isRunRoute)
+        assertEquals(false, course.isTwoToneRoute)
         assertNull(course.highlightGeoJson)
     }
 
@@ -103,7 +103,7 @@ class SnapshotBoundsTest {
 
         // 같은 길을 또 달린 러닝 — 금색은 없지만 경로는 "오늘 달린 길"(흰색)로 그려야 한다.
         val rerun = assertNotNull(route.toSnapshotRequest("id", SnapshotVariant.RESULT_CARD, emptyList()))
-        assertTrue(rerun.isRunRoute)
+        assertTrue(rerun.isTwoToneRoute)
         assertNull(rerun.highlightGeoJson)
 
         // 점이 1개뿐인 줄은 선이 못 되니 버린다.
