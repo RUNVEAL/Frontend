@@ -50,7 +50,15 @@ struct TutorialHomeDongStage: View {
             tapKey: TutorialAnchors.dongSegment
         )
         .runvealMapLayers(mapState, runRoadLayer)
-        .onAppear { focusCourse() }
+        .onAppear {
+            // **보기 단위가 있는 홈이라고 선언한다** — 안 하면 달린 길이 줌 하한(14)에 숨는다.
+            // 새 코스를 담느라 짧은 화면에서 줌이 14 아래로 내려가서다(근거와 실측은
+            // `RunvealMapState.liveRunFollowsHomeScale`).
+            mapState.liveRunFollowsHomeScale = true
+            focusCourse()
+        }
+        // 켠 쪽이 끈다 — 지도는 무대보다 오래 산다(`runvealMapLayers`가 레이어를 거두는 것과 같다).
+        .onDisappear { mapState.liveRunFollowsHomeScale = false }
     }
 
     /**
@@ -87,6 +95,12 @@ struct TutorialHomeDongStage: View {
      띠가 171밖에 안 돼서다. 그 화면에서는 코스가 작게 들어오고 TU_01에서 넘어올 때 줌아웃이
      보인다. 여백을 줄이면 코스가 UI 뒤로 들어가므로 **여기서 고칠 문제는 아니다** — 짧은 화면을
      따로 맞출지는 기기에서 보고 정할 자리다.
+
+     ⚠ **z14 아래로 내려가면 두 가지가 더 걸린다.** 달린 길 선이 숨는 것은 이 무대가 보기 단위를
+     선언해 막았지만(`RunvealMapState.liveRunFollowsHomeScale`), **베이스 지도가 흐려지는 것**은
+     그대로다 — `BaseStyleTweaks`가 `zoomInThreshold`(14) 위에서만 전체 밝기를 준다(홈의 "멀리 보면
+     흐려진다" 규칙). TU_05만 밝게 둘지는 **사용자 판단으로 올라가 있다**(2026-12-01) — 답이 오기
+     전에 손대지 않는다.
 
      `animated: false`인 이유는 다른 단계와 같다(어두운 사이에 꽂는다 — `TutorialHomeStage` 참고).
      */
