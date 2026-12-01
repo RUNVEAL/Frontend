@@ -69,9 +69,39 @@ struct TutorialRunningStage: View {
     private static let bubbleLift: CGFloat =
         RunvealCurrentLocationMarker.canvas / 2 + TutorialStyle.bubbleTailGap
 
-    /// 에셋은 앱 실행 중 한 번만 읽는다 — `TutorialCourseAsset`에 근거를 적어 뒀다(여기서
-    /// `@State` 기본값으로 들면 매 프레임 다시 파싱한다).
-    private var course: TutorialCourse? { TutorialCourseAsset.firstCourse }
+    /**
+     이 무대가 달리는 코스 — **에셋 좌표를 뒤집은 것**이다.
+
+     에셋 순서대로 달리면 앞 500m가 방위 153°(남동)로 **남쪽 358m**를 내려가서, 화면에서 지도가
+     아래로 흐른다. 거꾸로 돌면 306°(북서)로 **북쪽 252m**를 올라간다 — 올라가는 쪽이 맞는다는
+     사용자 결정(2026-12-01)이라 재생 자리에서 뒤집는다.
+
+     **에셋과 공용 코드는 그대로다.** 코스가 폐곡선이라 어느 쪽으로 돌든 같은 길·같은 길이이고,
+     뒤집는 건 "어디서부터 보여 줄까"라는 **연출 결정**이다 — 디자이너가 준 좌표 순서를 바꾸면
+     TU_03·TU_05까지 따라 흔들린다. ⚠ "에셋 순서와 다르다"고 되돌리지 말 것.
+
+     **출발 자리는 그대로다** — 폐곡선이라 첫 점과 끝 점이 같은 좌표다(에셋 테스트가 지키는 조건).
+     카메라가 꽂히는 자리도, 마커가 서는 자리도 안 바뀌고 **흐르는 방향만** 바뀐다.
+
+     **TU_05는 뒤집지 않는다** — 코스 전체를 한 번에 깔아서 방향이 보이지 않는다.
+
+     화살표도 따로 손댈 게 없다 — 방위를 경로의 접선에서 받으므로(`bearingAt`) 뒤집힌 좌표에서
+     저절로 반대 방향이 나온다.
+
+     `static let`이라 **앱 실행 중 한 번만** 만든다. 매번 만들면 `TutorialCourse`의 누적 거리
+     캐시(`by lazy`)가 새 인스턴스마다 다시 계산되는데, 이 무대는 매 프레임 `pointAt`·`prefix`·
+     `bearingAt`를 부른다.
+     */
+    private static let reversedCourse: TutorialCourse? = {
+        guard let source = TutorialCourseAsset.firstCourse else { return nil }
+        return TutorialCourse(
+            id: source.id,
+            distanceMeters: source.distanceMeters,
+            points: Array(source.points.reversed())
+        )
+    }()
+
+    private var course: TutorialCourse? { Self.reversedCourse }
 
     var body: some View {
         stageContent
