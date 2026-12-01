@@ -31,6 +31,24 @@ object TutorialStyle {
     /** 꼬리 끝과 가리키는 대상 사이 틈(시안 7~11, 가운데값). */
     val bubbleTailGap = 9.dp
 
+    /**
+     * 하단 "튜토리얼 건너뛰기" 뒤에 까는 띠의 높이 — **내비게이션 바 위로** 76이다(시안 `Tutorial btn`의
+     * `Rectangle 161123863`, 360x76 @ bottom 24). 내비바 영역은 그 아래로 같은 색을 이어 붙인다.
+     */
+    val bottomScrimHeight = 76.dp
+
+    /**
+     * 그 띠가 투명 → 불투명으로 바뀌는 구간의 비율. 시안이 위에서 **32.6%**(76 중 24.8)에 걸쳐
+     * `#0E0E0E` 알파를 0에서 1로 올리고, 나머지 아래쪽은 단색이다. 색은 하나뿐이고 **알파만** 움직인다.
+     *
+     * 비율은 **띠 76 기준**이다 — 내비바 inset이 아래로 더 붙어도 페이드 구간은 그대로 24.8이어야
+     * 글자가 덮이는 자리가 기기마다 안 달라진다.
+     */
+    const val BOTTOM_SCRIM_FADE_RATIO = 0.326f
+
+    /** 띠의 색 — `bg/canvas`와 같은 `color/neutral/900`이고 알파만 0→1로 움직인다. */
+    val bottomScrimColor: Color = Color(0xFF0E0E0E)
+
     /** TU_07 마무리 카드의 좌우 여백 — 화면 여백(16)보다 안쪽이라 토큰을 쓰지 않는다. */
     val finishCardSideMargin = 32.dp
 

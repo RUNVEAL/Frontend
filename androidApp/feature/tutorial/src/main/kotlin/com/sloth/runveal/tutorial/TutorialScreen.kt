@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -20,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -133,6 +137,10 @@ fun TutorialScreen(
             )
         }
 
+        // 하단 버튼 뒤 띠 — 위는 투명, 아래는 단색. 무대 위 아무거나(러닝 패널·지도·탭바) 비쳐도
+        // "튜토리얼 건너뛰기"가 읽히게 한다. **덮개보다 위**라 전환에 같이 흐려지지 않는다(무대 밖이다).
+        TutorialBottomScrim(modifier = Modifier.align(Alignment.BottomCenter))
+
         TutorialBottomButton(
             step = state.step,
             onClick = { viewModel.onIntent(TutorialIntent.Finished) },
@@ -157,4 +165,36 @@ private fun TutorialBottomButton(step: TutorialStep, onClick: () -> Unit, modifi
             )
         }
     }
+}
+
+/**
+ * 하단 버튼 뒤에 까는 띠. 내비게이션 바 위로 [TutorialStyle.bottomScrimHeight]만큼이고, 내비바
+ * 영역은 그 아래로 같은 색을 이어 붙인다(시안의 `_Basic/Navigation Bar`도 투명이 아니라
+ * `neutral/900`을 쥐고 있다).
+ *
+ * 페이드 구간은 **띠 높이 기준**으로 잡는다 — 내비바가 제스처 24/3버튼 48로 갈려도 글자가 덮이는
+ * 자리가 기기마다 달라지지 않게.
+ */
+@Composable
+private fun TutorialBottomScrim(modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val insetPx = WindowInsets.navigationBars.getBottom(density)
+    val inset = with(density) { insetPx.toDp() }
+    val height = TutorialStyle.bottomScrimHeight + inset
+    val fadeEnd = (TutorialStyle.bottomScrimHeight * TutorialStyle.BOTTOM_SCRIM_FADE_RATIO) / height
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .background(
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0f to TutorialStyle.bottomScrimColor.copy(alpha = 0f),
+                        fadeEnd to TutorialStyle.bottomScrimColor,
+                        1f to TutorialStyle.bottomScrimColor,
+                    ),
+                ),
+            ),
+    )
 }
