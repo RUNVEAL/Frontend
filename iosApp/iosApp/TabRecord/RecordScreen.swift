@@ -174,7 +174,8 @@ struct RecordScreen: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.bottom, RunvealLayout.sizeTabBar + RunvealSpacing.space24)
+                // 탭바 위로 16 — `sizeTabBar + 24`와 같은 값이다.
+                .padding(.bottom, RunvealTabBarLayout.contentBottomPadding(gap: RunvealSpacing.space16))
             }
             // **상단 배경 그래픽을 형제가 아니라 배경으로 깐다**(시안 `Graphic/My Course`, 480x136).
             // **상태바·앱바 뒤**까지 올라간다.

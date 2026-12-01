@@ -4,6 +4,33 @@ import SwiftUI
 /// 홈 화면 — Map Shell. 지도([RunvealMap])는 여기서 하나만 그리고, 탭 화면과 지도 위 흐름(홈 지도,
 /// 코스 추천, 러닝 기록/결과)은 전부 이 아래에서 조립한다. 탭바 노출 규칙도 여기 한 곳에만 둔다.
 /// Android `HomeScreen`에 해당한다.
+/**
+ 떠 있는 탭바가 차지하는 자리 — **탭바 위에 무언가를 띄우는 화면이 전부 여기서 값을 받는다.**
+
+ 탭바는 세이프에어리어 **안쪽** 맨 아래에 서고, 자기 컨테이너에 위아래 [verticalMargin]씩을 두고
+ 있다(`RunvealHomeShell.bottomBar`). 그래서 세이프에어리어 아래 끝을 0으로 보면 **보이는 위
+ 모서리가 `sizeTabBar + verticalMargin` = 64**에 있다.
+
+ 화면들이 손으로 더하다 **셋이 제각각이 됐다**(토스트 `+8`, 목록 `+24`, 지도 액션 줄 `+32`) — 같은
+ "탭바 위" 뜻인데 실제 간격은 0·16·24였고, 토스트는 간격이 0이라 탭바에 붙어 보였다(2026-12-01
+ 사용자 지적). 이제 **원하는 빈 간격을 그대로 적는다**: [contentBottomPadding].
+ */
+enum RunvealTabBarLayout {
+    /// 탭바 컨테이너의 위아래 여백 — 셸이 실제로 주는 값과 **같은 상수를 쓴다**(따로 적으면 어긋난다).
+    static let verticalMargin: CGFloat = RunvealSpacing.space8
+
+
+    /**
+     탭바의 **보이는 위 모서리**에서 [gap]만큼 빈 간격을 두는 하단 패딩.
+
+     세이프에어리어 기준이라 기기별 홈 인디케이터 높이는 따로 더하지 않는다 — 탭바도 콘텐츠도
+     같은 세이프에어리어 안에 있다.
+     */
+    static func contentBottomPadding(gap: CGFloat) -> CGFloat {
+        RunvealLayout.sizeTabBar + verticalMargin + gap
+    }
+}
+
 struct RunvealHomeShell: View {
     /**
      MY 탭의 "튜토리얼 다시 보기" — **앱 최상위 라우트를 튜토리얼로 갈아 끼운다.**
@@ -334,7 +361,9 @@ struct RunvealHomeShell: View {
             // ([panelSideMargin]) — 배너가 떴다 사라져도 탭바가 움직이지 않는다.
             tabBar(container: .floating)
                 .padding(.horizontal, RunvealLayout.marginScreen)
-                .padding(.vertical, RunvealSpacing.space8)
+                // 위아래 여백을 `RunvealTabBarLayout`과 **같은 상수**로 준다 — 위에 무언가를 띄우는
+                // 화면들이 그 값으로 간격을 계산한다.
+                .padding(.vertical, RunvealTabBarLayout.verticalMargin)
         }
     }
 

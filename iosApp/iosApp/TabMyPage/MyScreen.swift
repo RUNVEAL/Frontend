@@ -45,7 +45,8 @@ struct MyScreen: View {
                 }
                 // 하단 탭바는 RunvealHomeShell이 이 화면 위에 띄우므로, 목록이 그 뒤로 들어가지
                 // 않도록 높이만큼 아래 여백을 둔다.
-                .padding(.bottom, RunvealLayout.sizeTabBar + RunvealSpacing.space24)
+                // 탭바 위로 16 — `sizeTabBar + 24`와 같은 값이다.
+                .padding(.bottom, RunvealTabBarLayout.contentBottomPadding(gap: RunvealSpacing.space16))
             }
         }
         .task {

@@ -68,7 +68,9 @@ struct CourseScreen: View {
     /// 아이콘과 메뉴 사이 간격. 아이콘을 가리지 않게 띄운다.
     private static let menuGap: CGFloat = 4
     /// 하단 플로팅 탭바가 덮는 높이 — 목록이 탭바를 피할 때 쓰는 값과 같다. 메뉴도 여기까지만 내려간다.
-    private static let tabBarInset: CGFloat = RunvealLayout.sizeTabBar + RunvealSpacing.space24
+    /// 목록 아래 여백 — 탭바 위로 16을 띄운다(지금까지 쓰던 `sizeTabBar + 24`와 같은 값이다).
+    private static let tabBarInset: CGFloat =
+        RunvealTabBarLayout.contentBottomPadding(gap: RunvealSpacing.space16)
 
     /// 상단 히어로 크기(시안 `Graphic/My Course`). 기록 탭(`RecordScreen`)과 **같은 값**이다 —
     /// 같은 그래픽이 탭마다 다른 크기로 보이지 않게 맞췄다.
@@ -188,12 +190,13 @@ struct CourseScreen: View {
 
             if isNotReadyToastVisible {
                 // 시안은 토스트를 **하단**에 둔다(`Overlay/Toast`: "하단 GNB(또는 하단 버튼) 위 8").
-                // 이 화면은 탭바가 떠 있어서 그 높이만큼 더 띄운다(Android `bottomInset`과 같다).
+                // 그 8은 **탭바의 보이는 모서리에서 재는 빈 간격**이다 — 전에는 `sizeTabBar + 8`로
+                // 적어서 탭바 컨테이너의 위쪽 여백 8 안에 들어가 **딱 붙어** 보였다(2026-12-01 수정).
                 VStack {
                     Spacer()
                     RunvealToast(message: TabCourseStrings.notReady)
                         .padding(.horizontal, RunvealLayout.marginScreen)
-                        .padding(.bottom, RunvealLayout.sizeTabBar + RunvealSpacing.space8)
+                        .padding(.bottom, RunvealTabBarLayout.contentBottomPadding(gap: RunvealSpacing.space8))
                 }
             }
 
