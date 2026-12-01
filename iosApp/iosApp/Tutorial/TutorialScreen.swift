@@ -47,15 +47,17 @@ struct TutorialScreen: View {
         .onTapGesture { advance() }
     }
 
-    /// 지금 단계의 무대. **TU_02·TU_03·TU_04가 들어왔다** — TU_01(`Home`)·TU_05(`HomeDong`)·
-    /// TU_06(`ExploreRate`)·TU_07(`Finish`)은 아직 단계 이름만 띄우는 자리다.
+    /// 지금 단계의 무대 — **일곱 단계가 전부 들어왔다.**
     ///
     /// 공용 `TutorialStep`은 Kotlin enum이라 Swift에는 **클래스로** 건너온다. `switch`의 패턴
     /// 매칭도 되지만 그건 `Equatable`을 타는 것이라 결국 같은 비교다 — 단계가 늘면 `else if`로
     /// 이어 붙인다.
     @ViewBuilder
     private var stageContent: some View {
-        if step == .makeCourse {
+        if step == .home {
+            // TU_01 — 홈(길 단위, 0%)에서 "코스 만들기"를 가리킨다.
+            TutorialHomeIntroStage(onTap: advance)
+        } else if step == .makeCourse {
             // TU_02 — 코스 만들기 패널에서 "경로 추천 받기"를 가리킨다.
             TutorialMakeCourseStage(onTap: advance)
         } else if step == .courseRecommend {
@@ -68,13 +70,23 @@ struct TutorialScreen: View {
                 onTap: advance,
                 onPlaybackFinished: { playing = false }
             )
+        } else if step == .homeDong {
+            // TU_05 — 러닝을 마치고 돌아온 홈에서 "동네 단위" 토글을 가리킨다.
+            TutorialHomeDongStage(onTap: advance)
+        } else if step == .exploreRate {
+            // TU_06 — 동네 단위로 넘어와 탐험률이 네 단계에 걸쳐 오른다.
+            TutorialExploreRateStage(
+                playing: playing,
+                onTap: advance,
+                onPlaybackFinished: { playing = false }
+            )
+        } else if step == .finish {
+            // TU_07 — 마무리. 지도는 0%로 돌아가고 가운데 카드가 선다.
+            TutorialFinishStage(onTap: advance)
         } else {
-            // TODO(다음 커밋): TU_01·TU_05·TU_06·TU_07 — 지도(고정 카메라 + 주입 데이터) +
-            //  말풍선 + 강조 링. TU_06(`ExploreRate`)은 그 안에서 컷을 재생하므로 그때
-            //  `playsAutomatically`에도 같이 넣는다.
-            Text(verbatim: "\(step)")
-                .runvealTextStyle(RunvealTheme.typography.heading3)
-                .foregroundStyle(RunvealTheme.colors.text.primary)
+            // 공용 `TutorialStep`에 단계가 늘면 여기로 떨어진다 — 그때 분기를 추가한다.
+            // 지금은 일곱이 전부라 닿지 않는 자리다.
+            EmptyView()
         }
     }
 
@@ -108,12 +120,9 @@ struct TutorialScreen: View {
         }
     }
 
-    /// 한 단계 안에서 컷이 자동 재생되는 단계.
-    ///
-    /// 공용 `TutorialStep`에는 TU_06(`ExploreRate`)도 재생 단계로 적혀 있지만 **아직 무대가 없다** —
-    /// 여기에 미리 넣으면 자리 표시만 뜬 단계에서 탭이 한 번 먹힌다. 그 무대를 만들 때 같이 넣는다.
+    /// 한 단계 안에서 컷이 자동 재생되는 단계 — TU_04(러닝 중)와 TU_06(탐험률)이다.
     private static func playsAutomatically(_ step: TutorialStep) -> Bool {
-        step == .running
+        step == .running || step == .exploreRate
     }
 
     /// 끝까지 봤든 건너뛰었든 같은 처리 — "봤다"로 적고 홈으로.
@@ -139,6 +148,27 @@ enum TutorialStrings {
 
     /// TU_02 말풍선.
     static let bubbleMakeCourse = "안 가본 길 위주로\n5km 코스를 추천받아 보세요"
+    /// 지도는 늘 성수동을 본다. 사용자의 실제 위치와 무관한 고정 값이다.
+    static let dongName = "성수동"
+    /// TU_01~TU_04의 꼬리표. 아직 "내 동네"로 정해지기 전이다.
+    static let tagCurrentLocation = "현위치"
+    /// TU_05 이후의 꼬리표.
+    static let tagMyDong = "내 동네"
+
+    /// TU_01 말풍선.
+    static let bubbleHome = "달린 길만큼 동네가 밝혀져요\n먼저 코스를 만들어볼까요?"
+    /// TU_05 말풍선 — 퍼센트는 `TutorialExploreRates`의 첫 단계 값(시안 4%)이다. 지도에 뜨는 숫자와
+    /// 같은 데서 가져와야 글과 화면이 어긋나지 않는다.
+    static func bubbleDongToggle(_ percent: Int) -> String {
+        "달린만큼 탐험률이 \(percent)% 올랐어요\n동네 단위도 확인해볼까요?"
+    }
+    /// TU_06 말풍선.
+    static let bubbleExploreRate = "달린 길이 늘어날수록\n동네가 점점 더 밝아져요"
+
+    /// TU_07 마무리 카드 — 말풍선이 아니라 가운데에 서는 카드다.
+    static let finishTitle = "이제 0%에서 시작해요"
+    static let finishDescription = "첫 러닝으로 우리 동네를 밝혀보세요"
+
     /// TU_03 말풍선.
     static let bubbleCourseRecommend = "새 길로만 된 5.2km 코스예요\n코스 A로 바로 달려볼까요?"
     /// TU_03 조건 칩의 필터 개수 — 시안 고정값.
