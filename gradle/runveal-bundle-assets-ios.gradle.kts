@@ -16,6 +16,10 @@
  * Android처럼 "dong/korea_sigungu.geojson"이 아니라 파일 이름만으로 찾는다
  * (iosApp/iosApp/Core/RunvealBundleAsset.swift).
  *
+ * 같은 그룹이라 **Swift 파일도 추가·삭제에 `project.pbxproj`를 손대지 않는다** — 그 파일에 개별
+ * 파일 참조가 아예 없다(온보딩 화면 폴더를 지울 때 `grep -c "Onboarding" project.pbxproj`가 0이었다).
+ * 폴더에 넣으면 빌드에 들어오고 폴더째 지우면 끝이다.
+ *
  * TODO: 공용 원본이 Android 모듈 안에 있는 게 플랫폼 중립적이지 않다. design/처럼 저장소 최상위
  *  (예: assets/)로 옮기면 이 복사 태스크의 `from`과 Android 쪽 sourceSets 선언만 바꾸면 된다.
  */
