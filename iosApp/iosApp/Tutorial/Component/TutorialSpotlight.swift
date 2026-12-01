@@ -87,8 +87,9 @@ struct TutorialSpotlight<Stage: View, Highlight: View>: View {
     @State private var targetRect: CGRect?
     @State private var bubbleSize: CGSize = .zero
 
-    /// 꼬리 끝과 대상 사이 틈. 시안 18 = 꼬리 9 + 틈 9.
-    private static var bubbleGap: CGFloat { 9 }
+    /// 꼬리 끝과 대상 사이 틈 — 지도 위 마커를 가리키는 단계와 같은 값을 쓴다
+    /// (`TutorialStyle.bubbleTailGap`).
+    private static var bubbleGap: CGFloat { TutorialStyle.bubbleTailGap }
 
     var body: some View {
         GeometryReader { stageGeometry in

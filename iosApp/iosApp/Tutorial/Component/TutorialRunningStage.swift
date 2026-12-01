@@ -1,0 +1,218 @@
+import SharedLogic
+import SwiftUI
+
+/**
+ TU_04 — 러닝 중. **지도 위 금색 경로가 자라는 것만 움직인다.**
+
+ 바탕은 러닝 중 화면(C0)과 같은 구성이다: 좌상단 "새로 탐험한 길" 배지 + 흰 점선 추천 코스 +
+ 좌하단 범례 + 내 위치 버튼 + 하단 기록 패널. **그 숫자들은 8컷 내내 고정이다** — 시안이 그렇게
+ 그려 뒀고, 선이 자라는 동안 숫자가 같이 오르면 "재생"이 아니라 "실제 기록"으로 읽힌다. 그래서
+ 패널은 `RecordingScreenState()`의 **기본값 그대로**를 먹인다(그 기본값이 마침 시안 수치와 같다).
+
+ 재생은 `TutorialTiming` 결정을 그대로 쓴다 — 시안 8컷을 8단계로 쓰지 않고 같은 4초를
+ 40단계 x 100ms로 쪼갠다. 말풍선은 5단계째에 ① → ②로 바뀐다(`runBubbleSwitchStep`).
+
+ ⚠ 시안과 갈리는 두 가지: **지도가 돌지 않는다**(`RunvealMapState`에 베어링을 넘기는 길이 없다),
+ **현위치 마커에 방향 삼각형이 없다**(그건 기기 나침반을 받는 지도 SDK 쪽 표시이고, 튜토리얼은
+ 위치 권한을 묻기 전이라 띄울 수 없다). 카메라가 머리를 따라가 지도가 흐르는 것까지는 같다.
+ */
+struct TutorialRunningStage: View {
+    /// 재생 중인지 — `TutorialScreen`이 쥔다. 재생 중 탭하면 false가 되고, 그때 **끝 그림으로
+    /// 점프**한다(한 번 더 탭하면 다음 단계).
+    let playing: Bool
+    let onTap: () -> Void
+    let onPlaybackFinished: () -> Void
+
+    /// 에셋은 뷰 인스턴스당 한 번 읽는다(`@State` 기본값).
+    @State private var course = TutorialCourseAsset.firstCourse()
+    /// 금색 경로가 자란 단계 — 0이면 아직 없고(시안 컷1), `runSteps`면 코스 한 바퀴다.
+    @State private var grownStep = 0
+    @State private var markersOwner = UUID()
+
+    /// 카메라는 **코스 출발점**에서 시작한다 — `TutorialCamera`의 고정 중심이 아니다. 마커가
+    /// 코스 위에 있어야 하는 단계라서다(에셋을 못 읽으면 그 고정 중심으로 떨어진다).
+    @StateObject private var mapState = RunvealMapState(
+        initialCenter: TutorialCourseAsset.firstCourse()?.points.first
+            ?? LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
+        initialZoom: TutorialCamera.roadZoom
+    )
+
+    /// 현위치 점(`RunvealMapMarker`의 `.current`)의 반지름 — 말풍선을 그만큼 비켜 세운다.
+    private static let markerRadius: CGFloat = 9
+
+    var body: some View {
+        stageContent
+            // 안내선과 금색 선을 **따로** 등록한다 — 한 묶음으로 두면 선이 자랄 때마다(0.1초마다)
+            // 바뀌지 않은 안내선까지 139점을 다시 만들어 지도에 올린다.
+            .runvealMapLayers(mapState, courseGuideLayer)
+            .runvealMapLayers(mapState, grownRoadLayer)
+            .runvealMapDotMarkers(mapState, markers, owner: markersOwner)
+            .task(id: playing) { await play() }
+            .onChange(of: grownStep) { _, _ in followHead() }
+    }
+
+    // MARK: - 재생
+
+    private func play() async {
+        guard playing else {
+            // 탭으로 건너뛴 자리 — 이 단계의 **끝 그림**을 바로 보여 준다.
+            grownStep = TutorialTiming.runSteps
+            return
+        }
+        grownStep = 0
+        try? await Task.sleep(for: TutorialTiming.startDelay)
+        while !Task.isCancelled, grownStep < TutorialTiming.runSteps {
+            try? await Task.sleep(for: TutorialTiming.runStepInterval)
+            grownStep += 1
+        }
+        guard !Task.isCancelled else { return }
+        onPlaybackFinished()
+    }
+
+    // MARK: - 무대
+
+    private var stageContent: some View {
+        ZStack {
+            // TU_02·TU_03과 같은 이유로 지도를 못 만지게 한다 — 카메라를 이 화면이 쥐고 있다.
+            RunvealMap(state: mapState)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+
+            bubbleLayer
+
+            VStack(spacing: 0) {
+                NewRoadBadge(distanceLabel: TutorialStrings.runningNewRoadDistance)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, RunvealLayout.marginScreen)
+                    .padding(.top, RunvealSpacing.space16)
+
+                Spacer(minLength: 0)
+
+                // 범례 줄 + 패널 — 러닝 화면과 같은 16 간격이다(`RecordingOverlay`).
+                VStack(spacing: RunvealSpacing.space16) {
+                    MapLegendRow(showCourseGuide: true, onLocateClick: onTap)
+                        .padding(.horizontal, RunvealLayout.marginScreen)
+                    RecordingPanel(
+                        state: RecordingScreenState(),
+                        courseProgress: RecordingCourseProgress(
+                            remainingDistanceLabel: TutorialStrings.runningRemainingDistance,
+                            progressPercent: 0
+                        )
+                    ) {
+                        RunvealRunPauseButton { onTap() }
+                    }
+                }
+                // "튜토리얼 건너뛰기" 자리를 비운다 — 앱 화면엔 없는 버튼이다.
+                .padding(.bottom, TutorialBottomLift.bottomPanel)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /**
+     말풍선 — **화면 가운데(마커 자리)** 를 기준으로 선다.
+
+     카메라가 머리를 따라가므로 마커는 늘 화면 가운데에 있다. 화면을 위아래 절반으로 나누고(둘 다
+     유연한 높이라 정확히 반반) 그 경계에 말풍선을 붙여 마커 반지름 + 꼬리 틈만큼 띄운다 —
+     시안이 ①은 마커 **아래**, ②는 마커 **위**에 둔 자리와 같다.
+
+     `TutorialSpotlight`를 쓰지 않는다: 이 단계는 스크림도 강조도 없고, 가리키는 대상이 UI 요소가
+     아니라 지도 위 한 점이라 **잴 사각형이 없다**(Android는 그 자리에 `bubbleTarget` 인자를 뒀다).
+     */
+    private var bubbleLayer: some View {
+        VStack(spacing: 0) {
+            Group {
+                if bubbleTailEdge == .bottom {
+                    bubble
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, Self.markerRadius + TutorialStyle.bubbleTailGap)
+                } else {
+                    Color.clear
+                }
+            }
+            Group {
+                if bubbleTailEdge == .top {
+                    bubble
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .padding(.top, Self.markerRadius + TutorialStyle.bubbleTailGap)
+                } else {
+                    Color.clear
+                }
+            }
+        }
+        // 안내일 뿐이라 탭을 먹지 않는다 — 화면 어디를 눌러도 진행해야 한다.
+        .allowsHitTesting(false)
+    }
+
+    /// 꼬리는 가운데다 — 가리키는 마커가 화면 가운데에 있다(`TutorialBubble`의 기본값).
+    private var bubble: some View {
+        TutorialBubble(text: bubbleText, tailEdge: bubbleTailEdge)
+            .padding(.horizontal, RunvealLayout.marginScreen)
+    }
+
+    /// ①은 마커 **아래**에 서므로 꼬리가 위(`.top`), ②는 마커 **위**에 서므로 꼬리가 아래다.
+    private var bubbleTailEdge: TutorialBubbleTailEdge {
+        showsStartBubble ? .top : .bottom
+    }
+
+    private var bubbleText: String {
+        showsStartBubble ? TutorialStrings.bubbleRunningStart : TutorialStrings.bubbleRunningGrow
+    }
+
+    /// 시안 컷1~2에 해당하는 구간에서는 ①("화면을 터치해...")이다.
+    private var showsStartBubble: Bool { grownStep < TutorialTiming.runBubbleSwitchStep }
+
+    // MARK: - 지도
+
+    /// 추천 코스 안내선(흰 점선) — 8컷 내내 코스 전체가 그대로 깔린다.
+    private var courseGuideLayer: [String: String] {
+        guard let course else { return [:] }
+        return [
+            RunvealMapConfig.sourceRecordingCourseGuide:
+                IosRouteGeoJson.shared.courseGuide(path: course.points)
+        ]
+    }
+
+    /// 지나온 "새로 탐험한 길"(금색) — **이것만 자란다.**
+    private var grownRoadLayer: [String: String] {
+        guard let course else { return [:] }
+        let grown = grownPoints(course)
+        return [
+            RunvealMapConfig.sourceLiveRunNew: grown.count >= 2
+                ? IosRouteGeoJson.shared.lines(routes: [grown])
+                : IosRouteGeoJson.shared.empty
+        ]
+    }
+
+    /// [grownStep]만큼 자란 앞부분. 코스가 139점이고 40단계라 한 단계에 3~4점씩 늘어난다.
+    private func grownPoints(_ course: TutorialCourse) -> [LatLon] {
+        guard grownStep > 0 else { return [] }
+        let ratio = Double(grownStep) / Double(TutorialTiming.runSteps)
+        let count = Int((Double(course.points.count) * ratio).rounded())
+        return Array(course.points.prefix(max(2, min(count, course.points.count))))
+    }
+
+    /**
+     현위치 점 — **지도에 올려서** 그린다(화면 가운데에 직접 그리지 않는다).
+
+     카메라가 머리를 따라가지만 `setCenter`가 애니메이션이라 반 박자 늦는다. 지도에 올리면 그
+     사이에도 점이 금색 선의 끝에 정확히 붙어 있다 — 화면 가운데에 고정해 그리면 선 끝이 점을
+     지나쳐 보인다.
+     */
+    private var markers: [MapPin] {
+        guard let head = headPoint else { return [] }
+        return [MapPin(location: head, type: .current)]
+    }
+
+    private var headPoint: LatLon? {
+        guard let course else { return nil }
+        return grownPoints(course).last ?? course.points.first
+    }
+
+    /// 카메라는 머리를 따라간다 — 시안도 마커를 화면 같은 자리에 두고 지도를 흘린다.
+    private func followHead() {
+        guard let head = headPoint else { return }
+        // 줌은 주지 않는다 — 지금 배율을 그대로 두고 자리만 옮긴다.
+        mapState.moveTo(center: head)
+    }
+}

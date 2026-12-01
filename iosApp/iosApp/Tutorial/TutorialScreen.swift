@@ -25,6 +25,10 @@ struct TutorialScreen: View {
     /// `OnboardingScreen`은 단계 enum을 iOS 쪽에 따로 뒀지만, 이쪽은 공용에 있어 복제하지 않는다.
     @State private var step: TutorialStep = .home
 
+    /// 지금 단계가 **컷을 자동 재생하는 중**인지(TU_04). 재생 중 탭은 다음 단계로 가지 않고
+    /// **그 단계의 끝 그림으로 점프**한다 — 두 번째 탭이 다음 단계다(Android와 같은 판단).
+    @State private var playing = false
+
     var body: some View {
         ZStack {
             RunvealTheme.colors.bg.canvas.ignoresSafeArea()
@@ -43,7 +47,8 @@ struct TutorialScreen: View {
         .onTapGesture { advance() }
     }
 
-    /// 지금 단계의 무대. **TU_02·TU_03이 들어왔다** — 나머지는 단계 이름만 띄우는 자리로 둔다.
+    /// 지금 단계의 무대. **TU_02·TU_03·TU_04가 들어왔다** — TU_01(`Home`)·TU_05(`HomeDong`)·
+    /// TU_06(`ExploreRate`)·TU_07(`Finish`)은 아직 단계 이름만 띄우는 자리다.
     ///
     /// 공용 `TutorialStep`은 Kotlin enum이라 Swift에는 **클래스로** 건너온다. `switch`의 패턴
     /// 매칭도 되지만 그건 `Equatable`을 타는 것이라 결국 같은 비교다 — 단계가 늘면 `else if`로
@@ -56,9 +61,17 @@ struct TutorialScreen: View {
         } else if step == .courseRecommend {
             // TU_03 — 추천 결과에서 코스 A 카드를 가리킨다.
             TutorialCourseRecommendStage(onTap: advance)
+        } else if step == .running {
+            // TU_04 — 러닝 중. 한 단계 안에서 금색 경로가 자라는 컷이 재생된다.
+            TutorialRunningStage(
+                playing: playing,
+                onTap: advance,
+                onPlaybackFinished: { playing = false }
+            )
         } else {
-            // TODO(다음 커밋): 나머지 단계 — 지도(고정 카메라 + 주입 데이터) + 말풍선 + 강조 링.
-            //  `Running`·`ExploreRate`는 그 안에서 컷을 재생한다.
+            // TODO(다음 커밋): TU_01·TU_05·TU_06·TU_07 — 지도(고정 카메라 + 주입 데이터) +
+            //  말풍선 + 강조 링. TU_06(`ExploreRate`)은 그 안에서 컷을 재생하므로 그때
+            //  `playsAutomatically`에도 같이 넣는다.
             Text(verbatim: "\(step)")
                 .runvealTextStyle(RunvealTheme.typography.heading3)
                 .foregroundStyle(RunvealTheme.colors.text.primary)
@@ -81,12 +94,26 @@ struct TutorialScreen: View {
     }
 
     private func advance() {
+        // 재생 중이면 먼저 **그 단계의 끝 그림**으로 점프한다 — 두 번째 탭이 다음 단계로 간다.
+        if playing {
+            playing = false
+            return
+        }
         // `next()`는 마지막 단계에서 nil — 그때가 끝이다(`isLast`와 같은 판단을 한 번만 한다).
         if let next = step.next() {
             step = next
+            playing = Self.playsAutomatically(next)
         } else {
             finish()
         }
+    }
+
+    /// 한 단계 안에서 컷이 자동 재생되는 단계.
+    ///
+    /// 공용 `TutorialStep`에는 TU_06(`ExploreRate`)도 재생 단계로 적혀 있지만 **아직 무대가 없다** —
+    /// 여기에 미리 넣으면 자리 표시만 뜬 단계에서 탭이 한 번 먹힌다. 그 무대를 만들 때 같이 넣는다.
+    private static func playsAutomatically(_ step: TutorialStep) -> Bool {
+        step == .running
     }
 
     /// 끝까지 봤든 건너뛰었든 같은 처리 — "봤다"로 적고 홈으로.
@@ -116,6 +143,22 @@ enum TutorialStrings {
     static let bubbleCourseRecommend = "새 길로만 된 5.2km 코스예요\n코스 A로 바로 달려볼까요?"
     /// TU_03 조건 칩의 필터 개수 — 시안 고정값.
     static let courseRecommendFilterCount = "2"
+
+    /// TU_04 말풍선 ① — 재생 앞부분(시안 컷1B).
+    static let bubbleRunningStart = "화면을 터치해\n직접 만든 코스를 보며 달려보세요"
+    /**
+     TU_04 말풍선 ② — 재생 뒷부분(시안 컷3~8).
+
+     ⚠ **시안은 "새로운 길"만 볼드다.** 말풍선이 `Text` 한 덩어리를 받는 컴포넌트라 지금은 한 톤
+     으로 나간다 — 부분 볼드는 `AttributedString`을 받게 `TutorialBubble`을 손봐야 하고, 그건
+     Android(`AnnotatedString`)와 같이 맞춰야 할 변경이라 이 커밋에서 하지 않았다.
+     */
+    static let bubbleRunningGrow = "오늘 달린 새로운 길은\n노란색으로 표시돼요"
+
+    /// TU_04 좌상단 배지 — 시안이 `+0.0km`로 그려 뒀다(앱의 실시간 값은 소수점 두 자리다).
+    static let runningNewRoadDistance = "0.0"
+    /// TU_04 하단 패널 "남은 거리" — 시안 고정값. 단위는 패널이 붙인다.
+    static let runningRemainingDistance = "5.2"
 
     /// 코스 카드 단위 — 앱 결과 화면이 쓰는 것과 같은 문자열이다.
     static let unitKilometer = "km"

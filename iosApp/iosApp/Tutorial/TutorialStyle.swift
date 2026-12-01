@@ -70,6 +70,14 @@ enum TutorialStyle {
      색은 같은 `#0E0E0E`라 농도만 다르다.
      */
     static let scrim = Color(red: 14.0 / 255, green: 14.0 / 255, blue: 14.0 / 255, opacity: 0.4)
+
+    /**
+     말풍선 꼬리 끝과 가리키는 대상 사이의 틈 — **시안 18 = 꼬리 9 + 틈 9**다.
+
+     `TutorialSpotlight`(잰 사각형을 가리키는 단계)와 `TutorialRunningStage`(지도 위 마커를
+     가리키는 단계)가 같은 값을 써야 해서 여기 둔다 — 둘이 따로 들고 있으면 조용히 갈린다.
+     */
+    static let bubbleTailGap: CGFloat = 9
 }
 
 /**
