@@ -167,14 +167,27 @@ object MapConfig {
         "place_country_major",
     )
 
-    /** 기본 스타일에 내장된 도로 이름 라벨 레이어 ID. [BASE_STYLE_PLACE_LABEL_LAYERS]와 같은 기준으로 숨긴다. */
+    /**
+     * 기본 스타일에 내장된 도로 이름 라벨 레이어 ID.
+     *
+     * **[BASE_STYLE_PLACE_LABEL_LAYERS]와 달리 숨기지 않는다** — "지명 말고는 지도에 다 표기해
+     * 달라"는 사용자 요청으로 되살렸다. 목록은 되돌리기 쉽게 남겨 둔다.
+     *
+     * 낮은 줌에서 이 라벨이 동 이름보다 또렷하게 보이는 건 알고 둔 것이다(Android `BaseStyleLabels`
+     * KDoc 참고).
+     */
     val BASE_STYLE_ROAD_LABEL_LAYERS: List<String> = listOf(
         "highway_name_other",
         "highway_name_motorway",
     )
 
-    /** 기본 스타일에 내장된 행정구역 경계선(시/도·국가 테두리) 레이어 ID. 라벨과 별개로 항상 켜져
-     * 있어서, 우리 동/시군구/시도 테두리([DongOverlayLayer] 등)와 겹쳐 보이지 않게 같이 숨긴다. */
+    /**
+     * 기본 스타일에 내장된 행정구역 경계선(시/도·국가 테두리) 레이어 ID. 라벨과 별개로 항상 켜져
+     * 있어서, 우리 동/시군구/시도 테두리([DongOverlayLayer] 등)와 겹쳐 보이지 않게 같이 숨긴다.
+     *
+     * **계속 숨긴다 — 사용자 결정이다.** 도로 이름을 되살릴 때 "지명 말고는 다 표기"에 이것도
+     * 들어가는지 물었고, 우리 테두리와 겹쳐 보이니 그대로 두기로 했다. 다시 묻지 않는다.
+     */
     val BASE_STYLE_BOUNDARY_LAYERS: List<String> = listOf(
         "boundary_state",
         "boundary_country_z0-4",
