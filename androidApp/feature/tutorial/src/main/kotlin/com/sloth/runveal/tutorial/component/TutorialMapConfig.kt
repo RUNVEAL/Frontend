@@ -69,3 +69,13 @@ fun TutorialMapSetup(
         config.keepZoomedInStyle = keepZoomedInStyle
     }
 }
+
+/**
+ * 딤·말풍선·강조 링이 **함께** 떠오른 정도(0~1).
+ *
+ * 단계가 바뀌면 [com.sloth.runveal.tutorial.TutorialScreen]이 `기본 화면
+ * [TutorialStyle.STAGE_BARE_MILLIS] → 디졸브 [TutorialStyle.ACCENT_DISSOLVE_MILLIS]`로 0에서 1까지
+ * 올린다. 무대마다 따로 재면 셋이 따로 놀고, 무대 인자로 내리면 네 무대가 전부 같은 값을 한 단계씩
+ * 더 받아 넘겨야 해서 화면이 깔아 준다.
+ */
+val LocalTutorialAccentAlpha = staticCompositionLocalOf { 1f }

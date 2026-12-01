@@ -37,6 +37,7 @@ import com.sloth.runveal.designsystem.component.button.RunvealButtonGroupSingle
 import com.sloth.runveal.designsystem.component.button.RunvealButtonStyle
 import com.sloth.runveal.designsystem.theme.RunvealTheme
 import com.sloth.runveal.feature.tutorial.R
+import com.sloth.runveal.tutorial.component.LocalTutorialAccentAlpha
 import com.sloth.runveal.tutorial.component.LocalTutorialMapConfig
 import com.sloth.runveal.tutorial.component.TUTORIAL_BOUNDARY_SOURCE_KEY
 import com.sloth.runveal.tutorial.component.TUTORIAL_MAP_CENTER
@@ -48,6 +49,7 @@ import com.sloth.runveal.tutorial.contract.TutorialEffect
 import com.sloth.runveal.tutorial.contract.TutorialIntent
 import com.sloth.runveal.tutorial.contract.TutorialPlayback
 import com.sloth.runveal.ui.mvi.CollectEffect
+import kotlinx.coroutines.delay
 
 /**
  * 온보딩 직후 한 번 보는 7단계 안내([TutorialStep]).
@@ -80,14 +82,23 @@ fun TutorialScreen(
     // 60%로 내린 것과 픽셀마다 결과가 같다([TutorialStyle.stageDimPeak]).
     var shownStep by remember { mutableStateOf(state.step) }
     val dim = remember { Animatable(0f) }
+    // 딤·말풍선·링이 함께 떠오르는 정도. 무대와 분리돼 있어 기본 화면을 먼저 보여 줄 수 있다.
+    val accent = remember { Animatable(0f) }
     LaunchedEffect(state.step) {
-        if (state.step == shownStep) return@LaunchedEffect
-        dim.animateTo(1f, tween(TutorialStyle.STAGE_FADE_MILLIS))
-        shownStep = state.step
-        dim.animateTo(0f, tween(TutorialStyle.STAGE_FADE_MILLIS))
-        // 전환이 도는 동안 탭을 삼키는 건 ViewModel이 맡는다(TutorialState.transitioning) —
-        // 여기서 플래그를 들면 "상태가 바뀐 순간"과 "Compose가 본 순간" 사이로 탭이 샌다.
-        viewModel.onIntent(TutorialIntent.TransitionFinished)
+        // 첫 단계는 전환 없이 바로 서고, 그 뒤로는 어둡게 → 교체 → 밝게.
+        if (state.step != shownStep) {
+            accent.snapTo(0f)
+            dim.animateTo(1f, tween(TutorialStyle.STAGE_FADE_MILLIS))
+            shownStep = state.step
+            dim.animateTo(0f, tween(TutorialStyle.STAGE_FADE_MILLIS))
+        }
+        // 설명 없이 무대만 보여 주는 구간 — 가르치려는 화면이 어떻게 생겼는지 먼저 본다.
+        delay(TutorialStyle.STAGE_BARE_MILLIS.toLong())
+        accent.animateTo(1f, tween(TutorialStyle.ACCENT_DISSOLVE_MILLIS))
+        // 여기까지가 입장 연출이다. 탭을 받는 것도, 재생이 도는 것도 이 뒤부터 —
+        // 그 문은 ViewModel이 쥔다(TutorialState.ready). 화면 쪽 플래그로 막으면 "상태가 바뀐
+        // 순간"과 "Compose가 본 순간" 사이로 탭이 샌다.
+        viewModel.onIntent(TutorialIntent.IntroFinished)
     }
     val onTap = { viewModel.onIntent(TutorialIntent.Tapped) }
 
@@ -116,11 +127,12 @@ fun TutorialScreen(
         CompositionLocalProvider(
             LocalMapState provides mapState,
             LocalTutorialMapConfig provides mapConfig,
+            LocalTutorialAccentAlpha provides accent.value,
         ) {
             TutorialStepContent(
                 step = shownStep,
                 // 재생 상태는 지금 단계의 것만 뜻이 있다 — 어두워지는 동안 남아 있는 이전 무대는 멈춘다.
-                playback = if (shownStep == state.step) state.playback else TutorialPlayback.None,
+                playback = if (shownStep == state.step) state.playback else TutorialPlayback.Idle,
                 onTap = onTap,
                 onPlaybackFinished = { viewModel.onIntent(TutorialIntent.PlaybackFinished) },
                 modifier = Modifier.fillMaxSize(),

@@ -14,10 +14,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 
-/** 화면을 어둡게 덮는다. 농도는 [TutorialStyle.scrim] — **토큰(60%)이 아니라 40%다.** */
+/**
+ * 화면을 어둡게 덮는다. 농도는 [TutorialStyle.scrim] — **토큰(60%)이 아니라 40%다.**
+ *
+ * [alpha]는 입장 디졸브용이다(0이면 아예 안 덮는다). 말풍선·링과 **같은 값**을 받아 셋이 한 몸으로
+ * 떠오른다. 레이어를 만들지 않으려고 색 알파에 바로 곱한다.
+ */
 @Composable
-fun TutorialScrim(modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxSize().background(TutorialStyle.scrim))
+fun TutorialScrim(modifier: Modifier = Modifier, alpha: Float = 1f) {
+    Box(modifier = modifier.fillMaxSize().background(TutorialStyle.scrim.copy(alpha = TutorialStyle.scrim.alpha * alpha)))
 }
 
 /**

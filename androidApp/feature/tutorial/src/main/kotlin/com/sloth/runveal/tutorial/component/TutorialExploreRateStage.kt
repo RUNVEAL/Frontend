@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.sloth.runveal.feature.tutorial.R
 import com.sloth.runveal.tutorial.TutorialExploreRates
+import com.sloth.runveal.tutorial.contract.TutorialPlayback
 import kotlinx.coroutines.delay
 
 /**
@@ -29,8 +30,8 @@ private val BUBBLE_ANCHOR_ABOVE_CENTER = 15.dp
 /**
  * TU_06 — 탐험률이 오르는 연출. 네 단계([TutorialExploreRates.stages])를 차례로 보여준다.
  *
- * **탭하면 끝으로 건너뛴다**([playing]이 false가 되는 순간 마지막 단계로 간다). 두 번째로 보는
- * 사람이 연출이 끝날 때까지 갇히지 않게 하기 위해서다.
+ * **재생 중 탭은 삼킨다** — 예전엔 끝으로 건너뛰었는데, 그 탭이 다음 단계까지 넘겨 버려서 연출을
+ * 못 보고 지나치는 일이 생겼다. 연출이 끝난 뒤의 탭이 다음 단계로 간다.
  *
  * 시안은 "지금 밝기 그림 ↔ 다음 밝기 그림" 크로스페이드인데, 여기서는 **단계마다 오버레이를 다시
  * 만들어 갈아 끼운다** — 겹쳐 섞으려면 소스·레이어를 두 세트 들어야 하는데, 단계가 넷이고 간격이
@@ -39,7 +40,7 @@ private val BUBBLE_ANCHOR_ABOVE_CENTER = 15.dp
  */
 @Composable
 fun TutorialExploreRateStage(
-    playing: Boolean,
+    playback: TutorialPlayback,
     onPlaybackFinished: () -> Unit,
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
@@ -47,19 +48,22 @@ fun TutorialExploreRateStage(
     val stages = TutorialExploreRates.stages
     var stageIndex by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(playing) {
-        if (!playing) {
-            // 탭으로 건너뛰었다 — 끝 그림을 바로 보여준다.
-            stageIndex = stages.lastIndex
-            return@LaunchedEffect
+    LaunchedEffect(playback) {
+        when (playback) {
+            // 입장 연출 중 — 아직 아무것도 안 올랐다.
+            TutorialPlayback.Idle, TutorialPlayback.AwaitingTap -> stageIndex = 0
+            // 다 올랐다 — 끝 그림을 그대로 둔다.
+            TutorialPlayback.Finished -> stageIndex = stages.lastIndex
+            TutorialPlayback.Playing -> {
+                stageIndex = 0
+                delay(TutorialStyle.EXPLORE_START_HOLD_MILLIS)
+                for (index in stages.indices) {
+                    stageIndex = index
+                    delay(TutorialStyle.EXPLORE_STAGE_MILLIS)
+                }
+                onPlaybackFinished()
+            }
         }
-        stageIndex = 0
-        delay(TutorialStyle.EXPLORE_START_HOLD_MILLIS)
-        for (index in stages.indices) {
-            stageIndex = index
-            delay(TutorialStyle.EXPLORE_STAGE_MILLIS)
-        }
-        onPlaybackFinished()
     }
 
     val stage = stages[stageIndex]
