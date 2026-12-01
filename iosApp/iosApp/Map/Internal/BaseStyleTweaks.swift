@@ -1,24 +1,13 @@
 import MapLibre
 import UIKit
 
-/**
- 기본 스타일(OpenFreeMap dark)에 내장된 **지명 라벨과 행정구역 경계선**을 모든 줌에서 항상 숨긴다.
- 스타일이 로드된 직후 한 번만 호출하면 된다.
-
- - **지명**(시/군/구/읍/면/동 등) — 우리가 같은 자리에 자체 라벨을 그리므로 겹친다
-   (`PlaceLabelLayers`). 계속 숨긴다.
- - **행정구역 경계선**(시/도·국가 테두리) — 우리 동·시군구 테두리와 겹친다. 계속 숨긴다.
-   라벨이 아니라 **선**이고, 켤지는 따로 판단받는 중이다(2026-12-01).
- - **도로 이름**(`BASE_STYLE_ROAD_LABEL_LAYERS`) — **이제 숨기지 않는다**(2026-12-01 사용자 요청
-   "지명 빼고 전부 표기"). 우리가 그리는 라벨이 없는 유일한 종류라 겹칠 상대가 없고, 길 단위로
-   들어온 사용자가 어느 길인지 알아보는 데 쓰인다.
-
- 공용 `MapConfig.BASE_STYLE_ROAD_LABEL_LAYERS`는 **그대로 남겨 둔다** — 되돌릴 때 그 목록이 필요하다
- (Android도 같은 방식으로 호출에서만 뺐다).
- */
+/// 기본 스타일(OpenFreeMap dark)에 내장된 지명/도로 이름 라벨과 행정구역 경계선은 어느 줌에서든
+/// 우리 자체 라벨·테두리와 겹쳐 보이므로 모든 줌에서 항상 숨긴다. 스타일이 로드된 직후 한 번만
+/// 호출하면 된다.
 enum BaseStyleLabels {
     static func hide(style: MLNStyle) {
         let ids = RunvealMapConfig.baseStylePlaceLabelLayers
+            + RunvealMapConfig.baseStyleRoadLabelLayers
             + RunvealMapConfig.baseStyleBoundaryLayers
         for id in ids {
             style.layer(withIdentifier: id)?.isVisible = false
