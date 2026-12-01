@@ -99,8 +99,9 @@ struct TutorialHomeDongStage: View {
      ⚠ **z14 아래로 내려가면 두 가지가 더 걸린다.** 달린 길 선이 숨는 것은 이 무대가 보기 단위를
      선언해 막았지만(`RunvealMapState.liveRunFollowsHomeScale`), **베이스 지도가 흐려지는 것**은
      그대로다 — `BaseStyleTweaks`가 `zoomInThreshold`(14) 위에서만 전체 밝기를 준다(홈의 "멀리 보면
-     흐려진다" 규칙). TU_05만 밝게 둘지는 **사용자 판단으로 올라가 있다**(2026-12-01) — 답이 오기
-     전에 손대지 않는다.
+     흐려진다" 규칙). **그대로 두는 것이 사용자 결정이다**(2026-12-01) — 앱 홈에서 길 단위로
+     줌아웃했을 때와 같은 모습이라 그게 일관된다. `keepZoomedInStyle`을 이 무대만 켜는 예외를
+     넣지 않는다.
 
      `animated: false`인 이유는 다른 단계와 같다(어두운 사이에 꽂는다 — `TutorialHomeStage` 참고).
      */
