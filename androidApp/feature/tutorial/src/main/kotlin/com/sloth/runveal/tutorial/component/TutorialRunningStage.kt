@@ -107,8 +107,11 @@ fun TutorialRunningStage(
     modifier: Modifier = Modifier,
 ) {
     val courses by rememberTutorialCourses()
-    // TU_03에서 고른 "코스 A"로 달린다.
-    val course = courses.firstOrNull()
+    // TU_03에서 고른 "코스 A"로 달린다. **좌표를 뒤집어서** 달린다 — 에셋 순서대로 가면 앞 500m가
+    // 방위 153°(남동)라 남북으로 360m 내려가, 화면에서는 마커가 계속 **아래로** 흘러간다. 역순은
+    // 같은 자리에서 307°(북서)로 258m 올라간다. 코스가 폐곡선이라 어느 쪽으로 돌든 길이도 모양도
+    // 같고, **에셋은 그대로 둔다**(디자이너가 준 순서다) — 뒤집는 건 이 재생 자리에서만이다.
+    val course = remember(courses) { courses.firstOrNull()?.let { it.copy(points = it.points.reversed()) } }
     val mapState = LocalMapState.current
     // 러닝 중 지도도 동 경계를 안 띄우고 "줌인 상태" 밝기로 고정이다(홈 Map Shell과 같은 규칙).
     TutorialMapSetup(keepZoomedInStyle = true)
