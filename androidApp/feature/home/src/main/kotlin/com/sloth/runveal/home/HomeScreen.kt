@@ -118,7 +118,11 @@ private val HOME_PANEL_SIDE_MARGIN = 10.dp
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) {
+internal fun HomeScreen(
+    onLoggedOut: () -> Unit,
+    onReplayTutorialClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val tabNavigator = rememberRunVealNavigator()
     val mapState = rememberMapState()
     val locationPermissionState = rememberLocationPermissionState()
@@ -504,6 +508,7 @@ internal fun HomeScreen(onLoggedOut: () -> Unit, modifier: Modifier = Modifier) 
                 myGraph(
                     tabNavigator,
                     onLoggedOut = onLoggedOut,
+                    onReplayTutorialClick = onReplayTutorialClick,
                     // 기록 불러오기 결과에서 나가는 두 길 — 둘 다 홈 탭으로 넘긴다.
                     //
                     // 탭을 바꾸기 전에 결과 화면을 **MY 탭 스택에서 먼저 떼어낸다.** onSelectTab은
