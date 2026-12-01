@@ -24,14 +24,14 @@ import org.maplibre.android.snapshotter.MapSnapshotter
 private const val SNAPSHOT_TIMEOUT_MS = 15_000L
 
 /**
- * 출발·도착 점 반지름 = 그림 높이 x 이 비율. 디자인시스템 마커(지름 18dp) 크기로 그려 봤더니
- * 썸네일 안에서는 너무 작아 보여서 **지름 기준 2.5배**로 키웠다 — 160dp 카드에서 반지름 17.5dp(지름 35dp).
+ * 출발·도착 점의 **겉지름**(테두리 포함) = 그림 높이 x 이 비율. **iOS와 맞춘 값이다** — 두
+ * 플랫폼이 같은 그림이 되려면 눈에 보이는 지름이 같아야 한다.
+ *
+ * 기준이 겉지름인 건 사람이 보는 게 테두리까지 합친 점이어서다. 테두리가 그려지는 자리가 양쪽
+ * 달라(iOS는 선 가운데, Android는 반지름 바깥) **칠 반지름을 구하는 식도 다르다** —
+ * [endpointRadius] 참고.
  */
-private const val ENDPOINT_RADIUS_RATIO = 17.5f / 160f
-
-/** 아주 작은 썸네일에서도 점이 보이게, 반대로 큰 그림에서 과하게 커지지 않게 두는 한계. */
-private const val MIN_ENDPOINT_RADIUS_DP = 11.25f
-private const val MAX_ENDPOINT_RADIUS_DP = 20f
+private const val ENDPOINT_OUTER_DIAMETER_RATIO = 0.08f
 
 /**
  * [CourseSnapshotRenderer] 구현. [colors]는 Compose 컨텍스트가 없는 이 레이어에 Composable 쪽
@@ -108,13 +108,27 @@ internal class CourseSnapshotRendererImpl(
     }
 
     /**
-     * 출발·도착 점 반지름(dp) — 그림 높이에 비례시킨다. 같은 dp로 고정하면 160dp 카드에선 작아 보이고
+     * 출발·도착 점의 칠 반지름 — 그림 높이에 비례시킨다. 고정값으로 두면 157dp 카드에선 작아 보이고
      * 72dp 줄 썸네일에선 그림을 다 덮는다.
+     *
+     * **`heightDp`가 아니라 `heightPx`로 잰다.** [MapSnapshotter]에 넘기는 `circleRadius`는 이름과
+     * 달리 dp가 아니라 **출력 비트맵의 논리 픽셀**이고, 거기에 `pixelRatio`가 곱해져 비트맵에
+     * 그려진 뒤 그 비트맵이 다시 `pixelRatio`로 축소돼 화면에 올라온다. 결국 **화면에 보이는
+     * 반지름(물리 px) = 여기서 돌려주는 값 그대로**다(실측: 요청 189x189px·pixelRatio 2.625에
+     * 반지름 11.25를 주면 비트맵은 496x496, 화면에 찍히는 칠 지름은 22.5px).
+     *
+     * 그래서 예전처럼 dp로 재면 **보이는 크기가 의도의 1/density**가 되고, density가 다른 기기마다
+     * 점 크기가 달라졌다. px끼리 비교하는 지금 식은 어느 기기에서나 같은 비율이 나온다.
+     *
+     * 겉지름이 `2 x (r + 테두리)`이고 테두리가 `r x 2/7`이라 겉지름은 `r x 18/7`이다 —
+     * 목표 겉지름을 그 값으로 나눠 칠 반지름을 얻는다(= 높이 x 0.0311).
+     *
+     * **클램프(하한 11.25 / 상한 20)는 없앴다.** 비율을 그대로 쓰는 게 목표인데 하한이 작은
+     * 썸네일만 부풀려서(72dp 썸네일이 8%가 아니라 12%로 나왔다) 양쪽 플랫폼이 어긋나는 원인이었다.
+     * 가장 작은 썸네일(189px)에서도 겉지름이 15px이라 안 보일 걱정은 없다.
      */
-    private fun endpointRadiusDp(heightPx: Int): Float {
-        val heightDp = heightPx / density
-        return (heightDp * ENDPOINT_RADIUS_RATIO).coerceIn(MIN_ENDPOINT_RADIUS_DP, MAX_ENDPOINT_RADIUS_DP)
-    }
+    private fun endpointRadius(heightPx: Int): Float =
+        heightPx * ENDPOINT_OUTER_DIAMETER_RATIO * 7f / 18f
 
     /** `MapSnapshotter`는 메인 스레드에서 만들고 시작해야 한다. */
     private suspend fun snapshot(
@@ -128,7 +142,7 @@ internal class CourseSnapshotRendererImpl(
                 val styleBuilder = SnapshotStyleBuilder.build(
                     request = request,
                     colors = colors,
-                    endpointRadiusDp = endpointRadiusDp(heightPx),
+                    endpointRadius = endpointRadius(heightPx),
                     zoomedInStyleJson = zoomedInStyleJson,
                 )
                 val options = MapSnapshotter.Options(widthPx, heightPx)

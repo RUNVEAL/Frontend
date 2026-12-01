@@ -51,7 +51,8 @@ internal object SnapshotStyleBuilder {
     fun build(
         request: SnapshotRequest,
         colors: SnapshotColors,
-        endpointRadiusDp: Float,
+        /** 출발·도착 점의 칠 반지름. dp가 아니다 — 단위는 [CourseSnapshotRendererImpl]의 계산 주석 참고. */
+        endpointRadius: Float,
         /** 동 썸네일에서 쓰는 가공된 스타일 JSON([ZoomedInSnapshotStyle]). null이면 원본 URL로 떨어진다. */
         zoomedInStyleJson: String? = null,
     ): Style.Builder {
@@ -105,7 +106,7 @@ internal object SnapshotStyleBuilder {
                     sourceId = SnapshotConfig.END_SOURCE_ID,
                     layerId = SnapshotConfig.END_LAYER_ID,
                     point = point,
-                    radiusDp = endpointRadiusDp,
+                    radius = endpointRadius,
                     color = colors.end,
                     strokeColor = colors.endStroke,
                 )
@@ -115,7 +116,7 @@ internal object SnapshotStyleBuilder {
                     sourceId = SnapshotConfig.START_SOURCE_ID,
                     layerId = SnapshotConfig.START_LAYER_ID,
                     point = point,
-                    radiusDp = endpointRadiusDp,
+                    radius = endpointRadius,
                     color = colors.start,
                     strokeColor = colors.startStroke,
                 )
@@ -221,7 +222,7 @@ internal object SnapshotStyleBuilder {
         sourceId: String,
         layerId: String,
         point: LatLon,
-        radiusDp: Float,
+        radius: Float,
         color: Int,
         strokeColor: Int,
     ): Style.Builder = withSource(
@@ -231,9 +232,9 @@ internal object SnapshotStyleBuilder {
         ),
     ).withLayer(
         CircleLayer(layerId, sourceId).withProperties(
-            PropertyFactory.circleRadius(radiusDp),
+            PropertyFactory.circleRadius(radius),
             PropertyFactory.circleColor(color),
-            PropertyFactory.circleStrokeWidth(radiusDp * START_STROKE_RATIO),
+            PropertyFactory.circleStrokeWidth(radius * START_STROKE_RATIO),
             PropertyFactory.circleStrokeColor(strokeColor),
         ),
     )
