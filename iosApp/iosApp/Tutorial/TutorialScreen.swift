@@ -127,21 +127,24 @@ struct TutorialScreen: View {
 
     /// 지금 단계의 무대 — **일곱 단계가 전부 들어왔다.**
     ///
-    /// 공용 `TutorialStep`은 Kotlin enum이라 Swift에는 **클래스로** 건너온다. `switch`의 패턴
-    /// 매칭도 되지만 그건 `Equatable`을 타는 것이라 결국 같은 비교다 — 단계가 늘면 `else if`로
-    /// 이어 붙인다.
+    /// 공용 `TutorialStep`은 Kotlin enum이라 Swift에는 **클래스로**(NSObject 계열) 건너온다.
+    ///
+    /// ⚠ 그래서 **`step == .makeCourse`처럼 축약해 쓸 수 없다** — `==`가 NSObject 쪽 연산자로 뽑혀
+    /// 암시적 멤버의 문맥 타입이 `NSObject`까지 올라가고, `type 'NSObject' has no member
+    /// 'makeCourse'`로 깨진다(CI가 잡았다). **타입을 적어** `TutorialStep.makeCourse`로 쓴다.
+    /// 타입 표기가 있는 자리(`var step: TutorialStep = .home`)는 축약이 그대로 된다.
     @ViewBuilder
     private var stageContent: some View {
-        if step == .home {
+        if step == TutorialStep.home {
             // TU_01 — 홈(길 단위, 0%)에서 "코스 만들기"를 가리킨다.
             TutorialHomeIntroStage(mapState: mapState, onTap: advance)
-        } else if step == .makeCourse {
+        } else if step == TutorialStep.makeCourse {
             // TU_02 — 코스 만들기 패널에서 "경로 추천 받기"를 가리킨다.
             TutorialMakeCourseStage(mapState: mapState, onTap: advance)
-        } else if step == .courseRecommend {
+        } else if step == TutorialStep.courseRecommend {
             // TU_03 — 추천 결과에서 코스 A 카드를 가리킨다.
             TutorialCourseRecommendStage(mapState: mapState, onTap: advance)
-        } else if step == .running {
+        } else if step == TutorialStep.running {
             // TU_04 — 러닝 중. 한 단계 안에서 금색 경로가 자라는 컷이 재생된다.
             TutorialRunningStage(
                 mapState: mapState,
@@ -149,10 +152,10 @@ struct TutorialScreen: View {
                 onTap: advance,
                 onPlaybackFinished: { playback = .finished }
             )
-        } else if step == .homeDong {
+        } else if step == TutorialStep.homeDong {
             // TU_05 — 러닝을 마치고 돌아온 홈에서 "동네 단위" 토글을 가리킨다.
             TutorialHomeDongStage(mapState: mapState, onTap: advance)
-        } else if step == .exploreRate {
+        } else if step == TutorialStep.exploreRate {
             // TU_06 — 동네 단위로 넘어와 탐험률이 네 단계에 걸쳐 오른다.
             TutorialExploreRateStage(
                 mapState: mapState,
@@ -161,7 +164,7 @@ struct TutorialScreen: View {
                 onTap: advance,
                 onPlaybackFinished: { playback = .finished }
             )
-        } else if step == .finish {
+        } else if step == TutorialStep.finish {
             // TU_07 — 마무리. 지도는 0%로 돌아가고 가운데 카드가 선다.
             TutorialFinishStage(
                 mapState: mapState,
@@ -274,8 +277,8 @@ struct TutorialScreen: View {
     /// TU_04는 **탭을 기다리고**(말풍선이 터치를 요구한다), TU_06은 **바로 재생**한다(시안이
     /// `시작 대기 0.6초`까지 적어 둔 자동 연출이고 말풍선이 터치를 요구하지 않는다).
     private static func initialPlayback(_ step: TutorialStep) -> TutorialPlayback {
-        if step == .running { return .awaitingTap }
-        if step == .exploreRate { return .playing }
+        if step == TutorialStep.running { return .awaitingTap }
+        if step == TutorialStep.exploreRate { return .playing }
         return .none
     }
 
