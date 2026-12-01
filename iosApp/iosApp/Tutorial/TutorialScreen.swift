@@ -38,9 +38,10 @@ enum TutorialPlayback {
     case none
     /// **탭을 기다린다** — TU_04가 여기서 시작한다(말풍선 ①이 터치를 요구한다).
     case awaitingTap
-    /// 재생 중.
+    /// 재생 중. **이때 탭은 아무 일도 하지 않는다** — 2026-12-01에 "끝 그림으로 건너뛰기"를
+    /// 없앴다(재생 중 탭이 단계를 넘겨 버리는 원인이었다).
     case playing
-    /// 재생이 끝났다, 또는 재생 중 탭으로 **끝 그림으로 건너뛰었다**.
+    /// 재생이 끝났다 — 그다음 탭이 다음 단계로 간다.
     case finished
 }
 
@@ -56,14 +57,17 @@ enum TutorialPlayback {
  데이터를 먹이는 쪽이 작고 선명하다. 경계는 번들 파일 하나를 쓴다
  (`RunvealBundleAsset.tutorialDongGeoJson`) — 서버를 타지 않으므로 네트워크와 무관하다.
 
- **단계당 탭 1회다.** `ExploreRate`는 한 단계 안에서 여러 컷이 **자동 재생**되고, 재생 중에
- 탭하면 **그 단계의 끝 상태로 점프**한다(한 번 더 탭하면 다음 단계). 두 번째로 보는 사람이 컷에
- 갇히지 않게 — Android와 같은 판단이다.
+ **단계당 탭 1회다.** `ExploreRate`는 한 단계 안에서 여러 컷이 **자동 재생**되고, `Running`(TU_04)은
+ **첫 탭을 기다렸다가** 재생한다 — 그 단계의 말풍선이 "화면을 터치해"라고 **요구하는** 문구라서다.
+ **재생 중 탭은 아무 일도 하지 않는다**(2026-12-01 결정 — 끝 그림으로 건너뛰던 걸 없앴다. 그게
+ 재생 중에 단계가 넘어가 버리는 원인이었다). 재생이 끝난 뒤의 탭이 다음 단계로 간다.
 
- **`Running`(TU_04)만 그 원칙이 뒤집힌다 — 자동으로 시작하지 않고 탭을 기다린다**(2026-12-01
- 사용자 결정). 첫 컷의 말풍선이 "화면을 터치해"라고 **요구하는** 문구인데 안 눌러도 흘러가면
- 안내와 어긋난다. 그래서 그 단계는 탭 셋을 받는다: 첫 탭이 재생을 시작하고, 재생 중 탭은 끝
- 그림으로 건너뛰고, 그다음 탭이 다음 단계로 간다([TutorialPlayback]).
+ **어디를 눌러야 하나.** 금색 글로우가 걸린 **그 대상**이다 — TU_01 코스 만들기, TU_02 경로 추천
+ 받기, TU_03 코스 A 카드, TU_05 동네 단위 세그먼트. 가리키는 대상이 없는 단계(TU_04·TU_06·TU_07)만
+ 화면 전체가 탭을 받는다(`TutorialSpotlight.tapKey`).
+
+ **단계마다 기본 화면을 먼저 보여 준다** — 딤·말풍선·링 없이 800ms, 그다음 셋이 함께 300ms
+ 디졸브로 올라온다. **그 디졸브가 끝나기 전에는 탭이 안 먹는다**(하단 "건너뛰기"만 예외).
 
  끝까지 보든 "튜토리얼 건너뛰기"를 누르든 **"봤다"로 적고**(`IosTutorial.markCompleted`) 홈으로 간다.
  적기 전에 앱을 끄면 다음 실행에 **다시 이 화면으로 돌아온다**(`SplashScreen.resolveStartDestination`).
@@ -102,6 +106,10 @@ struct TutorialScreen: View {
     /// 지금 지도에 깔 동 경계·빛 — TU_06·TU_07만 올린다. 단계가 갈릴 때(가장 어두운 지점) 비운다.
     @State private var dongOverlay: RunvealDongOverlayBundle?
 
+    /// 딤·말풍선·링이 올라온 정도 — 단계가 뜨면 0에서 시작해 `plainStageHold` 뒤에 1로 올린다.
+    /// 무대들은 환경값(`tutorialFocusOpacity`)으로 읽는다.
+    @State private var focusOpacity: Double = 0
+
     /// 단계 전환 중 무대 불투명도 — 1 → 바닥 → 1(`TutorialTransition` 참고).
     @State private var stageOpacity: Double = 1
 
@@ -136,6 +144,7 @@ struct TutorialScreen: View {
                     .allowsHitTesting(false)
 
                 stageContent
+                    .environment(\.tutorialFocusOpacity, focusOpacity)
             }
             .opacity(stageOpacity)
 
@@ -152,9 +161,9 @@ struct TutorialScreen: View {
             // 따로 피할 필요가 없다(Android가 `navigationBars` 인셋을 직접 더하는 자리와 다르다).
             // 이 줄은 **무대 밖**이라 전환 페이드에 함께 흐려지지 않는다.
         }
-        // 화면 아무 데나 탭하면 진행한다. 자동 재생으로 단계가 넘어가지는 않는다.
-        .contentShape(Rectangle())
-        .onTapGesture { advance() }
+        // **화면 전체에 탭을 걸지 않는다** — 받는 자리는 무대가 정한다(`TutorialSpotlight.tapKey`).
+        // 첫 단계도 다른 단계와 같은 리듬으로 연다.
+        .task { await settleStep() }
     }
 
     /// 지금 단계의 무대 — **일곱 단계가 전부 들어왔다.**
@@ -261,8 +270,9 @@ struct TutorialScreen: View {
             playback = .playing
             return
         case .playing:
-            // 재생 중 탭은 **그 단계의 끝 그림**으로 점프한다 — 그다음 탭이 다음 단계로 간다.
-            playback = .finished
+            // **재생 중 탭은 아무 일도 하지 않는다.** 전에는 끝 그림으로 점프시켰는데, 그게 재생
+            // 중에 단계가 넘어가 버리는 원인이었다(2026-12-01 결정). 재생이 스스로 끝나
+            // `.finished`가 된 뒤의 탭이 다음 단계로 간다.
             return
         case .none, .finished:
             break
@@ -294,13 +304,32 @@ struct TutorialScreen: View {
             // 단계가 뜨면서 자기 것을 다시 올린다(카메라도 무대가 뜨면서 옮긴다).
             dongOverlay = nil
             step = next
-            playback = Self.initialPlayback(next)
+            // 새 단계는 **기본 화면**으로 시작한다 — 딤·말풍선·링 없이, 재생도 아직 없이.
+            focusOpacity = 0
+            playback = .none
             withAnimation(.easeIn(duration: TutorialTransition.stageFade)) {
                 stageOpacity = 1
             }
             try? await Task.sleep(for: .seconds(TutorialTransition.stageFade))
-            tapLock.isTransitioning = false
+            await settleStep()
         }
+    }
+
+    /**
+     단계가 뜬 뒤의 리듬 — **기본 화면 800ms → 딤·말풍선·링 300ms 디졸브 → 탭·재생 열기.**
+
+     탭 잠금을 디졸브가 끝날 때까지 쥐고 있어서, 안내가 올라오기 전에 눌러 단계를 넘기는 일이
+     없다(하단 "건너뛰기"는 [finish]를 직접 불러 잠금과 무관하다). 재생 단계는 **그 뒤에** 시작한다 —
+     TU_06의 시작 대기 0.6초도 거기서부터다.
+     */
+    private func settleStep() async {
+        try? await Task.sleep(for: .seconds(TutorialTransition.plainStageHold))
+        withAnimation(.easeInOut(duration: TutorialTransition.focusDissolve)) {
+            focusOpacity = 1
+        }
+        try? await Task.sleep(for: .seconds(TutorialTransition.focusDissolve))
+        tapLock.isTransitioning = false
+        playback = Self.initialPlayback(step)
     }
 
     /// 그 단계에 들어갔을 때의 재생 상태.
@@ -336,7 +365,9 @@ struct TutorialScreen: View {
 ///
 /// 화면을 다시 그리는 값이 아니라 **직전 쓰기를 즉시 읽어야 하는** 값이라 참조 타입이다.
 final class TutorialTapLock {
-    var isTransitioning = false
+    /// **닫힌 채로 시작한다** — 첫 단계도 기본 화면 → 디졸브를 거친 뒤에야 탭을 받는다
+    /// (`TutorialScreen.settleStep`이 연다).
+    var isTransitioning = true
 }
 
 enum TutorialStrings {

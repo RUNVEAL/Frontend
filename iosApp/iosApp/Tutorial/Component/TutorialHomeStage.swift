@@ -47,6 +47,8 @@ struct TutorialHomeStage: View {
     var bubbleKey: String?
     var bubbleEdge: TutorialBubbleTailEdge = .bottom
     var bubbleTarget: CGRect?
+    /// **눌러야 하는 대상** — nil이면 화면 전체가 탭을 받는다(`TutorialSpotlight.tapKey`).
+    var tapKey: String?
 
     var body: some View {
         TutorialSpotlight(
@@ -57,7 +59,9 @@ struct TutorialHomeStage: View {
             bubbleText: bubbleText,
             bubbleKey: bubbleKey,
             bubbleEdge: bubbleEdge,
-            bubbleTarget: bubbleTarget
+            bubbleTarget: bubbleTarget,
+            tapKey: tapKey,
+            onTap: onTap
         )
         // 전환의 **가장 어두운 지점**에서 카메라를 **꽂는다**(애니메이션 없음) — 무대가 뜨는 순간이
         // 그 지점이다. 지도를 단계끼리 공유하니 카메라가 이미 앞 단계 자리에 있고, 애니메이션은
