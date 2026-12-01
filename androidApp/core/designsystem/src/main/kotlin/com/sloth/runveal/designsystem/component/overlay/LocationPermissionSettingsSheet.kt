@@ -47,7 +47,6 @@ fun RunvealLocationPermissionSettingsSheet(
                 )
             }
         },
-        content = {},
     )
 }
 

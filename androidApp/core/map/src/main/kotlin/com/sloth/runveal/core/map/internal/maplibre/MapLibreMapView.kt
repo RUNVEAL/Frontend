@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -28,10 +29,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.sloth.runveal.core.map.DongOverlayGeoJson
 import com.sloth.runveal.core.map.FollowCurrentLocationCommand
+import com.sloth.runveal.core.map.MapOverlayLevel
 import com.sloth.runveal.core.map.MapState
 import com.sloth.runveal.core.map.SidoOverlayGeoJson
 import com.sloth.runveal.core.map.SigunguOverlayGeoJson
 import com.sloth.runveal.core.map.internal.glow.DongGlowProvider
+import com.sloth.runveal.designsystem.R as DesignSystemR
 import com.sloth.runveal.designsystem.component.map.RunvealMapMarker
 import com.sloth.runveal.designsystem.component.map.RunvealMapMarkerStyle
 import com.sloth.runveal.designsystem.theme.RunvealTheme
@@ -44,10 +47,10 @@ import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 /** [LatLngBounds]로 카메라를 맞출 때 코스 선이 화면 가장자리에 딱 붙지 않게 주는 여백. */
-private const val BOUNDS_FOCUS_PADDING_DP = 48f
 
 @Composable
 internal fun MapLibreMapView(
@@ -73,7 +76,6 @@ internal fun MapLibreMapView(
     var glowAssetReadyTick by remember { mutableIntStateOf(0) }
     val dongGlowProvider = remember { DongGlowProvider(context) { glowAssetReadyTick++ } }
     val dongGlowImageLayer = remember { DongGlowImageLayer(dongGlowProvider) }
-    val baseStyleRoadFocus = remember { BaseStyleRoadFocus() }
     val baseMapDimmer = remember { BaseMapDimmer() }
     DisposableEffect(Unit) { onDispose { dongGlowProvider.dispose() } }
     val colors = RunvealTheme.colors
@@ -83,6 +85,7 @@ internal fun MapLibreMapView(
             visitedRoadCore = colors.map.roadExplored.toArgb(),
             dongLabelPrimary = colors.text.primary.toArgb(),
             dongLabelSecondary = colors.text.secondary.toArgb(),
+            dongLabelTertiary = colors.text.tertiary.toArgb(),
             sigunguLabel = colors.text.secondary.toArgb(),
             poiLabel = colors.text.tertiary.toArgb(),
             poiLabelHalo = colors.bg.map.toArgb(),
@@ -93,7 +96,6 @@ internal fun MapLibreMapView(
             liveRunOld = colors.map.roadToday.toArgb(),
             liveRunNew = colors.map.roadNew.toArgb(),
             liveRunNewGlow = colors.map.roadNewHalo.toArgb(),
-            roadUnexploredFocus = colors.map.roadUnexploredFocus.toArgb(),
         )
     }
 
@@ -116,14 +118,34 @@ internal fun MapLibreMapView(
         }
     }
 
+    /**
+     * 지금 카메라를 움직이는 게 **사용자 손가락인지**. 행정 단계 갱신이 이 값을 본다 — Compose
+     * 상태로 두면 매 제스처마다 recomposition이 돌아서, 리스너끼리만 주고받는 플래그로 둔다.
+     */
+    val cameraMovedByGesture = remember { AtomicBoolean(false) }
+
     Box(modifier = modifier) {
         AndroidView(modifier = Modifier.fillMaxSize(), factory = { mapView }) { view ->
             view.getMapAsync { map ->
                 liveMap = map
                 if (style == null) {
                     setUpInitialCamera(map, state)
+                    // 행정 단계(읍·면·동 ↔ 시·군·구)는 히스테리시스라 **움직이는 동안에도** 봐야 한다 —
+                    // 멈출 때만 보면 핀치하는 내내 단계가 그대로다. 값이 바뀔 때만 상태에 쓰이므로
+                    // 매 프레임 호출돼도 recomposition은 전환 순간 한 번이다.
+                    //
+                    // 단 **사용자 제스처일 때만** 본다. 앱이 옮기는 카메라(동네 단위 진입 애니메이션
+                    // 등)는 중간 줌을 지나가는데, 그걸 보면 진입 직전에 맞춘 단계
+                    // ([MapState.resetRegionTierToDong])를 그 자리에서 되돌려 버린다 — 전환 줌 아래를
+                    // 지나는 동안 시·군·구로 내려갔다가 다시 올라오는 식이라 리셋이 무의미해진다.
+                    map.addOnCameraMoveListener {
+                        if (cameraMovedByGesture.get()) state.updateRegionTier(map.cameraPosition.zoom)
+                    }
                     map.addOnCameraIdleListener {
+                        cameraMovedByGesture.set(false)
                         state.currentZoom = map.cameraPosition.zoom
+                        // 멈춘 자리로 단계를 확정한다 — 앱이 옮긴 경우엔 이때 한 번만 본다.
+                        state.updateRegionTier(map.cameraPosition.zoom)
                         // 멈춘 자리의 중심 — 홈이 이 값으로 "지금 지도 가운데 보이는 행정동"을 묻는다.
                         map.cameraPosition.target?.let {
                             state.currentCenter = LatLon(lat = it.latitude, lon = it.longitude)
@@ -135,7 +157,10 @@ internal fun MapLibreMapView(
                     // 카메라와 손가락이 서로 지도를 잡아당기지 않게. 추적이 만드는 카메라 이동은
                     // REASON_DEVELOPER_ANIMATION/REASON_API_ANIMATION이라 여기서 걸리지 않는다.
                     map.addOnCameraMoveStartedListener { reason ->
-                        if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                        val byGesture = reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE
+                        // 이번 이동이 손가락에서 온 것인지 기록해 둔다 — 위 단계 갱신이 이 값을 본다.
+                        cameraMovedByGesture.set(byGesture)
+                        if (byGesture) {
                             state.stopFollowingCurrentLocation()
                         }
                     }
@@ -148,15 +173,14 @@ internal fun MapLibreMapView(
                         // 베이스 스타일 레이어 스냅샷이 필요해서 다른 레이어를 추가하기 전에 가장 먼저
                         // 기억해 둔다 — 실제 딤·색 보정은 아래 LaunchedEffect가 화면에 맞춰 적용한다.
                         baseMapDimmer.rememberBaseLayers(loadedStyle)
-                        // 도로 색을 바꾸기 전의 원래 색을 기억해 둬야 "안 가본 길" 토글을 끌 때 되돌릴 수 있다.
-                        baseStyleRoadFocus.rememberOriginalColors(loadedStyle)
                         // 현재 위치 점은 여기서 켜지 않는다 — 이 블록은 스타일 로드 때 한 번만 도는데
                         // 그 시점엔 아직 위치 권한이 없는 게 정상이라(아래 LaunchedEffect 주석) 한 번만
                         // 시도하면 그 세션 내내 내 위치가 안 뜬다.
                         BaseStyleLabels.hide(loadedStyle)
-                        // 숨긴 라벨 대신, 줌인에서만 보이는 역·터미널 이름을 얹는다 — 베이스 스타일에
-                        // 정의가 없어서 타일 소스(`poi`)로 레이어를 직접 만든다.
-                        BaseStylePoiLabels.show(loadedStyle, mapColors)
+                        // 숨긴 라벨 대신, 줌 단계별로 장소 이름을 얹는다 — 베이스 스타일에 정의가
+                        // 없어서 타일 소스로 레이어를 직접 만든다. **동 라벨보다 먼저 올리는 게
+                        // 중요하다**(이유는 PlaceLabelLayers 주석의 "라벨 충돌" 참고).
+                        PlaceLabelLayers.show(loadedStyle, mapColors)
                     }
                 }
             }
@@ -215,16 +239,46 @@ internal fun MapLibreMapView(
         baseMapDimmer.apply(currentStyle, keepZoomedInStyle)
         BaseStyleDarkCorrection.apply(currentStyle, keepZoomedInStyle)
     }
-    // "안 가본 길" 보기를 켠 동안만 베이스 지도 도로를 그 색으로 덮고, 끄면 원래 색으로 되돌린다.
-    val unexploredRoadFocus = state.unexploredRoadFocus
-    LaunchedEffect(style, unexploredRoadFocus, mapColors) {
-        val focusColor = if (unexploredRoadFocus) mapColors.roadUnexploredFocus else null
-        style?.let { baseStyleRoadFocus.apply(it, focusColor) }
+    // 홈 토글이 정한 보기 단위 — 길/동네 전용 레이어의 가시성이 여기에 달려 있다. 홈이 아닌
+    // 화면에서는 null이라 각 레이어가 예전처럼 줌으로 판단한다.
+    val overlayLevel = state.overlayLevel
+    // A3-1 — 길 단위에서는 줌을 12~19로 조인다. 동네 단위(또는 홈 밖 화면)는 시도(8.0)·시군구(9.6)
+    // 레이어를 봐야 하므로 기존 하한만 두고 상한은 풀어 둔다.
+    //
+    // 하한을 거는 순간 그보다 축소돼 있던 카메라는 MapLibre가 즉시 하한으로 끌어올린다 — 동네
+    // 단위에서 길 단위로 토글하면 그 직후 "마지막 길 단위 자리" 복원이 따라오므로 최종 위치는 맞다.
+    LaunchedEffect(liveMap, overlayLevel) {
+        val map = liveMap ?: return@LaunchedEffect
+        when (overlayLevel) {
+            // A3-1 길 단위 — 12~19.
+            MapOverlayLevel.Road -> {
+                map.setMinZoomPreference(MapConfig.ROAD_SCALE_MIN_ZOOM)
+                map.setMaxZoomPreference(MapConfig.ROAD_SCALE_MAX_ZOOM)
+            }
+            // A3-2 동네 단위 — 상한만 15.9로 조인다(확대해도 길 단위로 넘어가지 않게). 하한은 두지
+            // 않는다: 축소하면 시·군·구/시·도로 가야 하고, 그 경계는 12보다 아래에 있다.
+            MapOverlayLevel.Dong -> {
+                map.setMinZoomPreference(MapConfig.MIN_ZOOM_PREFERENCE)
+                map.setMaxZoomPreference(MapConfig.DONG_SCALE_MAX_ZOOM)
+            }
+            // 홈 밖(러닝·코스 추천) — 범위를 걸지 않는다.
+            null -> {
+                map.setMinZoomPreference(MapConfig.MIN_ZOOM_PREFERENCE)
+                map.setMaxZoomPreference(MAX_ZOOM_UNLIMITED)
+            }
+        }
     }
     val visitedRoadGeoJson = state.layers[MapConfig.SOURCE_VISITED_ROAD]
-    LaunchedEffect(style, visitedRoadGeoJson, mapColors) {
+    LaunchedEffect(style, visitedRoadGeoJson, mapColors, overlayLevel) {
         style?.let {
-            VisitedRoadLayer.apply(it, MapConfig.SOURCE_VISITED_ROAD, visitedRoadGeoJson, mapColors.visitedRoadCore, mapColors.visitedRoadGlow)
+            VisitedRoadLayer.apply(
+                it,
+                MapConfig.SOURCE_VISITED_ROAD,
+                visitedRoadGeoJson,
+                mapColors.visitedRoadCore,
+                mapColors.visitedRoadGlow,
+                overlayLevel = overlayLevel,
+            )
         }
     }
     val liveRunOldGeoJson = state.layers[MapConfig.SOURCE_LIVE_RUN_OLD]
@@ -249,13 +303,37 @@ internal fun MapLibreMapView(
     LaunchedEffect(style, courseGuideGeoJson, mapColors) {
         style?.let { CourseGuideLayer.apply(it, MapConfig.SOURCE_RECORDING_COURSE_GUIDE, courseGuideGeoJson, mapColors) }
     }
+    // 탐험률이 가장 높은 동 라벨에 붙는 꼬리표. 디자인시스템 string resource를 그대로 쓴다 —
+    // 홈 요약 카드가 쓰는 "내 동네"와 같은 말이라 따로 만들지 않았다.
+    val myDongLabel = stringResource(DesignSystemR.string.dong_mine_tag)
     // 메인 동이 바뀌면 라벨 크기가 옮겨가야 하므로 key에 넣는다.
-    LaunchedEffect(style, dongOverlay, mapColors, state.mainDongCode) {
-        style?.let { DongOverlayLayer.apply(it, dongOverlay, mapColors, state.mainDongCode) }
+    val regionTier = state.regionTier
+    LaunchedEffect(style, dongOverlay, mapColors, state.mainDongCode, overlayLevel, regionTier) {
+        style?.let {
+            DongOverlayLayer.apply(
+                it,
+                dongOverlay,
+                mapColors,
+                state.mainDongCode,
+                myDongLabel,
+                overlayLevel,
+                regionTier,
+            )
+        }
     }
     // 동 빛 이미지. dongOverlay(단계 변경)·카메라 멈춤(화면 범위 변경)·생성 완료 중 하나라도 바뀌면
     // 다시 계산한다(docs/DONG_GLOW_ON_DEVICE.md Step 4).
-    LaunchedEffect(style, liveMap, dongOverlay, dongGlowPolygonParts, dongBoundarySourceKey, cameraIdleTick, glowAssetReadyTick) {
+    LaunchedEffect(
+        style,
+        liveMap,
+        dongOverlay,
+        dongGlowPolygonParts,
+        dongBoundarySourceKey,
+        cameraIdleTick,
+        glowAssetReadyTick,
+        overlayLevel,
+        regionTier,
+    ) {
         val currentStyle = style ?: return@LaunchedEffect
         val currentMap = liveMap ?: return@LaunchedEffect
         dongGlowImageLayer.refresh(
@@ -264,10 +342,12 @@ internal fun MapLibreMapView(
             dongOverlay?.fillGeoJson,
             dongGlowPolygonParts,
             dongBoundarySourceKey,
+            overlayLevel = overlayLevel,
+            regionTier = regionTier,
         )
     }
-    LaunchedEffect(style, sigunguOverlay, mapColors) {
-        style?.let { SigunguOverlayLayer.apply(it, sigunguOverlay, mapColors) }
+    LaunchedEffect(style, sigunguOverlay, mapColors, overlayLevel, regionTier) {
+        style?.let { SigunguOverlayLayer.apply(it, sigunguOverlay, mapColors, overlayLevel, regionTier) }
     }
     LaunchedEffect(style, sidoOverlay, mapColors) {
         style?.let { SidoOverlayLayer.apply(it, sidoOverlay, mapColors) }
@@ -323,7 +403,13 @@ internal fun MapLibreMapView(
     // "내 위치" 버튼 요청으로 보고 다시 추적한다.
     LaunchedEffect(state.recenterRequestId, liveMap) {
         if (state.recenterRequestId == 0) return@LaunchedEffect
-        liveMap?.let { CurrentLocationLayer.recenter(it, state.recenterZoom) }
+        val map = liveMap ?: return@LaunchedEffect
+        if (CurrentLocationLayer.recenter(map, state.recenterZoom)) return@LaunchedEffect
+        // 위치를 못 받았다 — 폴백을 준 호출(홈 진입)만 그 자리로 옮기고, 안 준 호출("내 위치"
+        // 버튼)은 예전처럼 조용히 넘어간다.
+        val fallback = state.recenterFallbackCenter ?: return@LaunchedEffect
+        val zoom = state.recenterZoom ?: map.cameraPosition.zoom
+        map.animateCamera(CameraUpdateFactory.newLatLngZoom(fallback.toMapLibreLatLng(), zoom))
     }
     // 0은 초기값(= 아직 요청 안 함) — [MapState.moveTo]가 호출될 때만 카메라를 옮긴다.
     LaunchedEffect(state.moveToRequestId, liveMap) {
@@ -331,7 +417,8 @@ internal fun MapLibreMapView(
         val map = liveMap ?: return@LaunchedEffect
         val center = state.moveToCenter ?: return@LaunchedEffect
         val zoom = state.moveToZoom ?: map.cameraPosition.zoom
-        map.animateCamera(CameraUpdateFactory.newLatLngZoom(center.toMapLibreLatLng(), zoom))
+        val update = CameraUpdateFactory.newLatLngZoom(center.toMapLibreLatLng(), zoom)
+        if (state.moveToAnimated) map.animateCamera(update) else map.moveCamera(update)
     }
     // 0은 초기값(= 아직 요청 안 함) — [MapState.focusOnBounds]가 호출될 때만 카메라를 옮긴다.
     LaunchedEffect(state.boundsFocusRequestId, liveMap) {
@@ -340,13 +427,16 @@ internal fun MapLibreMapView(
         val points = state.boundsFocusPoints ?: return@LaunchedEffect
         val boundsBuilder = LatLngBounds.Builder()
         points.forEach { boundsBuilder.include(it.toMapLibreLatLng()) }
-        val paddingPx = with(density) { BOUNDS_FOCUS_PADDING_DP.dp.toPx() }.roundToInt()
-        val extraBottomPx = with(density) { state.boundsFocusExtraBottomPadding.toPx() }.roundToInt()
-        map.animateCamera(
-            CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), paddingPx, paddingPx, paddingPx, paddingPx + extraBottomPx),
-        )
+        val horizontalPx = with(density) { state.boundsFocusHorizontalPadding.toPx() }.roundToInt()
+        val topPx = with(density) { state.boundsFocusTopPadding.toPx() }.roundToInt()
+        val bottomPx = with(density) { state.boundsFocusBottomPadding.toPx() }.roundToInt()
+        val update = CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), horizontalPx, topPx, horizontalPx, bottomPx)
+        if (state.boundsFocusAnimated) map.animateCamera(update) else map.moveCamera(update)
     }
 }
+
+/** MapLibre 기본 최대 줌 — 길 단위에서 걸었던 상한을 되돌릴 때 쓴다(라이브러리 기본값과 같은 수). */
+private const val MAX_ZOOM_UNLIMITED = 25.5
 
 private fun setUpInitialCamera(map: MapLibreMap, state: MapState) {
     map.uiSettings.isLogoEnabled = false

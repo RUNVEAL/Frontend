@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -56,11 +56,24 @@ import com.sloth.runveal.tabcourse.contract.SavedCourseUiModel
 import com.sloth.runveal.ui.toast.NotReadyToastHost
 import com.sloth.runveal.ui.toast.rememberNotReadyToastState
 
+/**
+ * 상단 히어로 이미지(my_course.png) 크기 — 기록 탭([com.sloth.runveal.tabrecord.RecordScreen])과
+ * 같은 시안 값 480x136이다.
+ *
+ * 화면 폭에 맞추지 않고 **고정 크기**로 둔다. 아트보드(360)보다 넓은 480이라 좌우가 화면 밖으로
+ * 넘치고 그게 시안 의도다(러닝 결과 공유 이미지 `ResultShareImage`도 같은 480x136을 쓴다).
+ * 원본이 1920x544이고 xxxhdpi(4배)로 들어가므로 이 크기가 곧 원본 밀도 크기다.
+ * `size`가 아니라 `requiredSize`여야 부모(화면 폭) 제약을 무시하고 480을 지킨다.
+ */
+private val HERO_WIDTH = 480.dp
+private val HERO_HEIGHT = 136.dp
+
 @Composable
 fun CourseScreen(
     onCreateCourseClick: () -> Unit,
-    /** 목록에서 한 건을 눌렀다 — 코스 상세로 간다. */
-    onCourseClick: (SavedCourseUiModel) -> Unit,
+    /** 목록 줄의 오른쪽 아이콘을 눌렀다 — 코스 상세로 간다. 줄 전체를 누르는 건 상세로 가지
+     * 않고 위 큰 카드를 그 코스로 바꾸는 동작이라, 화면 안에서 끝낸다. */
+    onCourseDetailClick: (SavedCourseUiModel) -> Unit,
     onStartCourse: (SavedCourseUiModel) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: CourseListViewModel = viewModel(),
@@ -69,12 +82,14 @@ fun CourseScreen(
     // 탭을 나갔다 들어올 때마다(restoreState로 화면만 재구성) 새로 저장한 코스가 반영되게 매번 다시 불러온다.
     LaunchedEffect(Unit) { viewModel.onIntent(CourseListIntent.Load) }
     val readyState = state as? CourseListState.Ready
+    val courses = readyState?.courses ?: emptyList()
+
     CourseListContent(
-        courses = readyState?.courses ?: emptyList(),
+        courses = courses,
         featured = readyState?.featuredCourse,
         isLoading = state is CourseListState.Loading,
         onCreateCourseClick = onCreateCourseClick,
-        onCourseClick = onCourseClick,
+        onCourseDetailClick = onCourseDetailClick,
         onStartCourse = onStartCourse,
         onDeleteCourseClick = { viewModel.onIntent(CourseListIntent.DeleteCourseClicked(it.id)) },
         isDeleteDialogVisible = readyState?.pendingDeleteCourseId != null,
@@ -95,7 +110,8 @@ private fun CourseListContent(
     featured: SavedCourseUiModel?,
     isLoading: Boolean,
     onCreateCourseClick: () -> Unit,
-    onCourseClick: (SavedCourseUiModel) -> Unit,
+    /** 줄 전체 또는 위 큰 카드를 눌렀다 — 코스 상세로 간다. */
+    onCourseDetailClick: (SavedCourseUiModel) -> Unit,
     onStartCourse: (SavedCourseUiModel) -> Unit,
     /** 더보기 메뉴에서 "삭제"를 골랐다 — 바로 지우지 않고 확인 다이얼로그를 띄운다. */
     onDeleteCourseClick: (SavedCourseUiModel) -> Unit,
@@ -124,21 +140,14 @@ private fun CourseListContent(
     }
 
     Box(modifier = modifier.fillMaxSize().background(colors.bg.canvas)) {
-        // 탭바 위에 띄운다 — 탭바는 Map Shell이 이 화면 위에 겹쳐 그린다.
-        NotReadyToastHost(
-            notReadyToast,
-            bottomInset = RunvealTheme.layout.sizeTabBar + RunvealTheme.spacing.space8,
-        )
-
-        // statusBar 영역까지 포함해서 화면 맨 위부터 깔리는 히어로 이미지 — 원본 비율(1920:544)대로 보여준다.
+        // statusBar 영역까지 포함해서 화면 맨 위부터 깔리는 히어로 이미지 — 기록 탭과 **같은 크기**다.
         Image(
             painter = painterResource(R.drawable.my_course),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .aspectRatio(1920f / 544f),
+                .requiredSize(width = HERO_WIDTH, height = HERO_HEIGHT),
         )
 
         Column(
@@ -161,22 +170,40 @@ private fun CourseListContent(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            if (hasSavedCourses && featured != null) {
-                CourseRecommendationCard(
-                    badgeLabel = stringResource(R.string.tab_course_recommend_badge),
-                    title = featured.title,
-                    distanceLabel = featured.distanceLabel,
-                    durationLabel = featured.durationLabel,
-                    tag = featured.tagLabel,
-                    newRoadLabel = featured.newRoadLabel,
-                    notRunLabel = featured.notRunLabel,
-                    moreMenu = moreMenuFor(featured),
-                    onStartClick = { onStartCourse(featured) },
-                    thumbnailRequest = featured.snapshotRequest,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = RunvealTheme.layout.marginScreen),
-                )
+            // 카드 조건과 목록 조건을 나눈다 — 전부 달려서 띄울 코스가 없을 때도(featured == null)
+            // 저장한 코스 목록 자체는 그대로 보여야 한다.
+            if (hasSavedCourses) {
+                if (featured != null) {
+                    CourseRecommendationCard(
+                        badgeLabel = stringResource(R.string.tab_course_recommend_badge),
+                        title = featured.title,
+                        distanceLabel = featured.distanceLabel,
+                        durationLabel = featured.durationLabel,
+                        tag = featured.tagLabel,
+                        newRoadLabel = featured.newRoadLabel,
+                        notRunLabel = featured.notRunLabel,
+                        moreMenu = moreMenuFor(featured),
+                        onStartClick = { onStartCourse(featured) },
+                        // 카드를 누르면 코스 상세로 — 목록 줄을 누른 것과 같은 자리로 간다.
+                        onClick = { onCourseDetailClick(featured) },
+                        thumbnailRequest = featured.snapshotRequest,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = RunvealTheme.layout.marginScreen),
+                    )
+                } else {
+                    // 저장한 코스를 다 달렸다 — 카드 자리에 새 코스를 만들라고 권한다.
+                    // TODO: 전용 시안이 나오면 교체한다. 지금은 빈 상태 컴포넌트를 그대로 쓴다.
+                    RunvealEmptyState(
+                        title = stringResource(R.string.tab_course_all_run_title),
+                        description = stringResource(R.string.tab_course_all_run_description),
+                        actionLabel = stringResource(R.string.tab_course_all_run_action),
+                        onActionClick = onCreateCourseClick,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = RunvealTheme.layout.marginScreen),
+                    )
+                }
 
                 SavedCourseSectionHeader(
                     title = stringResource(R.string.tab_course_section_title),
@@ -207,7 +234,7 @@ private fun CourseListContent(
                             runCountLabel = course.notRunLabel,
                             lastRunLabel = "",
                             moreMenu = moreMenuFor(course),
-                            onClick = { onCourseClick(course) },
+                            onClick = { onCourseDetailClick(course) },
                             onStartClick = { onStartCourse(course) },
                             thumbnailRequest = course.snapshotRequest,
                         )
@@ -215,6 +242,14 @@ private fun CourseListContent(
                 }
             }
         }
+
+        // 목록보다 **뒤에** 그려야 위에 뜬다 — Box는 나중에 그린 자식이 위다. 앞에 두면 스크롤
+        // 목록에 가려서, 눌렀는데 아무 일도 안 일어난 것처럼 보인다.
+        // 탭바 위에 띄운다 — 탭바는 Map Shell이 이 화면 위에 겹쳐 그린다.
+        NotReadyToastHost(
+            notReadyToast,
+            bottomInset = RunvealTheme.layout.sizeTabBar + RunvealTheme.spacing.space8,
+        )
 
         // RunvealDialog는 내용만 그리는 컴포넌트다(그 KDoc 참고) — Compose의 Dialog로 감싸
         // 바깥 탭·뒤로가기로 닫히게 한다(MyScreen의 로그아웃 다이얼로그와 같은 방식).
@@ -292,6 +327,9 @@ private fun CourseRenameModalSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Color.Transparent,
         dragHandle = null,
+        // 기본 inset을 끄고 시트 배경이 OS 내비게이션 바 뒤까지 그대로 채우게 한다 — inset은 시트 안
+        // 버튼에만 준다(RequireLocationPermission과 같은 컨벤션).
+        contentWindowInsets = { WindowInsets(0) },
     ) {
         CourseRenameSheet(initialName = courseName, onConfirm = onConfirm, onCancel = onDismiss)
     }
@@ -303,7 +341,7 @@ private fun CourseListContentPreview() {
     RunvealTheme {
         CourseListContent(
             featured = null,
-            onCourseClick = {},
+            onCourseDetailClick = {},
             courses = listOf(
                 SavedCourseUiModel(
                     id = "preview-1",
@@ -313,6 +351,7 @@ private fun CourseListContentPreview() {
                     tagLabel = "순환",
                     newRoadLabel = "새 길 1.3km",
                     notRunLabel = "아직 안달림",
+                    hasRun = false,
                     path = emptyList(),
                     isLoop = true,
                     snapshotRequest = null,
@@ -339,7 +378,7 @@ private fun CourseListContentEmptyPreview() {
     RunvealTheme {
         CourseListContent(
             featured = null,
-            onCourseClick = {},
+            onCourseDetailClick = {},
             courses = emptyList(),
             isLoading = false,
             onCreateCourseClick = {},

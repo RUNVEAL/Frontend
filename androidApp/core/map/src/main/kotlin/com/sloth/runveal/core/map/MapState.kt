@@ -17,6 +17,27 @@ import com.sloth.runveal.designsystem.component.map.RunvealMapMarkerType
 import com.sloth.runveal.map.LatLon
 import com.sloth.runveal.map.MapConfig
 
+/**
+ * 지도 오버레이를 **무엇 단위로** 보여줄지. 홈의 "길 단위 / 동네 단위" 토글이 정하고, 줌 레벨은
+ * 더 이상 이걸 가르지 않는다 — 길 단위면 줌아웃에서도 가본 길이 보이고, 동네 단위면 줌인에서도
+ * 행정동 경계가 보인다.
+ *
+ * [MapState.overlayLevel]이 null이면 예전처럼 줌이 정한다 — 홈이 아닌 화면(러닝·코스 추천)은
+ * 이 값을 건드리지 않아 그대로 돈다.
+ */
+enum class MapOverlayLevel { Road, Dong }
+
+/**
+ * 동네 단위에서 지금 보여주는 행정 단계. 읍·면·동과 시·군·구 사이는 **히스테리시스**로 오간다 —
+ * 내려갈 때와 올라갈 때 기준 줌이 달라서([MapConfig.SIGUNGU_SHOW_ZOOM] / [MapConfig.DONG_RESTORE_ZOOM])
+ * **고정된** min/maxZoom 하나로는 표현할 수 없다. 그래서 지금 단계를 상태로 들고, 그 단계에 따라
+ * 레이어의 경계 줌을 옮긴다(`dongLayerMinZoom`·`sigunguLayerMaxZoom`).
+ *
+ * 시·도 단계는 아직 사양이 비어 있어 [MapConfig.SIDO_SWITCH_ZOOM] 기준의 레이어 줌 범위를 그대로 쓴다 —
+ * 그래서 여기에 단계가 없다.
+ */
+enum class RegionTier { Dong, Sigungu }
+
 /** 지도 위에 떠 있는 마커 하나(출발/도착 등 위치 + 종류). */
 data class MapPin(val location: LatLon, val type: RunvealMapMarkerType)
 
@@ -78,10 +99,46 @@ class MapState(
      * 용도지만 Pin 스타일로 그린다. [pin](선택 중 임시 핀)과도 별개. */
     var pinMarkers: List<MapPin> by mutableStateOf(emptyList())
 
-    /** 홈 줌인 뷰에서 "안 가본 길" 보기를 고른 동안만 true — 켜면 베이스 지도의 도로를
-     * `map.roadUnexploredFocus` 색으로 덮어 아직 안 가본 길이 어디로 이어지는지 보이게 한다
-     * ([BaseStyleRoadFocus]). 가본 길(금색 선)은 그대로 둔다. */
-    var unexploredRoadFocus: Boolean by mutableStateOf(false)
+    /**
+     * 오버레이 보기 단위([MapOverlayLevel]) — 홈 토글이 넣고, 홈을 벗어나면 null로 되돌린다.
+     *
+     * null이면 각 레이어가 예전처럼 [MapConfig.ZOOM_IN_THRESHOLD]를 기준으로 스스로 보이거나
+     * 숨는다. 값이 있으면 줌과 무관하게 이 단위가 가시성을 정한다.
+     */
+    var overlayLevel: MapOverlayLevel? by mutableStateOf(null)
+
+    /**
+     * 동네 단위에서 지금 보여주는 행정 단계([RegionTier]). 카메라가 **움직이는 동안에도**
+     * [updateRegionTier]로 갱신한다 — 멈출 때만 보면 핀치하는 내내 단계가 그대로여서 어색하다.
+     */
+    var regionTier: RegionTier by mutableStateOf(RegionTier.Dong)
+
+    /**
+     * 현재 줌으로 [regionTier]를 다시 정한다. 히스테리시스라 **지금 단계가 무엇인지에 따라 기준이
+     * 다르다** — 읍·면·동일 때는 [MapConfig.SIGUNGU_SHOW_ZOOM] 이하로 축소해야 시·군·구로 내려가고,
+     * 시·군·구일 때는 [MapConfig.DONG_RESTORE_ZOOM] 이상으로 확대해야 읍·면·동으로 돌아온다.
+     * 그 사이 구간에서는 아무 일도 하지 않는다(값이 그대로라 recomposition도 없다).
+     */
+    fun updateRegionTier(zoom: Double) {
+        regionTier = when (regionTier) {
+            RegionTier.Dong -> if (zoom <= MapConfig.SIGUNGU_SHOW_ZOOM) RegionTier.Sigungu else RegionTier.Dong
+            RegionTier.Sigungu -> if (zoom >= MapConfig.DONG_RESTORE_ZOOM) RegionTier.Dong else RegionTier.Sigungu
+        }
+    }
+
+    /**
+     * 동네 단위로 들어올 때 단계를 읍·면·동으로 되돌린다 — **카메라를 옮기기 전에** 부른다.
+     *
+     * 직전에 동네 단위에서 시·군·구까지 축소해 뒀다면 [regionTier]가 그 단계로 남아 있을 수 있고,
+     * 그러면 진입 직후 시·군·구 경계가 비친다. 들어오기 전에 못 박아 두면 그 깜빡임이 없다.
+     *
+     * 길 단위를 거쳐 들어오는 경로에서는 지금 당장 문제가 안 된다 — 길 단위 하한
+     * ([MapConfig.ROAD_SCALE_MIN_ZOOM])이 [MapConfig.SIGUNGU_SHOW_ZOOM]보다 위라 거기서는 단계가
+     * 내려가지 않는다. 다만 그 두 값의 관계가 바뀌면 다시 문제가 되는 자리라 방어로 남긴다.
+     */
+    fun resetRegionTierToDong() {
+        regionTier = RegionTier.Dong
+    }
 
     /**
      * 현재 위치 마커에 "지금 바라보는 방향" 화살표를 띄울지(러닝 중). 기기 나침반(지자기 센서)을
@@ -108,19 +165,36 @@ class MapState(
     var boundsFocusPoints: List<LatLon>? by mutableStateOf(null)
         internal set
 
-    /** [focusOnBounds]의 [extraBottomPadding] — 하단을 덮는 바텀시트 등 때문에 화면 아래쪽은 안 보일 때,
-     * 그 높이만큼 아래 여백을 더 줘서 "보이는 영역(위쪽)"에 좌표가 맞춰지게 한다. */
-    var boundsFocusExtraBottomPadding: Dp by mutableStateOf(0.dp)
+    /**
+     * [focusOnBounds]가 쓸 네 방향 여백. 경로가 가장자리에 딱 붙지 않게 하는 기본 여백에 더해,
+     * **화면 위아래를 덮는 UI(앱바·칩 줄·하단 카드)만큼 더 비워 두는** 데 쓴다 — 안 비우면 경로가
+     * 그 UI 뒤로 숨어서 일부만 보인다.
+     */
+    var boundsFocusHorizontalPadding: Dp by mutableStateOf(BOUNDS_FOCUS_PADDING)
+        internal set
+
+    var boundsFocusTopPadding: Dp by mutableStateOf(BOUNDS_FOCUS_PADDING)
+        internal set
+
+    var boundsFocusBottomPadding: Dp by mutableStateOf(BOUNDS_FOCUS_PADDING)
         internal set
 
     /** 0부터 시작 — [recenterRequestId]와 같은 one-shot 커맨드 패턴. */
     var boundsFocusRequestId: Int by mutableIntStateOf(0)
         internal set
 
+    /** [focusOnBounds]를 애니메이션으로 옮길지 — [moveToAnimated]와 같은 뜻이다. */
+    var boundsFocusAnimated: Boolean by mutableStateOf(true)
+        internal set
+
     /** [moveTo]가 마지막으로 넘긴 목표 자리와 줌. */
     var moveToCenter: LatLon? by mutableStateOf(null)
         internal set
     var moveToZoom: Double? by mutableStateOf(null)
+        internal set
+
+    /** [moveTo]를 애니메이션으로 옮길지 — false면 그 자리에 바로 꽂는다. */
+    var moveToAnimated: Boolean by mutableStateOf(true)
         internal set
 
     /** 0부터 시작 — [recenterRequestId]와 같은 one-shot 커맨드 패턴. */
@@ -165,6 +239,38 @@ class MapState(
     }
 
     /**
+     * 현재 위치로 옮기되 **위치를 못 받으면 [fallbackCenter]로** 간다(줌은 둘 다 [zoom]).
+     *
+     * 홈 진입(A3-1)처럼 "일단 어딘가는 보여줘야" 하는 자리에서 쓴다 — [recenterToCurrentLocation]은
+     * 위치가 없으면 조용히 아무 일도 하지 않아서 줌도 그대로 남는다.
+     */
+    fun recenterToCurrentLocationOrFallback(zoom: Double, fallbackCenter: LatLon) {
+        recenterZoom = zoom
+        recenterFallbackCenter = fallbackCenter
+        recenterRequestId++
+    }
+
+    /**
+     * [recenterToCurrentLocationOrFallback]이 쓸 폴백 좌표 — null이면 폴백 없이 조용히 넘어간다
+     * ([recenterToCurrentLocation]의 기존 동작).
+     */
+    var recenterFallbackCenter: LatLon? by mutableStateOf(null)
+
+    /**
+     * 보기 단위를 **길 단위로 되돌려 달라**는 요청 번호 — 하단 GNB "홈"을 누르면 올라간다.
+     *
+     * 토글 상태는 `feature:tab-home`이 들고 있어서 여기서 직접 바꿀 수 없다. 이 번호가 바뀌면
+     * 그쪽이 토글을 길 단위로 맞추고, 그 결과 [overlayLevel]이 Road가 된다.
+     */
+    var roadScaleResetRequestId: Int by mutableIntStateOf(0)
+        private set
+
+    /** 하단 GNB "홈"에서 호출 — 자세한 이유는 [roadScaleResetRequestId] 참고. */
+    fun requestRoadScaleReset() {
+        roadScaleResetRequestId++
+    }
+
+    /**
      * 현재 위치를 계속 따라가는 카메라 추적을 켠다(러닝 중 지도). 방위는 북쪽으로 고정이다 —
      * 달리는 방향으로 지도가 돌면 길을 알아보기 어렵다.
      *
@@ -199,20 +305,38 @@ class MapState(
      * 범위를 꽉 채우지 않아서 "그 동이 가운데 오되 줌아웃 상태 유지"가 된다(앱 시작 포커싱).
      *
      * @param zoom null이면 지금 줌을 유지한다.
+     * @param animated false면 **애니메이션 없이 바로 꽂는다**. 화면이 어두워진 동안 카메라를
+     *  옮겨 두는 자리(튜토리얼 단계 전환)에서 쓴다 — 기본값으로 옮기면 300ms짜리 이동이 밝아진
+     *  뒤까지 이어져 지도가 혼자 날아가는 게 보인다.
      */
-    fun moveTo(center: LatLon, zoom: Double? = null) {
+    fun moveTo(center: LatLon, zoom: Double? = null, animated: Boolean = true) {
         moveToCenter = center
         moveToZoom = zoom
+        moveToAnimated = animated
         moveToRequestId++
     }
 
-    /** [points]가 전부 화면에 보이게 카메라를 옮긴다(추천 코스 전체가 보이게 포커싱 등). 2개 미만이면
-     * 무시한다. [extraBottomPadding]을 주면 그만큼 아래 여백을 더 둬서, 화면 하단을 덮는 바텀시트
-     * 같은 오버레이가 있어도 코스가 그 위쪽(보이는 영역)에 맞춰지게 한다. */
-    fun focusOnBounds(points: List<LatLon>, extraBottomPadding: Dp = 0.dp) {
+    /**
+     * [points]가 전부 화면에 보이게 카메라를 옮긴다(추천 코스 전체가 보이게 포커싱 등). 2개 미만이면
+     * 무시한다.
+     *
+     * 여백은 **화면 가장자리에서 얼마나 떨어뜨릴지**다. 지도 위에 앱바·칩 줄·하단 카드가 얹히는
+     * 화면은 그 높이를 더해서 넘겨야 경로가 가려지지 않는다 — 기본값([BOUNDS_FOCUS_PADDING])은
+     * 아무것도 안 덮을 때 가장자리에 딱 붙지 않을 만큼이다.
+     */
+    fun focusOnBounds(
+        points: List<LatLon>,
+        horizontalPadding: Dp = BOUNDS_FOCUS_PADDING,
+        topPadding: Dp = BOUNDS_FOCUS_PADDING,
+        bottomPadding: Dp = BOUNDS_FOCUS_PADDING,
+        animated: Boolean = true,
+    ) {
         if (points.size < 2) return
+        boundsFocusAnimated = animated
         boundsFocusPoints = points
-        boundsFocusExtraBottomPadding = extraBottomPadding
+        boundsFocusHorizontalPadding = horizontalPadding
+        boundsFocusTopPadding = topPadding
+        boundsFocusBottomPadding = bottomPadding
         boundsFocusRequestId++
     }
 }
@@ -233,3 +357,6 @@ val LocalMapState = staticCompositionLocalOf<MapState> {
  * NavHost 안 화면이 그 패널과 겹치지 않게 띄워야 할 때 쓴다. Map Shell 밖에서는 항상 0.dp.
  */
 val LocalMapOverlayBottomInset = compositionLocalOf { 0.dp }
+
+/** [MapState.focusOnBounds]의 기본 여백 — 경로가 화면 가장자리에 딱 붙지 않을 만큼. */
+val BOUNDS_FOCUS_PADDING = 48.dp

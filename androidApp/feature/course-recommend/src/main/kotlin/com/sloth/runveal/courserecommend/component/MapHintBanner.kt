@@ -23,7 +23,8 @@ fun MapHintBanner(message: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(shape)
-            .background(colors.bg.scrim, shape)
+            // 지도 위에 떠 있는 면이라 다른 떠 있는 요소와 같은 색을 쓴다([runvealGlass]와 같은 값).
+            .background(colors.surface.floatingAos, shape)
             .border(1.dp, colors.border.subtle, shape)
             .padding(horizontal = RunvealTheme.spacing.space16, vertical = RunvealTheme.spacing.space12),
     ) {

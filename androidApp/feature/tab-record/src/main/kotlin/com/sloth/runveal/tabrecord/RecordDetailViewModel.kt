@@ -2,6 +2,7 @@ package com.sloth.runveal.tabrecord
 
 import android.util.Log
 import com.sloth.runveal.auth.AndroidAppContextHolder
+import com.sloth.runveal.chart.splitBars
 import com.sloth.runveal.core.map.DongAssetRepository
 import com.sloth.runveal.data.local.FileStore
 import com.sloth.runveal.data.local.RunvealDatabaseProvider
@@ -28,11 +29,24 @@ private const val TAG = "RecordDetail"
 /** 칼로리는 아직 어디에도 저장하지 않는다 — 값이 생기기 전까지 자리만 지킨다. */
 private const val CALORIES_PLACEHOLDER = "-"
 
-/** 가장 느린 구간이라도 막대가 보이게 두는 최소 길이 비율. */
-private const val MIN_SPLIT_BAR_RATIO = 0.08f
-
-/** 이 차이 이내면 같은 페이스로 본다(km당 초) — 라벨도 막대도 구분이 안 가는 수준이다. */
-private const val PACE_EQUAL_TOLERANCE_SECONDS = 1.0
+/**
+ * 페이스를 낼 수 없는 구간의 라벨. 구분자는 다른 페이스 라벨과 **같은 문자**다(`'` U+0027,
+ * `″` U+2033) — 분·초 자리만 `--`로 바꿨다. iOS도 같은 문자열을 쓴다.
+ *
+ * 그 입력을 [formatPaceSeconds]에 그냥 넘기면 보여줄 수 없는 값이 나오고, 하필 **양 플랫폼이
+ * 서로 다르게** 갈린다:
+ *
+ * | 입력 | iOS | Android |
+ * |---|---|---|
+ * | `0.0` | `0'00″` | `0'00″` |
+ * | `NaN` | `0'00″` | `0'00″` |
+ * | 음수(−90) | `-1'0-30″` | `-1'-30″` |
+ * | `+Infinity` | `2147483647'00″` | `2147483647'00″` |
+ *
+ * 포맷터를 고치지 않고 **여기서 거르는** 이유는 그 포맷터를 러닝 중 페이스 등 다른 화면도
+ * 쓰기 때문이다 — 무효 구간만 덮으면 그 입력이 포맷터에 닿지 않는다.
+ */
+private const val PACE_UNKNOWN_LABEL = "--'--″"
 
 class RecordDetailViewModel(
     private val store: TrackLocalStore = TrackLocalStore(RunvealDatabaseProvider.database, FileStore()),
@@ -124,29 +138,26 @@ class RecordDetailViewModel(
      * 1km 구간별 페이스. 저장해 둔 GPX를 읽어([GpxPoints]) 공용 계산([RunSplits])에 넘긴다 — 거리는
      * `track.distance_meters`가 아니라 점 사이를 다시 재서 쌓으므로 구간 경계가 실제 경로를 따른다.
      *
-     * 막대 길이는 **가장 빠른 구간을 1로 둔 비율**이다(느릴수록 짧다). 0에 가까워 안 보이는 일이
-     * 없게 최소 길이를 둔다 — 그래서 전 구간 페이스가 같으면 전부 꽉 찬다.
-     *
-     * 강조(가장 빠른 구간)는 **구간들 사이에 차이가 있을 때만** 켠다 — 다 같은 페이스면 "가장 빠른
-     * 구간"이랄 게 없다. 구간이 하나뿐이면 그 줄이 곧 가장 빠른 구간이라 켠다. 페이스는 실수라
-     * 딱 떨어지게 같을 일이 드물어, 눈에도 라벨에도 차이가 없는 [PACE_EQUAL_TOLERANCE_SECONDS]
-     * 이내는 같은 것으로 본다.
+     * 막대 길이와 "가장 빠른 구간" 강조는 둘 다 공용 계산([splitBars])이 정한다 — 가장 느린 구간
+     * 30%, 가장 빠른 구간 100%, 사이는 선형이다. iOS가 같은 함수를 쓰므로 같은
+     * 기록에서 막대가 같아 보인다. 여기서 페이스를 다시 걸러 쓰지 않는 게 요점이다.
      */
     private fun loadSplits(trackId: String): List<RecordDetailSplit> {
         val gpx = store.filteredGpx(trackId) ?: return emptyList()
         val splits = RunSplits.of(GpxPoints.parse(gpx))
         if (splits.isEmpty()) return emptyList()
-        val paces = splits.map { it.paceSecondsPerKm }
-        val fastestPace = paces.min().takeIf { it > 0.0 } ?: return emptyList()
-        val hasFasterSplit = splits.size == 1 || (paces.max() - fastestPace) > PACE_EQUAL_TOLERANCE_SECONDS
-        return splits.map { split ->
+        val bars = splitBars(splits.map { it.paceSecondsPerKm })
+        return splits.mapIndexed { index, split ->
             RecordDetailSplit(
                 label = "${split.index}km",
-                paceLabel = formatPaceSeconds(split.paceSecondsPerKm),
-                barRatio = (fastestPace / split.paceSecondsPerKm).toFloat()
-                    .coerceIn(MIN_SPLIT_BAR_RATIO, 1f),
-                isFastest = hasFasterSplit &&
-                    (split.paceSecondsPerKm - fastestPace) <= PACE_EQUAL_TOLERANCE_SECONDS,
+                // 비율이 없는 구간은 페이스를 낼 수 없는 구간이다 — 막대 채움을 빼고 라벨도
+                // 자리표시자로 덮는다. 줄 자체는 남겨서 그 구간이 있었다는 건 보인다(예전엔 그런
+                // 구간이 하나라도 있으면 **구간 기록 섹션을 통째로 비웠다**).
+                paceLabel = bars.ratios[index]
+                    ?.let { formatPaceSeconds(split.paceSecondsPerKm) }
+                    ?: PACE_UNKNOWN_LABEL,
+                barRatio = bars.ratios[index]?.toFloat() ?: 0f,
+                isFastest = index in bars.emphasizedIndices,
             )
         }
     }

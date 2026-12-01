@@ -36,8 +36,9 @@ fun SavedCourseListItem(
     lastRunLabel: String,
     /** 더보기(점 세 개) 메뉴 — null이면 아이콘 자체를 그리지 않는다([CourseMoreMenuIcon]). */
     moreMenu: CourseMoreMenuActions?,
-    /** 줄 전체를 눌렀을 때 — 위 큰 카드를 이 코스로 바꾼다. */
+    /** 줄 전체를 눌렀을 때 — 코스 상세로 간다. */
     onClick: () -> Unit,
+    /** 오른쪽 재생(▶) 아이콘을 눌렀을 때 — 이 코스로 바로 러닝을 시작한다. */
     onStartClick: () -> Unit,
     modifier: Modifier = Modifier,
     thumbnailRequest: SnapshotRequest? = null,
