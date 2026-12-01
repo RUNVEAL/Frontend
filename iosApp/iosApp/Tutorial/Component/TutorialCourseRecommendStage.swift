@@ -13,9 +13,9 @@ import SwiftUI
  컷1은 따로 머무는 상태가 아니다).
 
  ⚠ **시안은 컷2에서 코스 A 선과 내 위치 마커도 스크림 위로 올려 밝힌다. 여기서는 카드만
- 밝힌다.** 선과 마커는 MapLibre 레이어라 SwiftUI 스크림 위로 다시 그릴 수 없다(Android는 무대
- 전체를 한 번 더 그려 잘라내므로 지도까지 올라간다). 말풍선이 가리키는 대상은 카드라 안내는
- 그대로 서고, 선·마커는 스크림 아래에서 함께 어두워진다.
+ 밝힌다.** 선과 마커는 MapLibre 레이어라 스크림 위 copy에 올라오지 못한다(`TutorialSpotlight`
+ 참고 — 지도는 첫 copy에만 그린다). 말풍선이 가리키는 대상은 카드라 안내는 그대로 서고,
+ 선·마커는 스크림 아래에서 함께 어두워진다(2026-12-01 확정).
  */
 struct TutorialCourseRecommendStage: View {
     let onTap: () -> Void
@@ -33,12 +33,14 @@ struct TutorialCourseRecommendStage: View {
 
     var body: some View {
         TutorialSpotlight(
-            bubbleText: TutorialStrings.bubbleCourseRecommend,
-            stage: { stageContent },
-            highlight: { highlightedCard },
-            showsRing: true,
+            stage: { drawsMap in stageContent(drawsMap: drawsMap) },
+            highlightKeys: [TutorialAnchors.courseCard],
+            ringKey: TutorialAnchors.courseCard,
+            // 알약이 아니라 **카드와 같은 라운드 사각**이고, 시안이 카드 바깥 1에 그렸다.
             ringCornerRadius: RunvealRadius.radius16,
-            ringOutset: 1
+            ringOutset: 1,
+            bubbleText: TutorialStrings.bubbleCourseRecommend,
+            bubbleKey: TutorialAnchors.courseCard
         )
         .runvealMapLayers(mapState, routeLayers)
         .runvealMapDotMarkers(mapState, courseMarkers, owner: markersOwner)
@@ -47,12 +49,15 @@ struct TutorialCourseRecommendStage: View {
 
     // MARK: - 무대
 
-    private var stageContent: some View {
+    /// [drawsMap]이 false인 copy는 스크림 위에 **코스 A 카드 자리만 남기고 잘려** 올라간다.
+    private func stageContent(drawsMap: Bool) -> some View {
         ZStack {
-            // TU_02와 같은 이유로 지도를 못 만지게 한다 — 카메라가 고정이라는 게 전제다.
-            RunvealMap(state: mapState)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
+            if drawsMap {
+                // TU_02와 같은 이유로 지도를 못 만지게 한다 — 카메라가 고정이라는 게 전제다.
+                RunvealMap(state: mapState)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+            }
 
             VStack(spacing: 0) {
                 topBar
@@ -118,14 +123,6 @@ struct TutorialCourseRecommendStage: View {
         .scrollDisabled(true)
         // "튜토리얼 건너뛰기" 자리를 비운다 — 앱 화면엔 없는 버튼이다.
         .padding(.bottom, TutorialBottomLift.bottomPanel)
-    }
-
-    /// 스크림 위에 다시 그리는 코스 A 카드 — 무대의 그 카드와 **같은 인자**여야 픽셀이 겹친다.
-    @ViewBuilder
-    private var highlightedCard: some View {
-        if let card = TutorialCourseAsset.cards.first {
-            courseCard(card, highlighted: true)
-        }
     }
 
     private func courseCard(_ card: TutorialCourseCard, highlighted: Bool) -> some View {
@@ -194,7 +191,7 @@ private struct TutorialTargetIfFirst: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if isTarget {
-            content.tutorialHighlightTarget()
+            content.tutorialHighlightTarget(TutorialAnchors.courseCard)
         } else {
             content
         }

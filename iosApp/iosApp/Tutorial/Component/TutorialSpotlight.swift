@@ -5,11 +5,29 @@ enum TutorialStage {
     static let space = "tutorialStage"
 }
 
-/// 강조 대상의 사각형을 무대 좌표로 올려 보내는 통로.
-private struct TutorialTargetKey: PreferenceKey {
-    static let defaultValue: CGRect? = nil
-    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
-        value = nextValue() ?? value
+/// 강조 대상 이름 — 무대가 표시할 때와 [TutorialSpotlight]에 넘길 때 **같은 문자열**을 써야 한다.
+/// Android `TutorialAnchors`와 같은 목록이다.
+enum TutorialAnchors {
+    /// TU_01 — 홈 하단 "코스 만들기" 버튼(아래 라벨까지 한 덩어리).
+    static let createCourse = "createCourse"
+    /// TU_05 — 홈 상단 탐험률 요약 줄.
+    static let summary = "summary"
+    /// TU_05 — 홈 토글의 "동네 단위" 세그먼트.
+    static let dongSegment = "dongSegment"
+    /// TU_02 — 코스 만들기 패널의 "경로 추천 받기" 버튼.
+    static let recommend = "recommend"
+    /// TU_03 — 추천 결과의 코스 A 카드.
+    static let courseCard = "courseCard"
+}
+
+/// 강조 대상들의 사각형을 무대 좌표로 올려 보내는 통로 — **이름 → 사각형**이다.
+///
+/// 한 단계에 둘이 밝아지는 자리가 있다(TU_05는 요약 줄과 세그먼트를 **둘 다** 밝힌다). 그래서
+/// 하나만 들고 있지 않고 이름을 붙여 모은다 — Android `TutorialBoundsScope`와 같은 모양이다.
+private struct TutorialTargetsKey: PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue()) { _, next in next }
     }
 }
 
@@ -23,17 +41,20 @@ private struct TutorialBubbleSizeKey: PreferenceKey {
 }
 
 extension View {
-    /// 무대 안에서 **여기가 강조 대상**이라고 표시한다. 한 단계에 하나만 쓴다.
+    /// 무대 안에서 **여기가 [key] 강조 대상**이라고 표시한다.
     ///
     /// 사각형은 [TutorialStage.space] 좌표계로 잰다 — **바로 위 부모가 아니다.** 부모 기준으로
     /// 재면 하단 버튼 줄처럼 여러 겹 안에 박힌 요소에서 **좌표가 통째로 어긋나** 링이 엉뚱한 데
     /// 뜬다(Android가 기기 확인 전에 잡은 버그다).
-    func tutorialHighlightTarget() -> some View {
+    ///
+    /// 무대를 두 번 그려도(스크림 위 copy) 두 copy가 같은 자리에 놓이므로 **같은 값이 올라온다** —
+    /// 나중 값이 앞 값을 덮을 뿐 결과가 달라지지 않는다.
+    func tutorialHighlightTarget(_ key: String) -> some View {
         background {
             GeometryReader { geometry in
                 Color.clear.preference(
-                    key: TutorialTargetKey.self,
-                    value: geometry.frame(in: .named(TutorialStage.space))
+                    key: TutorialTargetsKey.self,
+                    value: [key: geometry.frame(in: .named(TutorialStage.space))]
                 )
             }
         }
@@ -44,89 +65,114 @@ extension View {
  튜토리얼 한 단계의 틀 — **무대(가짜 화면) + 스크림 + 강조 + 말풍선**을 한자리에서 조립한다.
 
  ```
- TutorialSpotlight(bubbleText: "달린 길만큼 동네가 밝혀져요\\n먼저 코스를 만들어볼까요?") {
-     ZoomedInMapOverlay(...)            // 무대: 실제 앱 컴포넌트에 가짜 값
-         .tutorialHighlightTarget()     // 강조할 자리에 표시만
- } highlight: {
-     MapActionButton(...)               // 스크림 위에 같은 컴포넌트를 한 번 더
- }
+ TutorialSpotlight(
+     stage: { drawsMap in
+         if drawsMap { RunvealMap(state: mapState) }   // 지도는 첫 copy에만
+         ZoomedInMapOverlay(...)                        // 무대: 실제 앱 컴포넌트에 가짜 값
+     },
+     highlightKeys: [TutorialAnchors.createCourse],
+     ringKey: TutorialAnchors.createCourse,
+     bubbleText: "...",
+     bubbleKey: TutorialAnchors.createCourse
+ )
  ```
 
  **강조는 구멍 뚫기가 아니라 다시 그리기다.** 마스크로 뚫으면 아래 컴포넌트가 비쳐 눌린 상태·
- 그림자까지 같이 보인다. 무대에서 **대상 사각형만 재고** 스크림 위에 **같은 컴포넌트를 그 자리에
- 한 번 더** 그린다 — 픽셀이 정확히 겹치고, 밝아진 쪽이 탭도 받는다.
+ 그림자까지 같이 보인다. 그래서 스크림 위에 **무대를 한 번 더 그리고 강조 사각형만 남기고
+ 잘라낸다** — 두 copy가 같은 뷰·같은 값이라 픽셀이 정확히 겹치고, 밝아진 쪽이 탭도 받는다
+ (Android `clipToHighlights`와 같은 수법이다).
+
+ **지도는 첫 copy에만 그린다.** 두 번째 copy는 강조 사각형만 남기고 잘릴 뿐인데 지도를 또 띄우면
+ MapLibre 뷰가 하나 더 생긴다 — 그래서 무대가 `drawsMap`을 받는다.
 
  **말풍선은 직접 만든다.** 꼬리가 대상 가운데를 가리키려면 **잰 말풍선 너비**가 필요해서,
  바깥에서 받은 뷰로는 꼬리 위치를 정할 수 없다.
+
+ ⚠ **MapLibre 레이어는 스크림 위로 올라오지 못한다.** 두 번째 copy가 지도를 안 그리므로 지도 위의
+ 선·동 빛은 스크림 아래에서 함께 어두워진다. 시안 TU_03은 코스 A 선도 밝히는데 iOS는 카드만
+ 밝아진다(2026-12-01 확정 — 지도 스냅샷을 떠서 올리는 건 훨씬 큰 작업이다).
  */
-struct TutorialSpotlight<Stage: View, Highlight: View>: View {
+struct TutorialSpotlight<Stage: View>: View {
 
-    let bubbleText: String
-    @ViewBuilder let stage: Stage
-    /// 스크림 위에 다시 그릴 것 — 무대에 표시한 그 컴포넌트와 **같은 것**이어야 한다.
-    @ViewBuilder let highlight: Highlight
+    /// 무대. `drawsMap`이 false인 copy는 **스크림 위에 잘려 올라가는 쪽**이다 — 지도를 그리지 않는다.
+    @ViewBuilder let stage: (Bool) -> Stage
 
-    /// 말풍선이 대상의 **위**에 서면 `.bottom`(꼬리가 아래), **아래**에 서면 `.top`.
-    var bubbleEdge: TutorialBubbleTailEdge = .bottom
+    /// 화면을 어둡게 덮을지. TU_06처럼 스크림 없이 말풍선만 띄우는 단계가 있다.
+    var scrim = true
 
-    /**
-     강조 대상에 **링을 두를지.**
+    /// 스크림 위에 다시 그려 밝힐 대상들. 비어 있으면 **두 번째 copy를 아예 그리지 않는다** —
+    /// 다시 그릴 게 없는데 올리면 화면 전체가 스크림 위로 올라와 어두워진 효과가 사라진다(TU_07).
+    var highlightKeys: [String] = []
 
-     TU_02처럼 대상이 이미 금색 버튼이면 시안에 **링이 없다** — 다시 그린 것만으로 충분히 밝아서다.
-     링을 넣으면 시안에 없는 테두리가 생긴다.
-     */
-    var showsRing = true
-
-    /// 링의 모서리 반경 — nil이면 알약이다. TU_03처럼 시안이 라운드 사각으로 그린 자리에서만 준다
-    /// (`TutorialHighlightRing.cornerRadius`).
+    /// 링을 두를 대상. 대상이 이미 금색 버튼인 단계(TU_02)는 시안에 링이 없어서 nil이다.
+    var ringKey: String?
+    /// 링의 모서리 반경 — nil이면 알약이다(`TutorialHighlightRing.cornerRadius`).
     var ringCornerRadius: CGFloat?
-
     /// 링을 대상 바깥으로 벌리는 양 — TU_03 시안은 카드 **바깥 1**에 그린다.
     var ringOutset: CGFloat = 0
 
-    @State private var targetRect: CGRect?
+    /// 말풍선 문구. nil이면 말풍선이 없다(TU_07은 가운데 카드가 그 자리를 맡는다).
+    var bubbleText: String?
+    /// 말풍선이 가리킬 대상.
+    var bubbleKey: String?
+    /// 말풍선이 대상의 **위**에 서면 `.bottom`(꼬리가 아래), **아래**에 서면 `.top`.
+    var bubbleEdge: TutorialBubbleTailEdge = .bottom
+    /// 가리킬 자리를 좌표로 직접 줄 때 — TU_06처럼 대상이 UI 요소가 아니라 **지도 위 한 점**일 때다.
+    /// 주면 [bubbleKey]보다 이 값이 이긴다.
+    var bubbleTarget: CGRect?
+
+    @State private var targets: [String: CGRect] = [:]
     @State private var bubbleSize: CGSize = .zero
 
     /// 꼬리 끝과 대상 사이 틈 — 지도 위 마커를 가리키는 단계와 같은 값을 쓴다
     /// (`TutorialStyle.bubbleTailGap`).
     private static var bubbleGap: CGFloat { TutorialStyle.bubbleTailGap }
 
+    /// 밝힐 사각형들 — 아직 못 잰 것은 빠진다.
+    private var highlightRects: [CGRect] { highlightKeys.compactMap { targets[$0] } }
+
+    /// 말풍선이 가리킬 사각형. 좌표로 직접 받은 쪽이 먼저다.
+    private var bubbleAnchor: CGRect? { bubbleTarget ?? bubbleKey.flatMap { targets[$0] } }
+
     var body: some View {
         GeometryReader { stageGeometry in
             ZStack(alignment: .topLeading) {
-                stage
+                stage(true)
 
-                if let rect = targetRect {
+                if scrim {
                     // **40%**다 — `colors.bg.scrim`(60%)이 아니다(`TutorialStyle.scrim` 참고).
                     TutorialStyle.scrim.ignoresSafeArea()
 
-                    highlight
-                        .frame(width: rect.width, height: rect.height)
-                        .offset(x: rect.minX, y: rect.minY)
-
-                    if showsRing {
-                        TutorialHighlightRing(
-                            size: rect.size,
-                            cornerRadius: ringCornerRadius,
-                            outset: ringOutset
-                        )
-                        .offset(x: rect.minX, y: rect.minY)
+                    if !highlightRects.isEmpty {
+                        stage(false)
+                            .clipShape(TutorialHighlightRects(rects: highlightRects))
                     }
+                }
 
-                    bubbleView(target: rect, stageWidth: stageGeometry.size.width)
+                if let ring = ringKey.flatMap({ targets[$0] }) {
+                    TutorialHighlightRing(
+                        size: ring.size,
+                        cornerRadius: ringCornerRadius,
+                        outset: ringOutset
+                    )
+                    .offset(x: ring.minX, y: ring.minY)
+                }
+
+                if let bubbleText, let anchor = bubbleAnchor {
+                    bubbleView(text: bubbleText, target: anchor, stageWidth: stageGeometry.size.width)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .coordinateSpace(name: TutorialStage.space)
-        .onPreferenceChange(TutorialTargetKey.self) { targetRect = $0 }
+        .onPreferenceChange(TutorialTargetsKey.self) { targets = $0 }
         .onPreferenceChange(TutorialBubbleSizeKey.self) { bubbleSize = $0 }
     }
 
-    private func bubbleView(target: CGRect, stageWidth: CGFloat) -> some View {
+    private func bubbleView(text: String, target: CGRect, stageWidth: CGFloat) -> some View {
         let x = bubbleX(target: target, stageWidth: stageWidth)
         return TutorialBubble(
-            text: bubbleText,
+            text: text,
             tailEdge: bubbleEdge,
             tailPosition: tailPosition(target: target, bubbleX: x)
         )
@@ -164,5 +210,21 @@ struct TutorialSpotlight<Stage: View, Highlight: View>: View {
         guard travel > 0 else { return 0.5 }
         let tailLeft = target.midX - bubbleX - TutorialBubble.tailWidth / 2
         return min(max(tailLeft / travel, 0), 1)
+    }
+}
+
+/// [rects] **안쪽만 남기고** 잘라내는 모양 — 스크림 위에 무대를 한 번 더 그릴 때 쓴다.
+///
+/// 좌표는 [TutorialStage.space] 기준 절대값이라 `path(in:)`이 받는 사각형을 쓰지 않는다 — 두 번째
+/// copy가 무대와 같은 자리·같은 크기로 놓이므로 그 좌표가 그대로 맞는다.
+private struct TutorialHighlightRects: Shape {
+    let rects: [CGRect]
+
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            for highlight in rects {
+                path.addRect(highlight)
+            }
+        }
     }
 }

@@ -10,7 +10,7 @@ import SwiftUI
  누르는 곳은 전부 [onTap]이라 어디를 눌러도 다음 단계로 간다.
 
  **링이 없다.** 다시 그려지는 게 금색 버튼이라 그 자체로 충분히 밝다(시안에도 링 노드가 없다) —
- `TutorialSpotlight(showsRing:)` 참고. Android TU_02도 `ringKey`를 주지 않는다.
+ 그래서 `ringKey`를 주지 않는다(Android TU_02도 같다).
  */
 struct TutorialMakeCourseStage: View {
     let onTap: () -> Void
@@ -24,32 +24,37 @@ struct TutorialMakeCourseStage: View {
 
     var body: some View {
         TutorialSpotlight(
+            stage: { drawsMap in stageContent(drawsMap: drawsMap) },
+            highlightKeys: [TutorialAnchors.recommend],
             bubbleText: TutorialStrings.bubbleMakeCourse,
-            stage: { stageContent },
-            highlight: { highlightedRecommendButton },
-            showsRing: false
+            bubbleKey: TutorialAnchors.recommend
         )
     }
 
     // MARK: - 무대
 
     /// 가짜 코스 만들기 화면 — 지도만 진짜고 값은 전부 고정이다.
-    private var stageContent: some View {
+    ///
+    /// [drawsMap]이 false인 copy는 스크림 위에 **추천 버튼 자리만 남기고 잘려** 올라간다.
+    /// 지도를 빼는 이유는 `TutorialSpotlight` 참고(MapLibre 뷰가 하나 더 생긴다).
+    private func stageContent(drawsMap: Bool) -> some View {
         ZStack {
-            // 지도와 현위치 점을 **한 묶음으로** safe area를 벗어난다 — 점은 "화면 한가운데보다
-            // 조금 아래"(시안)라서 기준이 **지도 전체**여야 한다. 밖에 두면 노치·홈 인디케이터
-            // 만큼 좁아진 영역의 가운데가 되어 Android보다 내려간다.
-            ZStack {
-                // 동 경계 오버레이도, 가본 길 레이어도 주지 않는다 — 길 단위 컷이라 바탕 지도만이다.
-                RunvealMap(state: mapState)
-                    // **지도를 못 만지게 한다.** 카메라가 고정이라는 게 전제다 — 끌어서 옮기면
-                    // 현위치 점(화면 가운데에 그리는 SwiftUI 뷰)이 지도와 어긋나 버린다. 덤으로
-                    // 지도 자리의 탭이 지도 SDK에 먹히지 않고 화면 탭 제스처로 내려간다.
-                    .allowsHitTesting(false)
-                RunvealMapMarker(type: .current)
-                    .offset(y: currentLocationOffsetY)
+            if drawsMap {
+                // 지도와 현위치 점을 **한 묶음으로** safe area를 벗어난다 — 점은 "화면 한가운데보다
+                // 조금 아래"(시안)라서 기준이 **지도 전체**여야 한다. 밖에 두면 노치·홈 인디케이터
+                // 만큼 좁아진 영역의 가운데가 되어 Android보다 내려간다.
+                ZStack {
+                    // 동 경계 오버레이도, 가본 길 레이어도 주지 않는다 — 길 단위 컷이라 바탕 지도만이다.
+                    RunvealMap(state: mapState)
+                        // **지도를 못 만지게 한다.** 카메라가 고정이라는 게 전제다 — 끌어서 옮기면
+                        // 현위치 점(화면 가운데에 그리는 SwiftUI 뷰)이 지도와 어긋나 버린다. 덤으로
+                        // 지도 자리의 탭이 지도 SDK에 먹히지 않고 화면 탭 제스처로 내려간다.
+                        .allowsHitTesting(false)
+                    RunvealMapMarker(type: .current)
+                        .offset(y: currentLocationOffsetY)
+                }
+                .ignoresSafeArea()
             }
-            .ignoresSafeArea()
 
             // 반대로 앱바와 패널은 safe area 안에 남는다 — Android가 `statusBars`·`navigationBars`
             // 인셋을 직접 더하는 자리를 iOS에서는 safe area가 맡는다(`TutorialScreen` 참고).
@@ -80,7 +85,7 @@ struct TutorialMakeCourseStage: View {
             onFilterClick: onTap,
             onRecommendClick: onTap,
             onMyLocationClick: onTap,
-            recommendBackground: AnyView(Color.clear.tutorialHighlightTarget())
+            recommendBackground: AnyView(Color.clear.tutorialHighlightTarget(TutorialAnchors.recommend))
         )
         .padding(.horizontal, panelSideMargin)
         .padding(.vertical, RunvealSpacing.space8)
@@ -88,19 +93,6 @@ struct TutorialMakeCourseStage: View {
         .padding(.bottom, TutorialBottomLift.makeCoursePanel)
     }
 
-    // MARK: - 강조
-
-    /// 스크림 위에 다시 그리는 "경로 추천 받기" — 무대 패널 안의 그 버튼과 **같은 컴포넌트·같은
-    /// 인자**여야 픽셀이 정확히 겹친다. 자리와 크기는 `TutorialSpotlight`가 잰 사각형이 정한다.
-    private var highlightedRecommendButton: some View {
-        RunvealButton(
-            label: CourseRecommendStrings.recommendAction,
-            style: .gold,
-            size: .l,
-            fillWidth: true,
-            onClick: onTap
-        )
-    }
 }
 
 /// 패널은 화면 좌우 여백(16)의 **예외**다 — 시안이 10이고, 패널이 안쪽으로 6을 더 줘서 버튼이
