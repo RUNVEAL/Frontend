@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 
 class DongExploreRateTest {
     @Test
-    fun `분모가 0이거나 없으면 0%`() {
+    fun `분모가 0이거나 없으면 0퍼센트`() {
         assertEquals(0, DongExploreRate.percentOf(walkedMeters = 1234.0, totalMeters = 0.0))
         assertEquals(
             emptyMap(),
@@ -25,12 +25,12 @@ class DongExploreRateTest {
     }
 
     @Test
-    fun `100%를 넘지 않는다`() {
+    fun `100퍼센트를 넘지 않는다`() {
         assertEquals(100, DongExploreRate.percentOf(walkedMeters = 50_000.0, totalMeters = 25_000.0))
     }
 
     @Test
-    fun `조금이라도 달렸으면 0이 아니라 1%`() {
+    fun `조금이라도 달렸으면 0이 아니라 1퍼센트`() {
         // 1 / 10000 = 0.01% — 버리면 0이지만 달린 건 달린 거다.
         assertEquals(1, DongExploreRate.percentOf(walkedMeters = 1.0, totalMeters = 10_000.0))
         // 0.99% — 1% 바로 아래도 같다.
@@ -41,7 +41,7 @@ class DongExploreRateTest {
     }
 
     @Test
-    fun `한 걸음도 안 달렸으면 0%`() {
+    fun `한 걸음도 안 달렸으면 0퍼센트`() {
         assertEquals(0, DongExploreRate.percentOf(walkedMeters = 0.0, totalMeters = 10_000.0))
     }
 
