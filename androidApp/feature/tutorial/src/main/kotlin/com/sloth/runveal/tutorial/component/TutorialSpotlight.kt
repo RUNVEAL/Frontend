@@ -17,9 +17,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
+import com.sloth.runveal.designsystem.theme.RunvealTheme
 import kotlin.math.roundToInt
 
 /** 강조 대상 이름 — [TutorialBoundsScope.measure]와 [TutorialSpotlight]가 같은 문자열을 써야 한다. */
@@ -28,6 +30,7 @@ object TutorialAnchors {
     const val SUMMARY = "summary"
     const val DONG_SEGMENT = "dongSegment"
     const val RECOMMEND = "recommend"
+    const val COURSE_CARD = "courseCard"
 }
 
 /**
@@ -64,6 +67,8 @@ class TutorialBoundsScope internal constructor(boxScope: BoxScope) : BoxScope by
  * **다시 그릴 게 없는데 두 번째 copy를 올리면 화면 전체가 스크림 위로 올라와 어두워진 효과가
  * 사라진다.**
  *
+ * @param ringShape 링 모양. 주지 않으면 `radius/full`(원·알약)이다 — 대상이 라운드 사각이면
+ *   (TU_03의 코스 카드) 그 모양을 그대로 넘긴다.
  * @param bubbleTarget 말풍선이 가리킬 자리를 좌표로 직접 줄 때(TU_06처럼 대상이 UI 요소가 아니라
  *   지도 위 한 점일 때). 주지 않으면 [bubbleKey]로 잰 사각형을 쓴다.
  */
@@ -73,6 +78,7 @@ fun TutorialSpotlight(
     scrim: Boolean = true,
     highlightKeys: List<String> = emptyList(),
     ringKey: String? = null,
+    ringShape: Shape? = null,
     bubbleText: String? = null,
     bubbleKey: String? = null,
     bubbleTailEdge: TutorialBubbleTailEdge = TutorialBubbleTailEdge.Bottom,
@@ -105,9 +111,11 @@ fun TutorialSpotlight(
         }
 
         ringKey?.let { scope[it] }?.let { target ->
-            // 링은 대상 크기 그대로다 — 코스 만들기는 원(52x52), 토글 세그먼트는 알약(84x40).
+            // 링은 대상 크기 그대로다 — 코스 만들기는 원(52x52), 토글 세그먼트는 알약(84x40),
+            // 코스 카드는 라운드 사각(240x108).
             val ringSize = with(density) { target.size.toDpSize() }
             TutorialHighlightRing(
+                shape = ringShape ?: RunvealTheme.shapes.full,
                 modifier = Modifier
                     .offset { IntOffset(target.left.roundToInt(), target.top.roundToInt()) }
                     .size(ringSize.width, ringSize.height),

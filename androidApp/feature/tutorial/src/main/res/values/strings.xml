@@ -26,6 +26,19 @@
     <string name="tutorial_make_course_distance">5km</string>
     <string name="tutorial_bubble_make_course">안 가본 길 위주로\n5km 코스를 추천받아 보세요</string>
 
+    <!-- TU_03 추천 코스 결과. 앱의 결과 화면(B1)과 같은 문구·같은 조건이다. -->
+    <string name="tutorial_course_recommend_title">추천 코스</string>
+    <!-- %1$s 는 코스 id("A"/"B"/"C") — 앱 결과 화면의 "코스 %1$s"와 같은 조합이다. -->
+    <string name="tutorial_course_name">코스 %1$s</string>
+    <string name="tutorial_course_tag_park">공원</string>
+    <string name="tutorial_course_tag_riverside">하천길</string>
+    <!-- 카드 수치의 단위 — 앱 결과 화면(CourseRecommendResultViewModel)이 쓰는 것과 같은 글자다. -->
+    <string name="tutorial_course_unit_km">km</string>
+    <string name="tutorial_course_unit_minute">분</string>
+    <string name="tutorial_course_unit_meter">m</string>
+    <string name="tutorial_my_location_content_description">내 위치</string>
+    <string name="tutorial_bubble_course_recommend">새 길로만 된 5.2km 코스예요\n코스 A로 바로 달려볼까요?</string>
+
     <string name="tutorial_bubble_running_start">화면을 터치해\n직접 만든 코스를 보며 달려보세요</string>
     <string name="tutorial_bubble_running_done">오늘 달린 새로운 길은\n노란색으로 표시돼요</string>
     <string name="tutorial_bubble_explore_rate">달린 길이 늘어날수록\n동네가 점점 더 밝아져요</string>

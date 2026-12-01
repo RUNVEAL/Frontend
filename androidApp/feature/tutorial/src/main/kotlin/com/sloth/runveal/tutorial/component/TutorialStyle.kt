@@ -46,6 +46,14 @@ object TutorialStyle {
     val homeBottomLift = 40.dp
     val makeCoursePanelLift = 54.dp
 
+    /**
+     * TU_03 코스 카드 줄을 들어올리는 높이 — [makeCoursePanelLift]와 같은 이유다.
+     *
+     * 시안 값(360x800, 내비게이션 바 24): 카드 위끝 599 · 아래끝 707. 앱에서 카드가 보이는 아래끝은
+     * `800 - 24(내비바) - 16(줄의 위아래 여백)` = 760이므로 **53** 위다.
+     */
+    val courseCardsLift = 53.dp
+
     /** TU_06 — 첫 그림을 그대로 두고 기다리는 시간. 시안이 적어 둔 유일한 시간 값이다. */
     const val EXPLORE_START_HOLD_MILLIS = 600L
 

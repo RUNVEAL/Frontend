@@ -80,8 +80,9 @@ fun TutorialStepContent(
         // TU_02 — 코스 만들기 패널에서 "경로 추천 받기"를 가리킨다.
         TutorialStep.MakeCourse -> TutorialMakeCourseStage(onTap = onTap, modifier = modifier)
 
-        TutorialStep.CourseRecommend,
-        TutorialStep.Running,
-        -> Unit
+        // TU_03 — 추천 결과 세 장 중 "코스 A" 카드를 가리킨다.
+        TutorialStep.CourseRecommend -> TutorialCourseRecommendStage(onTap = onTap, modifier = modifier)
+
+        TutorialStep.Running -> Unit
     }
 }

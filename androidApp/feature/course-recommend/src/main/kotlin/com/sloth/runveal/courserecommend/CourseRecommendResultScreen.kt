@@ -61,6 +61,7 @@ import com.sloth.runveal.core.map.MapLayers
 import com.sloth.runveal.core.map.MapPin
 import com.sloth.runveal.core.map.RecommendedRoute
 import com.sloth.runveal.core.map.buildRecommendedRouteGeoJson
+import com.sloth.runveal.courserecommend.component.CourseSettingsSummaryRow
 import com.sloth.runveal.courserecommend.component.FilterBottomSheet
 import com.sloth.runveal.courserecommend.contract.CourseRecommendResultIntent
 import com.sloth.runveal.courserecommend.contract.CourseRecommendResultState
@@ -74,11 +75,6 @@ import com.sloth.runveal.designsystem.component.button.RunvealButtonGroup
 import com.sloth.runveal.designsystem.component.button.RunvealButtonGroupSingle
 import com.sloth.runveal.designsystem.component.button.RunvealButtonSize
 import com.sloth.runveal.designsystem.component.button.RunvealButtonStyle
-import com.sloth.runveal.designsystem.component.input.RunvealChipCondition
-import com.sloth.runveal.designsystem.component.input.RunvealChipConditionIcon
-import com.sloth.runveal.designsystem.component.input.RunvealChipConditionUsage
-import com.sloth.runveal.designsystem.component.input.RunvealChipDropdown
-import com.sloth.runveal.designsystem.component.input.RunvealChipDropdownUsage
 import com.sloth.runveal.designsystem.component.list.RunvealCourseCard
 import com.sloth.runveal.designsystem.component.list.RunvealCourseCardState
 import com.sloth.runveal.designsystem.component.list.RunvealEmptyState
@@ -229,8 +225,10 @@ fun CourseRecommendResultScreen(
             // 결과가 없을 땐 칩을 숨긴다(시안 B1-1) — 보여 줄 코스가 없는데 조건만 떠 있으면 설명과
             // "조건 다시 설정하기" 버튼이 하는 말과 겹친다.
             if (readyState != null && readyState.emptyMessage == null) {
-                SettingsSummaryRow(
-                    settings = readyState.settings,
+                CourseSettingsSummaryRow(
+                    distanceLabel = readyState.settings.distanceLabel,
+                    avoidVisitedPreferred = readyState.settings.avoidVisitedPreferred,
+                    selectedFilterCount = readyState.settings.selectedFilterCount,
                     onSettingsClick = { viewModel.onIntent(CourseRecommendResultIntent.OpenFilterSheet) },
                     // 칩이 보이는 아래 끝을 잰다 — padding **뒤**에 달아야 투명한 여백이 아니라
                     // 칩이 그려지는 영역의 끝이 나온다.
@@ -351,41 +349,6 @@ fun CourseRecommendResultScreen(
 
     readyState?.filterDraft?.let { draft ->
         FilterSheet(draft = draft, onIntent = viewModel::onIntent)
-    }
-}
-
-/** B0에서 고른 거리·안 가본 길 우선·필터를 그대로 보여주는 요약 칩 — 코스 만들기 바텀 패널과 같은
- * 칩이지만 지도 위에 바로 떠서 글래스(OnMap) 스타일을 쓴다.
- *
- * 셋 중 아무거나 누르면 코스 조건 설정 시트가 열린다 — 어느 칩을 눌렀든 바꿀 수 있는 조건은 같다. */
-@Composable
-private fun SettingsSummaryRow(
-    settings: CourseRecommendSettings,
-    onSettingsClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space8)) {
-        RunvealChipDropdown(
-            label = settings.distanceLabel,
-            onClick = onSettingsClick,
-            usage = RunvealChipDropdownUsage.OnMap,
-        )
-        // 코스 만들기 패널과 같은 칩 세 개를 **항상** 보여준다 — 켠 것만 남기면 "안 가본 길 우선을
-        // 끄고 추천받은 건지, 애초에 안 보여준 건지"를 결과 화면에서 알 수 없다.
-        RunvealChipCondition(
-            checked = settings.avoidVisitedPreferred,
-            onCheckedChange = { onSettingsClick() },
-            label = stringResource(R.string.course_recommend_result_avoid_visited_label),
-            usage = RunvealChipConditionUsage.OnMap,
-        )
-        RunvealChipCondition(
-            checked = settings.selectedFilterCount > 0,
-            onCheckedChange = { onSettingsClick() },
-            icon = RunvealChipConditionIcon.Filter,
-            // 고른 필터가 없으면 아이콘만 — 코스 만들기 패널과 같은 규칙이다.
-            label = settings.selectedFilterCount.takeIf { it > 0 }?.toString(),
-            usage = RunvealChipConditionUsage.OnMap,
-        )
     }
 }
 
