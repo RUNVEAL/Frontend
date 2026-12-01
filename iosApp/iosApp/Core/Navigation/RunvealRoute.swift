@@ -3,8 +3,14 @@ import Foundation
 /// 앱 최상위 목적지 — Android `RunVealRoute.Main` / `RunVealRoute.Home`.
 enum RunvealAppRoute: Hashable {
     case splash
-    /// 첫 실행에 한 번만 — 끝내거나 건너뛰면 "봤다"로 적히고 다음부터는 스플래시가 바로 홈으로 보낸다.
+    /// 첫 실행에 한 번만 — 끝내거나 건너뛰면 "봤다"로 적히고 다음부터는 스플래시가 튜토리얼로 보낸다.
     case onboarding
+    /// 온보딩 **직후** 한 번만 보여주는 7단계 가이드.
+    ///
+    /// 온보딩과 달리 **중간에 앱을 죽여도 다음 실행에 다시 뜬다** — 끝까지 보거나 "건너뛰기"를
+    /// 눌러야 "봤다"로 적힌다(2026-11-30 사용자 확정). 그래서 스플래시 분기가 셋이다:
+    /// 온보딩 X → [onboarding], 온보딩 O·튜토리얼 X → [tutorial], 둘 다 O → [home].
+    case tutorial
     case home
 }
 

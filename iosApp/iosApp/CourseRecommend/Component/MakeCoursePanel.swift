@@ -18,6 +18,13 @@ struct MakeCoursePanel: View {
     /// 주면 패널 우측 상단 바로 위에 "내 위치" 아이콘 버튼이 떠 있는 형태로 추가된다(Android와 같다).
     /// 기본값이 있는 프로퍼티는 **맨 뒤**에 둔다 — memberwise init 인자 순서가 선언 순서라서다.
     var onMyLocationClick: (() -> Void)?
+    /// "경로 추천 받기" 버튼 **뒤에** 깔 뷰 — 튜토리얼이 그 버튼의 화면 위 위치를 재는 데만 쓴다
+    /// (Android `MakeCoursePanel`의 `recommendModifier`에 해당한다).
+    ///
+    /// `.background`라 버튼의 눌림·히트 테스트에 끼어들지 않고, 기본이 nil이라 코스 만들기 화면
+    /// 동작은 그대로다. 재는 쪽이 버튼의 사각형을 알려면 **패널 안에서** 재야 한다 — 바깥에서는
+    /// 버튼이 패널 안 어디에 서는지 알 수 없다.
+    var recommendBackground: AnyView?
 
     var body: some View {
         let colors = RunvealTheme.colors
@@ -87,6 +94,8 @@ struct MakeCoursePanel: View {
                 fillWidth: true,
                 onClick: onRecommendClick
             )
+            // **패딩보다 먼저** 건다 — 재는 쪽이 원하는 건 버튼의 사각형이지 그 위 여백까지가 아니다.
+            .background { if let recommendBackground { recommendBackground } }
             // 칩 줄과 버튼 사이는 예전처럼 16 — 칩에는 Row 같은 내부 여백이 없다.
             .padding(.top, RunvealSpacing.space16)
         }

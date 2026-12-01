@@ -55,6 +55,8 @@ final class RunvealMapState: ObservableObject {
     /// [moveTo]가 마지막으로 넘긴 목표 자리와 줌.
     @Published private(set) var moveToCenter: LatLon?
     @Published private(set) var moveToZoom: Double?
+    /// 그 이동을 애니메이션으로 할지 — [moveTo]의 `animated` 참고.
+    @Published private(set) var moveToAnimated: Bool = true
     @Published private(set) var moveToRequestId: Int = 0
 
     /// 지도 위에 그릴 핀. 하위 화면(예: 출발/도착 선택)이 쓰고 지운다.
@@ -92,6 +94,9 @@ final class RunvealMapState: ObservableObject {
     @Published private(set) var boundsFocusHorizontalPadding: CGFloat = RunvealMapState.boundsFocusPadding
     @Published private(set) var boundsFocusTopPadding: CGFloat = RunvealMapState.boundsFocusPadding
     @Published private(set) var boundsFocusBottomPadding: CGFloat = RunvealMapState.boundsFocusPadding
+
+    /// 그 맞춤을 애니메이션으로 할지 — [focusOnBounds]의 `animated` 참고.
+    @Published private(set) var boundsFocusAnimated: Bool = true
 
     /// [recenterRequestId]와 같은 one-shot 커맨드 패턴.
     @Published private(set) var boundsFocusRequestId: Int = 0
@@ -244,10 +249,14 @@ final class RunvealMapState: ObservableObject {
      범위를 꽉 채우지 않아서 "그 동이 가운데 오되 줌아웃 상태 유지"가 된다(앱 시작 포커싱).
 
      - Parameter zoom: nil이면 지금 줌을 유지한다.
+     - Parameter animated: `false`면 **그 자리에 꽂는다**. 화면이 어두워진 사이에 카메라를 옮겨 두는
+       자리(튜토리얼 단계 전환)에서 쓴다 — 애니메이션은 페이드 인보다 길어서 밝아진 뒤까지 지도가
+       혼자 날아가는 게 보인다(Android가 실측하고 되돌린 자리다).
      */
-    func moveTo(center: LatLon, zoom: Double? = nil) {
+    func moveTo(center: LatLon, zoom: Double? = nil, animated: Bool = true) {
         moveToCenter = center
         moveToZoom = zoom
+        moveToAnimated = animated
         moveToRequestId += 1
     }
 
@@ -305,17 +314,20 @@ final class RunvealMapState: ObservableObject {
     ///
     /// 여백은 **화면 가장자리에서 얼마나 떨어뜨릴지**다. 지도 위에 앱바·칩 줄·하단 카드가 얹히는
     /// 화면은 그 높이를 더해서 넘겨야 경로가 그 UI 뒤로 숨지 않는다.
+    /// - Parameter animated: `false`면 그 범위에 **꽂는다**([moveTo]의 같은 인자 참고).
     func focusOnBounds(
         points: [LatLon],
         horizontalPadding: CGFloat = RunvealMapState.boundsFocusPadding,
         topPadding: CGFloat = RunvealMapState.boundsFocusPadding,
-        bottomPadding: CGFloat = RunvealMapState.boundsFocusPadding
+        bottomPadding: CGFloat = RunvealMapState.boundsFocusPadding,
+        animated: Bool = true
     ) {
         guard points.count >= 2 else { return }
         boundsFocusPoints = points
         boundsFocusHorizontalPadding = horizontalPadding
         boundsFocusTopPadding = topPadding
         boundsFocusBottomPadding = bottomPadding
+        boundsFocusAnimated = animated
         boundsFocusRequestId += 1
     }
 }

@@ -221,6 +221,19 @@ class DongOverlayQuery internal constructor(
  */
 private const val MY_DONG_LABEL = "내 동네"
 
+/**
+ * 동 라벨 레이어의 기본 글자 크기 — Swift `DongOverlayLayer.labelSize`와 **같은 값이어야 한다.**
+ *
+ * 섹션 배수(`scaleName` 등)가 이 값을 기준으로 계산되므로, 레이어 쪽을 바꾸면 여기도 바꿔야
+ * 메인 라벨이 시안 크기로 나온다. Android 라벨 레이어도 기본이 11이라 같은 배수를 쓴다.
+ */
+private const val BASE_LABEL_SIZE = 11.0
+
+/** 메인 라벨(시안 TU_05·TU_06의 가운데 큰 라벨) 섹션 크기 — 이름 / 숫자 / `%`. */
+private const val MAIN_LABEL_NAME_SIZE = 14.0
+private const val MAIN_LABEL_NUM_SIZE = 32.0
+private const val MAIN_LABEL_UNIT_SIZE = 20.0
+
 object IosDongOverlayBuilder {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -282,6 +295,59 @@ object IosDongOverlayBuilder {
                 percents = dongPercents,
                 walkedLengths = walkedLengthsByDong,
                 totalLengths = totalLengthsByDong,
+                names = dongNames,
+            ),
+            boundarySourceKey = boundarySourceKey,
+        )
+    }
+
+    /**
+     * **동 레이어만** 만든다 — 튜토리얼(TU_06·TU_07)이 번들 경계 `tutorial_dong.geojson`으로 쓴다.
+     *
+     * [build]와 갈리는 점 둘.
+     *
+     * 1. **시군구·시도를 만들지 않는다.** 그 둘은 전국 경계 원본을 파싱해야 해서 몇 초가 걸리는데,
+     *    튜토리얼은 동네 단위 줌에서 **동 경계만** 보여 주고 탐험률 단계마다 다시 만든다
+     *    (TU_06은 네 번). 만들어도 쓰지 않는 걸 네 번 만들 이유가 없다. 레이어는 빈
+     *    FeatureCollection을 받아 아무것도 그리지 않는다.
+     * 2. **메인 라벨을 켠다**([buildDongLabelGeoJson]의 `mainLabelEnabled`). 시안 TU_05·TU_06의
+     *    가운데 큰 라벨이 그것이고, 홈 지도는 켜지 않는다.
+     *
+     * 분자·분모([DongOverlayQuery]의 walked/total)는 비운다 — 튜토리얼 헤더의 "N km"는 화면이
+     * 고정값으로 직접 넘기므로(`TutorialExploreStage.cumulativeKm`) 오버레이에서 읽지 않는다.
+     *
+     * **suspend가 아니다.** 이 경계는 25개 동 271정점 9KB라 파싱이 순식간이다 — [build]처럼
+     * 전국을 읽는 자리가 아니어서 스레드를 옮길 이유가 없다.
+     */
+    fun buildDongOnly(
+        dongBoundaryGeoJson: String,
+        dongPercents: Map<String, Int>,
+        boundarySourceKey: String,
+    ): DongOverlayGeoJsonBundle {
+        val dongParts = DongBoundaryParser.parsePolygonParts(dongBoundaryGeoJson)
+        val dongNames = DongBoundaryParser.parse(dongBoundaryGeoJson)
+            .associate { it.admCd2 to it.name }
+        val empty = emptyFeatureCollection()
+
+        return DongOverlayGeoJsonBundle(
+            dongFillGeoJson = buildFillGeoJson(dongBoundaryGeoJson, dongPercents),
+            dongLineGeoJson = buildLineGeoJson(dongParts, dongPercents),
+            dongLabelGeoJson = buildDongLabelGeoJson(
+                partsByCode = dongParts,
+                namesByCode = dongNames,
+                percents = dongPercents,
+                mainLabelEnabled = true,
+            ),
+            sigunguLineGeoJson = empty,
+            sigunguLabelGeoJson = empty,
+            sidoLineGeoJson = empty,
+            sidoLabelGeoJson = empty,
+            query = DongOverlayQuery(
+                partsByAdmCd2 = dongParts,
+                levelByAdmCd2 = dongParts.keys.associateWith { levelOf(dongPercents[it] ?: 0) },
+                percents = dongPercents,
+                walkedLengths = emptyMap(),
+                totalLengths = emptyMap(),
                 names = dongNames,
             ),
             boundarySourceKey = boundarySourceKey,
@@ -356,6 +422,7 @@ object IosDongOverlayBuilder {
         partsByCode: Map<String, List<DongPolygonPart>>,
         namesByCode: Map<String, String>,
         percents: Map<String, Int>,
+        mainLabelEnabled: Boolean = false,
     ): String {
         // "내 동네"를 붙일 동 — 홈 패널 꼬리표와 **같은 기준**(`DongExploreRate.topDongCode`)이라
         // 지도와 패널이 같은 동을 가리킨다. `percents`는 0%인 동을 담지 않으므로 **기록이 없으면
@@ -373,16 +440,14 @@ object IosDongOverlayBuilder {
                 // 라벨끼리 겹칠 때 탐험률 높은 쪽을 살리는 데 쓴다(라벨 레이어의 symbolSortKey).
                 // 표시용 `percentValue`는 문자열이라 계산에 못 쓴다.
                 put("percent", percent)
-                // 본문 두 줄 — 이름 / 퍼센트. **색이 같아서** 한 문자열로 묶어 둔다.
+                // 라벨은 **섹션 넷**으로 나눠 보낸다 — 이름 / 숫자 / `%` / 꼬리표.
                 //
-                // 예전 주석은 "iOS는 `Expression.format`을 쓸 수 없어 한 문자열만 넣는다"고 적혀
-                // 있었는데 **틀렸다.** MapLibre iOS 6.x에는 `MLNAttributedExpression`이 있어 섹션마다
-                // 색·크기를 줄 수 있다. 꼬리표 색을 맞추려고 확인하면서 드러났다.
-                //
-                // **크기는 아직 섹션별로 주지 않는다** — Android는 퍼센트만 14를 주는데 iOS는 셋 다
-                // 레이어 기본 11이다(사양에 없어 범위에서 뺐다). 이제 **줄 수 있는 자리**가 됐으니
-                // 맞추려면 이 문자열을 이름/퍼센트로 쪼개고 섹션을 늘리면 된다.
-                put("label", name + "\n" + percent + "%")
+                // 쪼개는 이유는 **섹션마다 크기·색을 달리 줘야** 해서다. MapLibre iOS 6.x의
+                // `MLNAttributedExpression`이 그걸 해 준다(예전 주석의 "iOS는 `format`을 못 쓴다"는
+                // 틀린 서술이었다). 줄바꿈까지 여기 넣어 둬서 Swift는 문자열을 만지지 않는다.
+                put("labelName", name + "\n")
+                put("labelNum", percent.toString())
+                put("labelUnit", "%")
                 // 세 번째 줄 — **색이 본문과 달라서**(`text/tertiary`) 같은 문자열에 못 섞는다.
                 // Swift가 이 속성을 **별도 섹션**으로 받아 색만 다르게 그린다
                 // (`MapExpressions.dongLabelText`). 줄바꿈까지 여기 넣어 둬서 Swift는 문자열을
@@ -391,6 +456,17 @@ object IosDongOverlayBuilder {
                 // 문구를 Swift `TabHomeStrings`에서 못 가져온다 — GeoJSON에 미리 구워 넣는 값이라
                 // 지도 레이어가 그릴 때는 이미 결정돼 있어야 한다(Android도 `format`에 직접 쓴다).
                 put("labelTag", if (code == topCode) "\n" + MY_DONG_LABEL else "")
+                // **섹션별 글자 크기 배수.** 레이어 기본 크기([BASE_LABEL_SIZE])에 곱해진다 —
+                // Android 라벨 레이어도 기본이 11이라 같은 배수가 양쪽에서 같은 결과를 낸다.
+                //
+                // 평소에는 전부 1.0이고, **튜토리얼처럼 [mainLabelEnabled]를 켠 자리에서만** 최고
+                // 동이 "메인 라벨"로 커진다(시안: 이름 14 / 숫자 32 / `%` 20 / 꼬리표 11). 홈 지도는
+                // 켜지 않으므로 **지금 보이는 모양이 그대로다** — 일반 라벨 크기를 양쪽이 맞출지는
+                // 아직 안 정해진 사안이라 여기서 바꾸지 않는다.
+                val main = mainLabelEnabled && code == topCode
+                put("scaleName", if (main) MAIN_LABEL_NAME_SIZE / BASE_LABEL_SIZE else 1.0)
+                put("scaleNum", if (main) MAIN_LABEL_NUM_SIZE / BASE_LABEL_SIZE else 1.0)
+                put("scaleUnit", if (main) MAIN_LABEL_UNIT_SIZE / BASE_LABEL_SIZE else 1.0)
             }
         }
         return featureCollection(features)

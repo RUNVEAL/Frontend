@@ -1,0 +1,254 @@
+import SwiftUI
+
+/**
+ **`Tutorial/` 폴더 공통 규칙과 상수** — 글자 높이 보정, 앱 토큰과 다른 값, 재생 타이밍이
+ 여기 모여 있다. 컴포넌트마다 흩뿌리지 않는다.
+
+ **`Tutorial/` 폴더 규칙 — 이 폴더의 텍스트는 시안 lineHeight를 국소 보정한다.**
+
+ iOS `runvealTextStyle()`은 글꼴과 자간만 적용하고 **토큰의 `lineHeight`를 버린다.** Android는
+ `lineHeight` + `lineHeightStyle`까지 주므로, 같은 코드 값이 **양쪽에서 다른 높이**로 보인다.
+ 보통은 화면마다 눈대중으로 맞춰 왔지만 튜토리얼은 **첫 실행 화면**이라 그 차이가 가장 먼저
+ 눈에 띄고, 전부 새로 만드는 코드라 보정 범위가 이 폴더 안에 머문다. 그래서 여기서는
+ **시안 수치 그대로** 나오게 메운다(2026-11-30 결정). Android는 보정하지 않는다 — 원래 맞는다.
+
+ ⚠ **디자인시스템이 `runvealTextStyle`에서 lineHeight를 적용하게 되면 이 폴더의 보정을 전부
+ 빼야 한다.** 안 빼면 양쪽에서 더해져 튜토리얼 글상자만 커진다. 보정은 `tutorialLineHeight(_:)`
+ 한 곳을 지나가므로, 그때 **이 파일을 지우고 호출부를 걷어내면** 끝난다.
+
+ ---
+ **왜 `lineSpacing`만으로는 모자란가.** Figma의 줄 상자는 남는 높이(= lineHeight − 글꼴 자연
+ 줄높이)를 글자 **위아래로 절반씩** 나눠 갖는다. SwiftUI `.lineSpacing`은 줄과 줄 **사이**에만
+ 넣어서, 첫 줄 위와 마지막 줄 아래가 비어 있다. 그 절반씩을 여백으로 되돌려야 시안 높이가 된다.
+ */
+enum TutorialTextMetrics {
+
+    /// 한 타이포 토큰의 "시안 lineHeight"와 "글꼴 자연 줄높이" 한 쌍.
+    struct LineHeight {
+        /// 토큰에 적힌 값(`RunvealTypography`).
+        let design: CGFloat
+        /**
+         글꼴 파일에서 잰 값 — `(hhea.ascent + |hhea.descent| + lineGap) / unitsPerEm × 글자 크기`.
+
+         **추정이 아니라 실측이다.** 토큰이 SwiftUI `Font`만 들고 있어 코드에서 메트릭을 꺼낼 수
+         없으므로(글꼴 이름·크기가 없다) 여기에 적어 둔다. 토큰의 글꼴이나 크기가 바뀌면 이 값도
+         다시 재야 한다.
+         */
+        let natural: CGFloat
+
+        /// 줄과 줄 사이에 넣을 양.
+        var gap: CGFloat { design - natural }
+        /// 첫 줄 위·마지막 줄 아래에 되돌릴 양.
+        var halfLeading: CGFloat { gap / 2 }
+    }
+
+    /// `heading3` — Pretendard SemiBold 18pt, 자연 21.48 / 시안 24.
+    static let heading3 = LineHeight(design: 24, natural: 21.48)
+    /// `bodyMRegular` — Pretendard Regular 14pt, 자연 16.71 / 시안 20.
+    static let bodyMRegular = LineHeight(design: 20, natural: 16.71)
+}
+
+extension View {
+    /// 시안 lineHeight만큼 줄 높이를 메운다 — `Tutorial/` 안에서만 쓴다(위 규칙 참고).
+    func tutorialLineHeight(_ metrics: TutorialTextMetrics.LineHeight) -> some View {
+        lineSpacing(metrics.gap)
+            .padding(.vertical, metrics.halfLeading)
+    }
+}
+
+/**
+ 하단 "튜토리얼 건너뛰기" 줄을 받치는 띠 — 시안 `Tutorial btn`의 `Rectangle 161123863`
+ (`3072:34523`), **360x76**.
+
+ **단색이 아니라 위가 투명으로 빠지는 띠다**(양쪽 구현이 단색으로 들어가 있었다 — 2026-12-01에
+ 시안을 다시 읽고 고쳤다). 색은 **#0E0E0E 하나**이고 **알파만** 0 → 1로 간다: 위에서 [fadeHeight]
+ 만큼이 페이드 구간이고 아래 [solidHeight]는 단색이다.
+
+ **띠는 홈 인디케이터 영역 위에 붙는다**(시안에서 띠가 `y 700~776`, 그 아래 `_Basic/Navigation Bar`가
+ `776~800`). 그 인디케이터 영역도 **같은 단색**으로 이어 붙인다 — 시안의 그 인스턴스가 투명이
+ 아니라 `neutral/900` 배경을 쥐고 있다. iOS는 기기마다 높이가 다르니 수치를 박지 않고 **safe area
+ 아래로 늘려서** 채운다.
+ */
+enum TutorialBottomBand {
+    /// 시안 76 — 그 아래끝이 safe area 아래끝이다.
+    static let height: CGFloat = 76
+    /// 투명 → 불투명으로 넘어가는 구간. 시안 **32.6%** = 76 x 0.326 ≈ 24.8.
+    static let fadeHeight: CGFloat = 24.8
+    /// 나머지는 단색이다.
+    static var solidHeight: CGFloat { height - fadeHeight }
+}
+
+/**
+ 단계 전환 길이 — **초 단위**다(SwiftUI 애니메이션과 `Task.sleep` 둘 다 이 값을 쓴다).
+
+ 사용자가 "화면 전환이 뚝뚝 끊긴다"고 해서 넣었다(2026-12-01). 양쪽이 같은 길이·같은 순서를 쓴다.
+
+ **단계 전환은 크로스페이드가 아니라 `어둡게 → 교체 → 밝게`다.**
+
+ **지도가 하나뿐이어서다**(`TutorialScreen.mapState`). 무대 UI는 두 벌을 겹쳐 그릴 수 있지만
+ 지도는 한 대뿐이라 **두 단계의 카메라·레이어를 동시에 보여 줄 수 없다** — 크로스페이드로 UI만
+ 섞으면 그 밑에서 지도가 혼자 튀어 오히려 더 끊겨 보인다. 어두운 구간은 **카메라 이동과
+ 레이어·오버레이 교체를 묻는 자리**다(무대가 뜨는 순간이 그 지점이다).
+
+ ⚠ 처음에는 "크로스페이드하면 MapLibre 뷰가 둘 살아 있다"가 이유였는데, 그때는 무대마다 지도를
+ 따로 만들고 있었다. **단계마다 지도를 새로 만드는 게 바로 전환을 끊는 원인이어서**(Android 실측:
+ 첫 전체 렌더까지 480~940ms, 전환 구간 프레임 102·164·87·51·62ms 대 평소 18~20ms, GPU는 전부
+ 12ms 이하 = 전부 CPU/메인 스레드) 소유권을 화면으로 올렸고, 이유도 위와 같이 바뀌었다.
+
+ **가운데에서 깜깜해지지 않는다.** 무대를 0까지 내리지 않고 [stageFadeFloor]까지만 내린다.
+ 화면 배경이 `bg/canvas`(= `neutral900`, **#0E0E0E**)이고 스크림도 같은 #0E0E0E 40%라,
+ 무대를 60%로 내린 그림은 **40% 스크림을 덮은 것과 수학적으로 같다**. 검은 화면이 한 번 스치면
+ 전환이 더 끊겨 보인다.
+ */
+enum TutorialTransition {
+    /// 단계 전환 한쪽 — 어둡게 150ms, 교체, 밝게 150ms.
+    static let stageFade: TimeInterval = 0.15
+
+    /// 전환 중 무대가 내려가는 바닥 — 스크림(40%)과 같은 밝기다(위 설명 참고).
+    static let stageFadeFloor: Double = 0.6
+
+    /// 무대가 자리 잡은 뒤 말풍선·링이 붙기까지 — "무대가 먼저 서고 설명이 따라붙는" 순서를 만든다.
+    static let overlayDelay: TimeInterval = 0.1
+    /// 그 말풍선·링의 페이드 인.
+    static let overlayFade: TimeInterval = 0.15
+
+    /// 한 무대 안에서 말풍선 문구가 갈릴 때(TU_04 ① → ②) — 글자만 툭 바뀌면 튄다.
+    static let bubbleSwapFade: TimeInterval = 0.15
+}
+
+extension View {
+    /// 무대가 자리 잡은 뒤 **조금 늦게** 붙는 설명에 건다 — 말풍선·강조 링·마무리 카드.
+    ///
+    /// 단계가 바뀌면 이 뷰도 새로 생기므로 `.task`가 **단계마다 한 번** 돈다.
+    func tutorialOverlayFade() -> some View {
+        modifier(TutorialOverlayFadeModifier())
+    }
+}
+
+private struct TutorialOverlayFadeModifier: ViewModifier {
+    @State private var shown = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .task {
+                try? await Task.sleep(for: .seconds(TutorialTransition.overlayDelay))
+                withAnimation(.easeIn(duration: TutorialTransition.overlayFade)) { shown = true }
+            }
+    }
+}
+
+/// 튜토리얼이 쓰는 값 중 **앱 토큰과 다른 것**들.
+enum TutorialStyle {
+
+    /**
+     강조할 때 화면을 덮는 어둠 — **40%**다.
+
+     ⚠ **`colors.bg.scrim`(60%)을 쓰면 안 된다.** 시안의 레이어 **이름이 `bg/scrim`이라 헷갈리는데
+     값은 `rgba(14,14,14,0.4)`**다(TU_01 `3072:34470`에서 확인). TU_03의 `map/dim`도 40%라
+     튜토리얼은 전부 40%로 본다. 토큰을 그대로 쓰면 지도가 필요 이상으로 어두워져, 강조 대상만
+     밝게 떠오르는 대비가 약해진다.
+
+     색은 같은 `#0E0E0E`라 농도만 다르다.
+     */
+    static let scrim = Color(red: 14.0 / 255, green: 14.0 / 255, blue: 14.0 / 255, opacity: 0.4)
+
+    /**
+     말풍선 꼬리 끝과 가리키는 대상 사이의 틈 — **시안 18 = 꼬리 9 + 틈 9**다.
+
+     `TutorialSpotlight`(잰 사각형을 가리키는 단계)와 `TutorialRunningStage`(지도 위 마커를
+     가리키는 단계)가 같은 값을 써야 해서 여기 둔다 — 둘이 따로 들고 있으면 조용히 갈린다.
+     */
+    static let bubbleTailGap: CGFloat = 9
+}
+
+/**
+ 한 단계 안에서 컷이 자동 재생되는 자리(`Running`·`ExploreRate`)의 타이밍 — Android와 같은 값이다.
+
+ **시안에 있는 시간 값은 시작 대기 600ms 하나뿐이다.** 단계 간격 800ms는 Android가 정했다 —
+ 말풍선을 읽는 동안 끝나면서 숫자가 튀지 않는 선이다. 탐험률 네 단계면 0.6 + 0.8x4 ≈ 3.8초다.
+ */
+enum TutorialTiming {
+    /// 화면이 뜨고 재생을 시작하기까지.
+    static let startDelay: Duration = .milliseconds(600)
+    /// 컷 하나가 머무는 시간 — 탐험률(`ExploreRate`) 네 단계용.
+    static let stepInterval: Duration = .milliseconds(800)
+
+    /**
+     러닝(`Running`) 경로가 자라는 연출 — **시안 8컷을 그대로 8단계로 쓰지 않는다.**
+
+     8컷은 **키프레임이지 재생 단위가 아니다.** 선이 자라는 건 연속 동작이라 여덟 번에 나눠 그리면
+     뚝뚝 끊겨 보인다. 그래서 같은 4초를 **40단계 x 100ms**로 쪼갠다 — 초당 10번이면 GeoJSON을
+     다시 먹여도 부담이 없고 눈에는 이어져 보인다. 코스가 139점이니 한 단계에 3~4점씩 늘어난다.
+
+     **말풍선 문구는 시안 컷을 따른다.** 8컷에 문구가 **둘뿐이고**(1컷 / 2~8컷) 2컷에서 한 번
+     바뀐다 — 시안의 말풍선 인스턴스 폭이 1컷만 218이고 2~8컷이 전부 154로 같아서 확인했다.
+     그래서 **40단계 중 5단계째**(= 8분의 1 지점)에서 문구를 바꾼다. 선은 매끄럽게 자라고 글자만
+     그 지점에서 교체된다.
+     */
+    static let runTotal: Duration = .milliseconds(4000)
+    static let runSteps = 40
+    static let runStepInterval: Duration = .milliseconds(100)
+    /// 말풍선 문구가 바뀌는 단계 — 시안 2컷에 해당한다.
+    static let runBubbleSwitchStep = runSteps / 8
+
+    /*
+     TU_04에는 **시작 대기가 없다** — 대신 **탭을 기다린다**(2026-12-01 사용자 결정).
+
+     처음엔 2초 자동 대기(`runStartHold`)를 뒀는데, 말풍선 ①이 "화면을 터치해"라고 **요구하는**
+     문구인데 안 눌러도 흘러가는 게 어긋났다. 지금은 ①을 띄운 채로 멈춰 있고 첫 탭이 성장을
+     시작한다(`TutorialPlayback.awaitingTap`). [startDelay]는 TU_06 몫으로 남는다 — 그쪽 시안은
+     시작 대기 0.6초를 적어 뒀고 말풍선이 터치를 요구하지 않는다.
+     */
+
+    /**
+     TU_04가 실제로 달리는 거리 — 코스 5.2km 전부가 아니라 **앞 500m**다.
+
+     4초에 5.2km를 지나가면 한 걸음에 반 화면씩 튄다. 하단 수치가 `0.00km / 0%`로 고정인 것과도
+     맞는다 — 이 단계가 가르치는 건 "달리면 금색으로 칠해진다" 하나다.
+
+     ⚠ **앱의 러닝 줌(`MapConfig.RECORDING_ZOOM`, 16.5)을 전제로 고른 값이다** — 그 줌에서 500m가
+     화면에 꽉 찬다. 더 넓은 줌으로 보면 같은 500m가 작아져 연출이 약해진다. TU_04가 그 줌으로
+     꽂는 이유는 `TutorialRunningStage`에 적어 뒀다.
+     */
+    static let runPreviewMeters: Double = 500
+}
+
+/*
+ 탐험률 연출 — **단계 전환(불연속)으로 간다. 크로스페이드가 아니다.**
+
+ 시안에 `--stage-N/map-current-opacity` / `map-next-opacity` 변수가 있어 두 장을 겹쳐 흐리게
+ 넘기는 연출로 읽히지만, **지금은 양쪽 다 단계 전환으로 맞춘다**(2026-12-01 결정).
+
+ 근거: **아무도 기기에서 이 장면을 본 적이 없다.** 네 단계를 0.8초 간격으로 넘길 때 끊겨 보일지는
+ 추측이고, 안 보일 수도 있는 문제에 소스·레이어를 두 세트 드는 건 선행 투자다. 데이터 쪽
+ (`TutorialExploreRates.stages`)은 **이미 크로스페이드를 지원한다** — `stages[i]`와 `stages[i+1]`을
+ 같이 쥘 수 있으므로, 기기에서 튀어 보이면 그때 소스를 하나 더 얹고 `fillOpacity`만 교차시키면
+ 된다. **지금 안 한다고 길이 막히지 않는다.**
+ */
+
+/**
+ 튜토리얼 무대에서 **하단 UI를 시안만큼 위로 올리는** 양.
+
+ 앱에는 "튜토리얼 건너뛰기"가 없어서 탭바·패널이 화면 바닥에 붙는다. 튜토리얼은 그 아래 한 줄이
+ 더 있어서, 그대로 두면 **건너뛰기 글자가 탭바·패널에 겹친다.** 시안이 각 화면에서 하단 UI를
+ 올려 둔 만큼 그대로 쓴다(360x800, 내비바 24 기준).
+
+ **두 값이 다른 건 디자이너가 손으로 놓아서**로 보인다. 하나로 통일하면 시안과 어긋나므로
+ **화면별 값을 그대로** 둔다(Android도 같다).
+ */
+enum TutorialBottomLift {
+    /// 홈 탭바(TU_01·05·06·07).
+    static let home: CGFloat = 40
+    /// 코스 만들기 패널(TU_02).
+    static let makeCoursePanel: CGFloat = 54
+
+    /**
+     TU_03 코스 카드 줄·TU_04 러닝 패널 — **시안이 이 두 화면의 값은 따로 적어 두지 않았다.**
+
+     둘 다 코스 만들기 패널과 같은 "화면 아래에 붙는 패널"이라 그 값을 그대로 쓴다. 지어내지
+     않으려고 이미 시안에서 읽은 값을 가리키는 쪽을 택했다 — 홈 40 ↔ 패널 54가 손으로 놓은
+     값이었으니, 이 두 화면의 시안 수치가 확인되면 각각으로 갈라 둔다.
+     */
+    static let bottomPanel: CGFloat = makeCoursePanel
+}
