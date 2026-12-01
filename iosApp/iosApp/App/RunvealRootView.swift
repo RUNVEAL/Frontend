@@ -17,7 +17,9 @@ struct RunvealRootView: View {
             case .tutorial:
                 TutorialScreen { navigator.replace(with: .home) }
             case .home:
-                RunvealHomeShell()
+                // MY 탭의 "튜토리얼 다시 보기"는 **이 층에서만** 할 수 있는 일이라 셸에 내려 준다
+                // (`RunvealHomeShell.onReplayTutorial` 참고). 끝나면 다시 `.home`으로 돌아온다.
+                RunvealHomeShell(onReplayTutorial: { navigator.replace(with: .tutorial) })
             }
 
             // 어느 화면에 있든 네트워크가 끊기면 그 위를 덮는다. 화면마다 붙이지 않고 여기 한 번만

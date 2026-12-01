@@ -5,6 +5,23 @@ import SwiftUI
 /// 코스 추천, 러닝 기록/결과)은 전부 이 아래에서 조립한다. 탭바 노출 규칙도 여기 한 곳에만 둔다.
 /// Android `HomeScreen`에 해당한다.
 struct RunvealHomeShell: View {
+    /**
+     MY 탭의 "튜토리얼 다시 보기" — **앱 최상위 라우트를 튜토리얼로 갈아 끼운다.**
+
+     셸이 자기 안에서 처리할 수 없어서 **인자로 받는다.** 앱 최상위 내비게이터
+     (`RunvealAppNavigator`)를 환경에 흘리면 한 줄로 끝나지만, 그러면 "누가 어느 층을 갈아 끼울 수
+     있는가"가 코드에서 안 보인다 — 이 저장소는 각 층이 자기 내비게이터만 들고 **명시적으로
+     내려 주는** 쪽을 택해 왔다(`MyScreen.onTermsItemClick`·`TutorialScreen.onFinished`가 그 모양).
+     MY가 루트를 통째로 바꾼다는 사실이 인자로 드러나는 게 이 경우엔 특히 낫다.
+
+     ⚠ **튜토리얼이 끝나면 홈 셸이 새로 만들어진다.** 루트가 `.home`으로 다시 갈리면서 이 뷰가
+     새 인스턴스가 되고, 그러면 `MLNMapView`도 새로 서서 첫 전체 렌더 비용(Android 실측 480~940ms)
+     이 한 번 든다 — "튜토리얼 다시 보기 뒤 홈이 잠깐 빈다"의 원인이 이것이다. 드물게 누르는
+     메뉴라 감수한다(2026-12-01 결정). 동 오버레이는 홀더에 캐시돼 있어 다시 만들지 않는다.
+     끝낸 뒤 MY 탭으로 돌려보내는 선택지는 **양쪽을 같게 두려고 지금 하지 않는다.**
+     */
+    let onReplayTutorial: () -> Void
+
     /// 홈 하단 패널이 탭바를 바깥에서 6만큼 감싼다(너비 = 탭바 + 좌우 6).
     private static let panelInnerInset: CGFloat = 6
 
@@ -221,7 +238,8 @@ struct RunvealHomeShell: View {
         case .my:
             MyScreen(
                 permissionState: permissionState,
-                onTermsItemClick: { item in navigator.push(.termsDetail(item: item)) }
+                onTermsItemClick: { item in navigator.push(.termsDetail(item: item)) },
+                onReplayTutorial: onReplayTutorial
             )
         }
     }
