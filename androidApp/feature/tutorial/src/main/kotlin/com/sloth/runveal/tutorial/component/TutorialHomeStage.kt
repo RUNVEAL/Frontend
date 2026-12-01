@@ -21,6 +21,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.sloth.runveal.core.map.DongOverlayGeoJson
 import com.sloth.runveal.core.map.LocalMapOverlayBottomInset
 import com.sloth.runveal.core.map.LocalMapState
+import com.sloth.runveal.core.map.MapLayerSpec
+import com.sloth.runveal.core.map.MapLayers
+import com.sloth.runveal.core.map.buildVisitedRoadGeoJson
 import com.sloth.runveal.designsystem.RunvealIcons
 import com.sloth.runveal.designsystem.component.map.RunvealMapMarker
 import com.sloth.runveal.designsystem.component.map.RunvealMapMarkerType
@@ -30,6 +33,7 @@ import com.sloth.runveal.designsystem.theme.RunvealTheme
 import com.sloth.runveal.dong.DongPolygonPart
 import com.sloth.runveal.feature.tutorial.R
 import com.sloth.runveal.map.LatLon
+import com.sloth.runveal.map.MapConfig
 import com.sloth.runveal.tabhome.component.ZoomedInMapOverlay
 
 /** 튜토리얼 지도는 **항상 같은 자리**를 본다 — 성수동. 사용자의 실제 위치·권한과 무관하다. */
@@ -83,6 +87,9 @@ fun TutorialHomeStage(
     /** 가운데 큰 라벨이 붙을 동. 홈에서는 지도 가운데 동이고, 튜토리얼에서는 늘 내 동네다. */
     mainDongCode: String? = null,
     mapZoom: Double = TUTORIAL_ROAD_ZOOM,
+    /** 지도에 금색으로 깔 "오늘 달린 길" — TU_05가 러닝을 끝내고 돌아온 자리라 코스 A 전체를 준다.
+     * 비어 있으면 아무것도 안 그리고 카메라도 [TUTORIAL_MAP_CENTER] 고정이다. */
+    runPath: List<LatLon> = emptyList(),
     scrim: Boolean = false,
     highlightKeys: List<String> = emptyList(),
     ringKey: String? = null,
@@ -100,7 +107,22 @@ fun TutorialHomeStage(
         dongGlowPolygonParts = dongGlowPolygonParts,
         mainDongCode = mainDongCode,
     )
-    LaunchedEffect(mapZoom) { mapState.moveTo(TUTORIAL_MAP_CENTER, mapZoom, animated = false) }
+    // 달린 길이 있으면 **그게 다 보이게** 맞춘다 — 코스 A는 성수동 중심에서 서쪽으로 1.2km
+    // 벗어나 있어서, 고정 카메라로 두면 화면 밖으로 나간다(실측). 없으면 늘 보던 자리 그대로.
+    LaunchedEffect(mapZoom, runPath) {
+        if (runPath.size >= 2) {
+            mapState.focusOnBounds(
+                points = runPath,
+                horizontalPadding = RunvealTheme.layout.marginScreen,
+                topPadding = TutorialStyle.homeRunPathTopPadding,
+                bottomPadding = TutorialStyle.homeRunPathBottomPadding,
+                // 어두운 동안 꽂는다 — 밝아진 뒤까지 날아가면 지도가 혼자 움직이는 게 보인다.
+                animated = false,
+            )
+        } else {
+            mapState.moveTo(TUTORIAL_MAP_CENTER, mapZoom, animated = false)
+        }
+    }
     val tabItems = tutorialTabItems()
 
     TutorialSpotlight(
@@ -117,6 +139,9 @@ fun TutorialHomeStage(
         // 안쪽 Box가 BoxScope를 덮어쓰므로 측정 수식어는 명시적 수신자로 부른다.
         val anchors = this
         if (measure) {
+            // 달린 길 — TU_04가 쓰던 것과 같은 레이어라 금색 + 글로우가 그대로 나온다. 에셋
+            // 좌표를 **그대로** 넘긴다(솎거나 단순화하면 도로에서 벗어난다).
+            MapLayers(MapLayerSpec(MapConfig.SOURCE_LIVE_RUN_NEW, buildVisitedRoadGeoJson(listOf(runPath))))
             // 현위치 점은 실제 위치가 아니라 시안 자리에 그린다 — 튜토리얼은 권한·GPS를 타지 않는다.
             // 두 번째 copy에는 안 그린다(강조 영역만 남기고 잘릴 뿐이다).
             RunvealMapMarker(

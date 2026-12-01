@@ -49,6 +49,16 @@ object TutorialStyle {
     /** 띠의 색 — `bg/canvas`와 같은 `color/neutral/900`이고 알파만 0→1로 움직인다. */
     val bottomScrimColor: Color = Color(0xFF0E0E0E)
 
+    /**
+     * TU_05 — 달린 코스를 화면에 담을 때 위아래로 비우는 높이. 위는 요약 카드 + 보기 단위 토글,
+     * 아래는 하단 컨트롤 줄 + 탭바가 덮는 만큼이다.
+     *
+     * 재지 않고 고정값인 건 그 둘이 이 단계 내내 안 움직여서다. 코스 A가 929x1417m이라 이 여백을
+     * 빼고도 길 단위 줌 언저리(z15.2쯤)에 들어와, 시안처럼 지도를 거의 꽉 채운다.
+     */
+    val homeRunPathTopPadding = 230.dp
+    val homeRunPathBottomPadding = 230.dp
+
     /** TU_07 마무리 카드의 좌우 여백 — 화면 여백(16)보다 안쪽이라 토큰을 쓰지 않는다. */
     val finishCardSideMargin = 32.dp
 
