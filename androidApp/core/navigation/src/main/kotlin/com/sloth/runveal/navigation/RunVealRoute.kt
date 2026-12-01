@@ -8,12 +8,8 @@ sealed interface RunVealRoute : Route {
         @Serializable
         data object Splash : Main
 
-        /** 첫 실행에 한 번 보여주는 온보딩(3단계). 스플래시가 "아직 안 봤다"를 보고 여기로 보낸다. */
-        @Serializable
-        data object Onboarding : Main
-
-        /** 온보딩 **뒤에** 한 번 보여주는 튜토리얼(7단계). 끝까지 보거나 건너뛰기를 눌러야 벗어나므로,
-         * 중간에 앱을 꺼도 스플래시가 다시 여기로 보낸다. */
+        /** 첫 실행에 한 번 보여주는 튜토리얼(7단계) — 스플래시 다음 **첫 관문**이다. 끝까지 보거나
+         * 건너뛰기를 눌러야 벗어나므로, 중간에 앱을 꺼도 스플래시가 다시 여기로 보낸다. */
         @Serializable
         data object Tutorial : Main
     }
