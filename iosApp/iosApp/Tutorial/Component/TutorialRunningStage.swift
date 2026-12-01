@@ -155,8 +155,11 @@ struct TutorialRunningStage: View {
         showsStartBubble ? .top : .bottom
     }
 
-    private var bubbleText: String {
-        showsStartBubble ? TutorialStrings.bubbleRunningStart : TutorialStrings.bubbleRunningGrow
+    /// ①은 평문, ②는 `새로운 길`만 굵다 — 한 타입으로 모아 넘긴다.
+    private var bubbleText: AttributedString {
+        showsStartBubble
+            ? AttributedString(TutorialStrings.bubbleRunningStart)
+            : TutorialStrings.bubbleRunningGrow
     }
 
     /// 시안 컷1~2에 해당하는 구간에서는 ①("화면을 터치해...")이다.

@@ -23,13 +23,30 @@ enum TutorialBubbleTailEdge {
 }
 
 struct TutorialBubble: View {
-    let text: String
+    /**
+     문구 — **일부만 굵을 수 있어서 `AttributedString`이다.**
+
+     TU_04 ②의 `새로운 길`이 시안에서 볼드다. 대부분의 단계는 평문이라 `String`을 받는 init이
+     따로 있고, 그쪽은 쓰는 자리에서 감쌀 것이 없다(Android도 `AnnotatedString`으로 같이 바꿨다).
+     */
+    let text: AttributedString
     var tailEdge: TutorialBubbleTailEdge = .bottom
     /// 꼬리의 가로 위치 — `0`이 왼쪽 끝, `0.5`가 가운데, `1`이 오른쪽 끝이다.
     ///
     /// 시안은 단계마다 다르다(TU_04는 가운데, TU_01은 왼쪽 치우침) — 말풍선이 강조 대상을
     /// 가리켜야 해서 본체 위치와 따로 논다.
     var tailPosition: CGFloat = 0.5
+
+    init(text: AttributedString, tailEdge: TutorialBubbleTailEdge = .bottom, tailPosition: CGFloat = 0.5) {
+        self.text = text
+        self.tailEdge = tailEdge
+        self.tailPosition = tailPosition
+    }
+
+    /// 평문 — TU_04 ②만 빼고 전부 이쪽이다.
+    init(text: String, tailEdge: TutorialBubbleTailEdge = .bottom, tailPosition: CGFloat = 0.5) {
+        self.init(text: AttributedString(text), tailEdge: tailEdge, tailPosition: tailPosition)
+    }
 
     /// 시안 값. `RunvealRadius`에 20이 없어 그대로 쓴다(이 저장소가 13·9·60을 다루는 방식과 같다).
     private static let cornerRadius: CGFloat = 20
@@ -50,6 +67,8 @@ struct TutorialBubble: View {
     var body: some View {
         let colors = RunvealTheme.colors
         return Text(text)
+            // 뷰 수준 폰트는 **속성이 없는 구간**에만 걸린다 — 굵게 지정한 구간은 자기 font를
+            // 들고 있어 그대로 남는다(`TutorialStrings.bubbleRunningGrow`).
             .runvealTextStyle(RunvealTheme.typography.bodyMRegular)
             .foregroundStyle(colors.text.onInverse)
             .multilineTextAlignment(.center)
@@ -120,6 +139,8 @@ private struct TailShape: Shape {
     VStack(spacing: 40) {
         TutorialBubble(text: "달린 길만큼 동네가 밝혀져요\n먼저 코스를 만들어볼까요?", tailEdge: .bottom, tailPosition: 0.15)
         TutorialBubble(text: "화면을 터치해\n직접 만든 코스를 보며 달려보세요", tailEdge: .top)
+        // TU_04 ② — `새로운 길`만 굵다.
+        TutorialBubble(text: TutorialStrings.bubbleRunningGrow, tailEdge: .bottom)
     }
     .padding(40)
     .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -147,13 +147,23 @@ enum TutorialStrings {
     /// TU_04 말풍선 ① — 재생 앞부분(시안 컷1B).
     static let bubbleRunningStart = "화면을 터치해\n직접 만든 코스를 보며 달려보세요"
     /**
-     TU_04 말풍선 ② — 재생 뒷부분(시안 컷3~8).
+     TU_04 말풍선 ② — 재생 뒷부분(시안 컷3~8). **시안은 `새로운 길`만 볼드다.**
 
-     ⚠ **시안은 "새로운 길"만 볼드다.** 말풍선이 `Text` 한 덩어리를 받는 컴포넌트라 지금은 한 톤
-     으로 나간다 — 부분 볼드는 `AttributedString`을 받게 `TutorialBubble`을 손봐야 하고, 그건
-     Android(`AnnotatedString`)와 같이 맞춰야 할 변경이라 이 커밋에서 하지 않았다.
+     굵은 쪽은 `bodyMSemibold`로 준다 — 디자인시스템에 "볼드"가 따로 없고 **같은 14pt의
+     SemiBold**가 그 자리다. 크기가 같아서 줄 높이(폴더 규칙의 `tutorialLineHeight`)도 흔들리지
+     않는다. Android는 `AnnotatedString`으로 같은 구간을 굵게 한다.
      */
-    static let bubbleRunningGrow = "오늘 달린 새로운 길은\n노란색으로 표시돼요"
+    static var bubbleRunningGrow: AttributedString {
+        var text = AttributedString(bubbleRunningGrowPlain)
+        if let strong = text.range(of: bubbleRunningGrowStrong) {
+            text[strong].font = RunvealTheme.typography.bodyMSemibold.font
+        }
+        return text
+    }
+
+    private static let bubbleRunningGrowPlain = "오늘 달린 새로운 길은\n노란색으로 표시돼요"
+    /// 굵게 할 구간 — 본문에 한 번만 나온다.
+    private static let bubbleRunningGrowStrong = "새로운 길"
 
     /// TU_04 좌상단 배지 — 시안이 `+0.0km`로 그려 뒀다(앱의 실시간 값은 소수점 두 자리다).
     static let runningNewRoadDistance = "0.0"
