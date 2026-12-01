@@ -51,8 +51,23 @@ struct TutorialScreen: View {
 
     /// 단계 전환 중 무대 불투명도 — 1 → 바닥 → 1(`TutorialTransition` 참고).
     @State private var stageOpacity: Double = 1
-    /// 전환이 도는 동안 탭을 먹지 않는다 — 300ms 사이에 두 번 누르면 단계가 둘 넘어간다.
-    @State private var isTransitioning = false
+
+    /**
+     전환이 도는 동안 탭을 먹지 않게 하는 잠금 — **`@State`가 아니라 참조 상자**다.
+
+     300ms 사이에 두 번 누르면 단계가 **둘** 넘어간다. Android가 실기에서 그걸 겪었다 —
+     플래그를 화면 쪽에 두니 TU_01에서 연타하면 TU_03까지 갔고, "상태를 켠 순간"과 "뷰가 그 변화를
+     본 순간" 사이로 두 번째 탭이 샜다.
+
+     iOS에서도 같은 틈이 생길 수 있는지는 `@State` 읽기가 **쓰기 직후에 바로 보이는지**에 달려 있다.
+     `State`는 저장소 상자를 참조로 들고 있어 보통은 최신 값이 보이지만, SwiftUI는 `body` 밖에서의
+     읽기를 보장하지 않고 갱신 트랜잭션 중에는 스냅숏을 돌려줄 수 있다 — **기기에서 확인할 수 없는
+     상태에서 그 보장에 기대지 않는다.**
+
+     그래서 플래그를 클래스에 담아 **읽기·쓰기가 같은 저장소를 즉시 거치게** 했다. 이 값으로 화면을
+     다시 그릴 일이 없어(그림은 [stageOpacity]가 맡는다) `@State`일 이유도 없다.
+     */
+    @State private var tapLock = TutorialTapLock()
 
     var body: some View {
         ZStack {
@@ -132,8 +147,8 @@ struct TutorialScreen: View {
     }
 
     private func advance() {
-        // 전환이 도는 동안은 아무 일도 하지 않는다.
-        guard !isTransitioning else { return }
+        // 전환이 도는 동안은 아무 일도 하지 않는다([tapLock] 참고 — 연타로 단계가 둘 넘어간다).
+        guard !tapLock.isTransitioning else { return }
 
         switch playback {
         case .awaitingTap:
@@ -163,7 +178,8 @@ struct TutorialScreen: View {
      바뀌는 게 눈에 덜 띈다.
      */
     private func transition(to next: TutorialStep) {
-        isTransitioning = true
+        // 어떤 await보다 **먼저** 잠근다 — 다음 탭이 이 자리에 닿기 전에 켜져 있어야 한다.
+        tapLock.isTransitioning = true
         withAnimation(.easeOut(duration: TutorialTransition.stageFade)) {
             stageOpacity = TutorialTransition.stageFadeFloor
         }
@@ -175,7 +191,7 @@ struct TutorialScreen: View {
                 stageOpacity = 1
             }
             try? await Task.sleep(for: .seconds(TutorialTransition.stageFade))
-            isTransitioning = false
+            tapLock.isTransitioning = false
         }
     }
 
@@ -203,6 +219,13 @@ struct TutorialScreen: View {
             onFinished()
         }
     }
+}
+
+/// 전환 중 탭 잠금을 담는 상자 — `TutorialScreen.tapLock`의 설명 참고.
+///
+/// 화면을 다시 그리는 값이 아니라 **직전 쓰기를 즉시 읽어야 하는** 값이라 참조 타입이다.
+final class TutorialTapLock {
+    var isTransitioning = false
 }
 
 enum TutorialStrings {
