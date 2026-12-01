@@ -32,8 +32,17 @@ struct TutorialHomeIntroStage: View {
             ringKey: TutorialAnchors.createCourseIcon,
             bubbleText: TutorialStrings.bubbleHome,
             bubbleKey: TutorialAnchors.createCourse,
-            // **그 버튼을 눌러야** 넘어간다 — 라벨까지 한 덩어리가 탭 영역이다.
-            tapKey: TutorialAnchors.createCourse
+            /*
+             **누르는 건 아이콘 원(52)이다 — 밝아지는 55x76이 아니다.**
+
+             앱의 `MapActionButton`은 `VStack { RunvealIconButton; Text(label) }`이고 **버튼은
+             아이콘 원 하나**다(라벨은 글자일 뿐 눌리지 않는다). 밝아지는 범위를 탭 영역으로 쓰면
+             앱에서 안 눌리는 자리가 튜토리얼에서만 눌리게 되고, 그건 가르친 게 틀린 것이 된다.
+
+             그래서 **탭 영역 = 링이 걸린 자리 = 앱에서 실제로 눌리는 자리**로 맞춘다. TU_02·TU_03·
+             TU_05는 그 셋이 원래 같은 사각형이라 이 단계만 갈린다.
+             */
+            tapKey: TutorialAnchors.createCourseIcon
         )
     }
 }

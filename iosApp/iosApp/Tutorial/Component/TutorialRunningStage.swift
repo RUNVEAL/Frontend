@@ -152,6 +152,11 @@ struct TutorialRunningStage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // **이 단계는 화면 전체가 탭을 받는다** — 가리키는 버튼이 없다(`TutorialSpotlight.tapKey`가
         // nil인 단계들과 같다). 지도는 `allowsHitTesting(false)`라 여기까지 내려온다.
+        //
+        // 이 무대는 `TutorialSpotlight`를 쓰지 않으므로 **패널의 일시정지·내 위치 버튼이 살아
+        // 있고**, 그것들도 `onTap`에 걸려 있어 같은 일을 한다 — 화면 전체가 받는 단계라 결과가
+        // 같다. 나중에 이 단계의 탭 영역을 좁힐 일이 생기면 **그 배선부터** 끊어야 한다
+        // (안 그러면 규칙이 두 군데로 갈라진다 — Spotlight 쪽 ⚠와 같은 함정이다).
         .contentShape(Rectangle())
         .onTapGesture { onTap() }
     }
