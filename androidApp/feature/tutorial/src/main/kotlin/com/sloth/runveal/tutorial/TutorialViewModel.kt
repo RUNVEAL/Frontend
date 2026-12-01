@@ -18,11 +18,14 @@ class TutorialViewModel : MviViewModel<TutorialIntent, TutorialState, TutorialEf
         when (intent) {
             TutorialIntent.Tapped -> onTap()
             TutorialIntent.PlaybackFinished -> setState { copy(playback = TutorialPlayback.None) }
+            TutorialIntent.TransitionFinished -> setState { copy(transitioning = false) }
             TutorialIntent.Finished -> finish()
         }
     }
 
     private suspend fun onTap() {
+        // 전환이 도는 동안은 아무 일도 하지 않는다.
+        if (currentState.transitioning) return
         when (currentState.playback) {
             // 기다리던 탭이 왔다 — 이 탭으로는 단계를 넘기지 않고 재생을 시작한다.
             TutorialPlayback.AwaitingTap -> setState { copy(playback = TutorialPlayback.Playing) }
@@ -30,7 +33,11 @@ class TutorialViewModel : MviViewModel<TutorialIntent, TutorialState, TutorialEf
             TutorialPlayback.Playing -> setState { copy(playback = TutorialPlayback.None) }
             TutorialPlayback.None -> {
                 val next = currentState.step.next()
-                if (next == null) finish() else setState { TutorialState(step = next, playback = next.initialPlayback) }
+                if (next == null) {
+                    finish()
+                } else {
+                    setState { TutorialState(step = next, playback = next.initialPlayback, transitioning = true) }
+                }
             }
         }
     }

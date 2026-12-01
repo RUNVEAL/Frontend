@@ -12,6 +12,9 @@ sealed interface TutorialIntent : UiIntent {
     /** 그 단계의 자동 재생이 끝까지 돌았다(TU_04 경로 자라기, TU_06 탐험률 카운팅). */
     data object PlaybackFinished : TutorialIntent
 
+    /** 단계 전환(어둡게 → 교체 → 밝게)이 끝났다 — 그동안 막아 둔 탭을 다시 받는다. */
+    data object TransitionFinished : TutorialIntent
+
     /** "튜토리얼 건너뛰기"(TU_01~06) 또는 "시작하기"(TU_07) — 둘 다 튜토리얼을 끝낸다. */
     data object Finished : TutorialIntent
 }
@@ -37,9 +40,15 @@ enum class TutorialPlayback {
     Playing,
 }
 
+/**
+ * [transitioning]은 **단계 전환 애니메이션이 도는 중인지**다. 그동안 탭을 삼킨다 — 300ms 안에 두 번
+ * 누르면 단계가 둘 넘어간다. 화면이 아니라 **여기서** 막는 이유는, 화면 쪽 플래그는 "상태가 바뀐
+ * 순간"과 "그 변화를 Compose가 본 순간" 사이가 비어 그 틈으로 두 번째 탭이 새기 때문이다.
+ */
 data class TutorialState(
     val step: TutorialStep = TutorialStep.Home,
     val playback: TutorialPlayback = TutorialPlayback.None,
+    val transitioning: Boolean = false,
 ) : UiState
 
 sealed interface TutorialEffect : UiEffect {

@@ -1,6 +1,6 @@
 package com.sloth.runveal.tutorial
 
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -11,7 +11,11 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -52,6 +56,22 @@ fun TutorialScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
+    // 단계 전환 — **어둡게 → 교체 → 밝게**. 가장 어두운 지점에서 무대를 갈아 끼우므로 지도 뷰가
+    // 한 번에 하나만 산다(크로스페이드였다면 둘이 겹친다). 덮는 농도가 곧 스크림이라, 무대를
+    // 60%로 내린 것과 픽셀마다 결과가 같다([TutorialStyle.stageDimPeak]).
+    var shownStep by remember { mutableStateOf(state.step) }
+    val dim = remember { Animatable(0f) }
+    LaunchedEffect(state.step) {
+        if (state.step == shownStep) return@LaunchedEffect
+        dim.animateTo(1f, tween(TutorialStyle.STAGE_FADE_MILLIS))
+        shownStep = state.step
+        dim.animateTo(0f, tween(TutorialStyle.STAGE_FADE_MILLIS))
+        // 전환이 도는 동안 탭을 삼키는 건 ViewModel이 맡는다(TutorialState.transitioning) —
+        // 여기서 플래그를 들면 "상태가 바뀐 순간"과 "Compose가 본 순간" 사이로 탭이 샌다.
+        viewModel.onIntent(TutorialIntent.TransitionFinished)
+    }
+    val onTap = { viewModel.onIntent(TutorialIntent.Tapped) }
+
     CollectEffect(viewModel.effect) { effect ->
         when (effect) {
             TutorialEffect.NavigateToHome -> onFinished()
@@ -63,24 +83,24 @@ fun TutorialScreen(
             .fillMaxSize()
             .background(RunvealTheme.colors.bg.canvas)
             // 버튼이 아닌 곳 어디든 — 버튼이 먼저 받고 남은 탭만 여기로 온다.
-            .pointerInput(Unit) {
-                detectTapGestures { viewModel.onIntent(TutorialIntent.Tapped) }
-            },
+            .pointerInput(Unit) { detectTapGestures { onTap() } },
     ) {
-        // 단계가 갈릴 때 무대를 통째로 크로스페이드한다 — 지도까지 한 번에 갈리면 화면이 뚝뚝
-        // 끊겨 보인다. 전환 동안 지도 뷰가 둘 살아 있지만 250ms라 실기에서 버벅이지 않는다.
-        Crossfade(
-            targetState = state.step,
-            animationSpec = tween(TutorialStyle.STAGE_FADE_MILLIS),
-            label = "tutorialStage",
-        ) { step ->
-            TutorialStepContent(
-                step = step,
-                // 재생 상태는 지금 단계의 것만 뜻이 있다 — 빠져나가는 무대는 그림만 남기고 멈춘다.
-                playback = if (step == state.step) state.playback else TutorialPlayback.None,
-                onTap = { viewModel.onIntent(TutorialIntent.Tapped) },
-                onPlaybackFinished = { viewModel.onIntent(TutorialIntent.PlaybackFinished) },
-                modifier = Modifier.fillMaxSize(),
+        TutorialStepContent(
+            step = shownStep,
+            // 재생 상태는 지금 단계의 것만 뜻이 있다 — 어두워지는 동안 남아 있는 이전 무대는 멈춘다.
+            playback = if (shownStep == state.step) state.playback else TutorialPlayback.None,
+            onTap = onTap,
+            onPlaybackFinished = { viewModel.onIntent(TutorialIntent.PlaybackFinished) },
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // 전환용 덮개. 탭을 먹지 않는다(pointerInput이 없으면 Compose가 히트 테스트를 안 한다) —
+        // 막는 건 위 [onTap]이 맡는다. 하단 버튼보다 **아래**라 "건너뛰기"는 흐려지지 않는다.
+        if (dim.value > 0f) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(TutorialStyle.stageDimPeak.copy(alpha = TutorialStyle.stageDimPeak.alpha * dim.value)),
             )
         }
 
