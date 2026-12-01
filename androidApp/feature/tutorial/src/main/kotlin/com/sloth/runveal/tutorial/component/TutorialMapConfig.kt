@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.sloth.runveal.core.map.DongOverlayGeoJson
+import com.sloth.runveal.core.map.LocalMapState
+import com.sloth.runveal.core.map.MapOverlayLevel
 import com.sloth.runveal.dong.DongPolygonPart
 
 /**
@@ -59,14 +61,18 @@ fun TutorialMapSetup(
     dongGlowPolygonParts: Map<String, List<DongPolygonPart>> = emptyMap(),
     mainDongCode: String? = null,
     keepZoomedInStyle: Boolean = false,
+    /** 홈의 보기 단위 토글이 쥐는 값. null이면 줌이 레이어 가시성을 정한다(홈 밖 화면의 규칙). */
+    overlayLevel: MapOverlayLevel? = null,
 ) {
     val config = LocalTutorialMapConfig.current
+    val mapState = LocalMapState.current
     // 합성이 끝난 뒤에 쓴다 — 그려지는 도중에 상태를 바꾸면 같은 프레임 안에서 다시 합성된다.
     SideEffect {
         config.dongOverlay = dongOverlay
         config.dongGlowPolygonParts = dongGlowPolygonParts
         config.mainDongCode = mainDongCode
         config.keepZoomedInStyle = keepZoomedInStyle
+        mapState.overlayLevel = overlayLevel
     }
 }
 

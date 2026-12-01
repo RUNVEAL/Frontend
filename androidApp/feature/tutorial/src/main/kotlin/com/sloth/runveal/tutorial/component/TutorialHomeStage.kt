@@ -23,6 +23,7 @@ import com.sloth.runveal.core.map.LocalMapOverlayBottomInset
 import com.sloth.runveal.core.map.LocalMapState
 import com.sloth.runveal.core.map.MapLayerSpec
 import com.sloth.runveal.core.map.MapLayers
+import com.sloth.runveal.core.map.MapOverlayLevel
 import com.sloth.runveal.core.map.buildVisitedRoadGeoJson
 import com.sloth.runveal.designsystem.RunvealIcons
 import com.sloth.runveal.designsystem.component.map.RunvealMapMarker
@@ -106,6 +107,11 @@ fun TutorialHomeStage(
         dongOverlay = dongOverlay,
         dongGlowPolygonParts = dongGlowPolygonParts,
         mainDongCode = mainDongCode,
+        // 달린 길을 깔 때만 **길 단위**라고 알린다. 코스 A를 다 담으면 줌이 13.9까지 내려가는데
+        // (실측), 보기 단위를 안 주면 그 선은 "줌 14 이상에서만 보이는 레이어"로 취급돼 통째로
+        // 사라진다 — 화면의 토글이 가리키는 대로 길 단위라고 말해 주면 줌아웃에서도 남는다.
+        // 선이 없는 단계는 예전대로 null이다(TU_06의 동 경계가 길 단위에 숨지 않게).
+        overlayLevel = if (runPath.size >= 2) MapOverlayLevel.Road else null,
     )
     // 달린 길이 있으면 **그게 다 보이게** 맞춘다 — 코스 A는 성수동 중심에서 서쪽으로 1.2km
     // 벗어나 있어서, 고정 카메라로 두면 화면 밖으로 나간다(실측). 없으면 늘 보던 자리 그대로.
