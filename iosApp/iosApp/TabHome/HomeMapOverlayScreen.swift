@@ -334,12 +334,18 @@ struct ZoomedInMapOverlay: View {
     let onCreateCourseClick: () -> Void
     let onRunStartClick: () -> Void
     let onMyLocationClick: () -> Void
-    /// 아래 셋은 **튜토리얼이 강조 대상의 화면 위 위치를 재는 데만** 쓰는 배경이다 — 기본이 nil이라
+    /// 아래 넷은 **튜토리얼이 강조 대상의 화면 위 위치를 재는 데만** 쓰는 배경이다 — 기본이 nil이라
     /// 홈 동작은 그대로다(`MakeCoursePanel.recommendBackground`와 같은 장치).
     ///
     /// Android는 같은 자리에 `summaryModifier`·`createCourseModifier`·`toggleSegmentModifier`를 뒀다.
-    var summaryBackground: AnyView?
+    ///
+    /// **범위가 시안 그대로다.** TU_05가 밝히는 건 요약 카드 전체가 아니라 `N% 탐험했어요` **블록
+    /// 하나**(시안 `3072:34276`, 160x33)이고, TU_01의 강조 링은 버튼+라벨이 아니라 **아이콘 원
+    /// 52x52**(시안 `3072:34472`)다. 그래서 측정 통로가 "카드"와 "블록", "버튼"과 "아이콘"으로 갈린다.
+    var exploredBackground: AnyView?
     var createCourseBackground: AnyView?
+    /// 강조 링이 두를 **아이콘 원만** — 밝아지는 건 [createCourseBackground] 쪽(버튼+라벨)이다.
+    var createCourseIconBackground: AnyView?
     /// 세그먼트는 **칸마다** 달라서 인덱스를 받는다(TU_05는 "동네 단위" 칸만 준다).
     var toggleSegmentBackground: ((Int) -> AnyView?)?
 
@@ -354,9 +360,9 @@ struct ZoomedInMapOverlay: View {
                     ratePercent: ratePercent,
                     exploredKm: exploredKm,
                     totalKm: totalKm,
-                    onClick: onDongClick
+                    onClick: onDongClick,
+                    exploredBackground: exploredBackground
                 )
-                .background { if let summaryBackground { summaryBackground } }
                 RunvealSegmentedToggle(
                     options: [TabHomeStrings.toggleScaleRoad, TabHomeStrings.toggleScaleDong],
                     selectedIndex: selectedToggleIndex,
@@ -375,7 +381,8 @@ struct ZoomedInMapOverlay: View {
                     onRunStartClick: onRunStartClick,
                     onMyLocationClick: onMyLocationClick,
                     bottomInset: overlayBottomInset,
-                    createCourseBackground: createCourseBackground
+                    createCourseBackground: createCourseBackground,
+                    createCourseIconBackground: createCourseIconBackground
                 )
             }
         }
@@ -389,14 +396,20 @@ private struct MapActionRow: View {
     let onMyLocationClick: () -> Void
     /// 위치 권한/서비스 배너가 탭바 위에 얹혀 더 높아진 경우 Map Shell이 알려주는 차이.
     let bottomInset: CGFloat
-    /// 튜토리얼이 "코스 만들기" 버튼 자리를 재는 데만 쓴다([ZoomedInMapOverlay] 참고).
+    /// 튜토리얼이 "코스 만들기" 자리를 재는 데만 쓴다([ZoomedInMapOverlay] 참고).
     var createCourseBackground: AnyView?
+    var createCourseIconBackground: AnyView?
 
     var body: some View {
         HStack(alignment: .bottom) {
-            MapActionButton(icon: RunvealIcons.course, label: TabHomeStrings.createCourse, onClick: onCreateCourseClick)
-                // 버튼과 아래 라벨이 한 덩어리로 잡힌다 — 시안도 글자까지 같이 밝아진다.
-                .background { if let createCourseBackground { createCourseBackground } }
+            MapActionButton(
+                icon: RunvealIcons.course,
+                label: TabHomeStrings.createCourse,
+                onClick: onCreateCourseClick,
+                iconBackground: createCourseIconBackground
+            )
+            // 버튼과 아래 라벨이 한 덩어리로 잡힌다 — 시안도 글자까지 같이 밝아진다.
+            .background { if let createCourseBackground { createCourseBackground } }
             Spacer()
             RunvealRunStartButton(onClick: onRunStartClick)
             Spacer()
@@ -415,10 +428,14 @@ struct MapActionButton: View {
     let icon: RunvealIconSpec
     let label: String
     let onClick: () -> Void
+    /// 튜토리얼이 **아이콘 원(52x52)만** 재는 데 쓴다 — 강조 링이 시안에서 그 크기의 정원이고
+    /// 라벨까지 감싸지 않는다(밝아지는 건 라벨까지 한 덩어리다). 기본 nil.
+    var iconBackground: AnyView?
 
     var body: some View {
         VStack(spacing: RunvealSpacing.space8) {
             RunvealIconButton(icon: icon, accessibilityLabel: label, onClick: onClick)
+                .background { if let iconBackground { iconBackground } }
             Text(label)
                 .runvealTextStyle(RunvealTheme.typography.captionSRegular)
                 .foregroundStyle(RunvealTheme.colors.text.secondary)
@@ -434,6 +451,8 @@ private struct ExploreSummaryCard: View {
     let exploredKm: Double
     let totalKm: Double
     let onClick: () -> Void
+    /// 튜토리얼이 `N% 탐험했어요` **블록만** 재는 데 쓴다(시안이 그 블록만 스크림 위로 올린다).
+    var exploredBackground: AnyView?
 
     var body: some View {
         let colors = RunvealTheme.colors
@@ -475,6 +494,7 @@ private struct ExploreSummaryCard: View {
                         .runvealTextStyle(RunvealTheme.typography.bodyLRegular)
                         .foregroundStyle(colors.text.primary)
                 }
+                .background { if let exploredBackground { exploredBackground } }
                 Spacer()
                 Text(TabHomeStrings.cumulative(exploredKm, totalKm))
                     .runvealTextStyle(RunvealTheme.typography.bodyMRegular)

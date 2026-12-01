@@ -8,9 +8,12 @@ enum TutorialStage {
 /// 강조 대상 이름 — 무대가 표시할 때와 [TutorialSpotlight]에 넘길 때 **같은 문자열**을 써야 한다.
 /// Android `TutorialAnchors`와 같은 목록이다.
 enum TutorialAnchors {
-    /// TU_01 — 홈 하단 "코스 만들기" 버튼(아래 라벨까지 한 덩어리).
+    /// TU_01 — 홈 하단 "코스 만들기" 버튼(아래 라벨까지 한 덩어리). **밝아지는 범위**다.
     static let createCourse = "createCourse"
-    /// TU_05 — 홈 상단 탐험률 요약 줄.
+    /// TU_01 — 그 버튼의 **아이콘 원(52x52)**. 강조 링은 라벨을 감싸지 않는다(시안 `3072:34472`).
+    static let createCourseIcon = "createCourseIcon"
+    /// TU_05 — 홈 상단 요약 줄의 **`N% 탐험했어요` 블록**(시안 `3072:34276`, 160x33). 카드 전체가
+    /// 아니다 — 시안은 그 블록만 스크림 위로 올린다.
     static let summary = "summary"
     /// TU_05 — 홈 토글의 "동네 단위" 세그먼트.
     static let dongSegment = "dongSegment"

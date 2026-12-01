@@ -17,8 +17,9 @@ private let currentLocationOffsetY: CGFloat = 19
  앱에 그대로 있어야 가르친 게 맞아떨어지고, 복사해 두면 홈이 바뀔 때 조용히 갈린다.
 
  강조·스크림·말풍선은 [TutorialSpotlight]가 맡는다(단계마다 같은 틀이라 거기 모았다). 강조 대상
- 셋(요약 줄 · 코스 만들기 · 동네 단위 세그먼트)은 **단계와 무관하게 늘 잰다** — 어느 걸 밝힐지는
- [highlightKeys]가 정하므로, 재는 쪽에 분기를 두지 않는다.
+ 넷(탐험률 블록 · 코스 만들기 · 그 아이콘 원 · 동네 단위 세그먼트)은 **단계와 무관하게 늘 잰다** —
+ 어느 걸 밝히고 어디에 링을 두를지는 [highlightKeys]·[ringKey]가 정하므로, 재는 쪽에 분기를
+ 두지 않는다.
 
  **지도 상태를 받는다.** 길 단위(TU_01·TU_05)와 동네 단위(TU_06·TU_07)의 줌이 달라서, 만드는 건
  각 단계가 하고 여기서는 쓰기만 한다(`@StateObject` 기본값은 다른 프로퍼티를 참고할 수 없다).
@@ -88,11 +89,14 @@ struct TutorialHomeStage: View {
                 onCreateCourseClick: onTap,
                 onRunStartClick: onTap,
                 onMyLocationClick: onTap,
-                summaryBackground: AnyView(
+                exploredBackground: AnyView(
                     Color.clear.tutorialHighlightTarget(TutorialAnchors.summary)
                 ),
                 createCourseBackground: AnyView(
                     Color.clear.tutorialHighlightTarget(TutorialAnchors.createCourse)
+                ),
+                createCourseIconBackground: AnyView(
+                    Color.clear.tutorialHighlightTarget(TutorialAnchors.createCourseIcon)
                 ),
                 toggleSegmentBackground: { index in
                     guard index == TutorialToggle.dong else { return nil }
