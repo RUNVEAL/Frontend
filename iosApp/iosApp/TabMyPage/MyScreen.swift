@@ -139,5 +139,9 @@ struct MyScreen: View {
 }
 
 #Preview {
-    MyScreen(permissionState: RunvealLocationPermissionState(), onTermsItemClick: { _ in })
+    MyScreen(
+        permissionState: RunvealLocationPermissionState(),
+        onTermsItemClick: { _ in },
+        onReplayTutorial: {}
+    )
 }
