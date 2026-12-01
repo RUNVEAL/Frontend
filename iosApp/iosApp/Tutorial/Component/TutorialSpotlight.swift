@@ -124,6 +124,21 @@ struct TutorialSpotlight<Stage: View>: View {
     /// 주면 [bubbleKey]보다 이 값이 이긴다.
     var bubbleTarget: CGRect?
 
+    /**
+     **눌러야 하는 대상** — 그 사각형만 탭을 받는다.
+
+     nil이면 무대 전체가 받는다(TU_06·TU_07처럼 가리키는 버튼이 없는 단계). 금색 글로우가 걸린
+     것을 눌러야 넘어가게 하려는 것이고(2026-12-01 사용자 결정), 그래서 **무대는 탭을 아예 받지
+     않는다** — 무대 안 컨트롤에 걸린 `onTap`은 닿지 않는 자리가 된다(그 배선을 지우지 않은 건
+     무대가 앱 화면과 같은 모양이어야 하고, 히트 테스트를 되살리면 그대로 동작해야 해서다).
+     */
+    var tapKey: String?
+    /// 그 탭이 할 일 — 보통 다음 단계로 간다. 디졸브 전에는 화면 쪽 잠금이 막는다.
+    var onTap: () -> Void = {}
+
+    /// 딤·링·말풍선이 올라온 정도 — 화면이 단계마다 0에서 올린다(`TutorialTransition` 참고).
+    @Environment(\.tutorialFocusOpacity) private var focusOpacity
+
     @State private var targets: [String: CGRect] = [:]
     @State private var bubbleSize: CGSize = .zero
 
@@ -144,15 +159,22 @@ struct TutorialSpotlight<Stage: View>: View {
 
                 if scrim {
                     // **40%**다 — `colors.bg.scrim`(60%)이 아니다(`TutorialStyle.scrim` 참고).
-                    TutorialStyle.scrim.ignoresSafeArea()
+                    // 딤도 링·말풍선과 **같은 타이밍에** 올라온다.
+                    TutorialStyle.scrim
+                        .ignoresSafeArea()
+                        .opacity(focusOpacity)
 
                     if !highlightRects.isEmpty {
+                        // **이쪽은 안 숨긴다.** 딤이 0일 때는 밑에 깔린 무대와 같은 그림이라 보이지
+                        // 않고, 딤이 올라오면 그 사각형만 어두워지지 않은 것처럼 남는다 — 그래서
+                        // 여러 대상을 밝히는 단계(TU_03 카드, TU_05 요약 블록 + 세그먼트)도 딤과
+                        // 자동으로 맞물린다. 사각형마다 따로 맞출 게 없다.
                         stage
                             .clipShape(TutorialHighlightRects(rects: highlightRects))
                     }
                 }
 
-                // 링과 말풍선은 **무대가 자리 잡은 뒤 조금 늦게** 붙는다(`tutorialOverlayFade`).
+                // 링과 말풍선은 딤과 **함께** 올라온다.
                 if let ring = ringKey.flatMap({ targets[$0] }) {
                     TutorialHighlightRing(
                         size: ring.size,
@@ -160,19 +182,46 @@ struct TutorialSpotlight<Stage: View>: View {
                         outset: ringOutset
                     )
                     .offset(x: ring.minX, y: ring.minY)
-                    .tutorialOverlayFade()
+                    .opacity(focusOpacity)
                 }
 
                 if let bubbleText, let anchor = bubbleAnchor {
                     bubbleView(text: bubbleText, target: anchor, stageWidth: stageGeometry.size.width)
-                        .tutorialOverlayFade()
+                        .opacity(focusOpacity)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            // **무대·강조·말풍선 전부 탭을 받지 않는다** — 받는 건 아래 탭받이 하나뿐이다([tapKey]).
+            .allowsHitTesting(false)
+            .overlay(alignment: .topLeading) { tapCatcher }
         }
         .coordinateSpace(name: TutorialStage.space)
         .onPreferenceChange(TutorialTargetsKey.self) { targets = $0 }
         .onPreferenceChange(TutorialBubbleSizeKey.self) { bubbleSize = $0 }
+    }
+
+    /**
+     탭을 받는 자리 — [tapKey]가 있으면 **그 사각형만**, 없으면 무대 전체다.
+
+     아직 못 잰 동안에는 아무것도 없어서 탭이 안 먹는다. 그게 맞다 — 그 시점엔 딤·링도 아직
+     안 올라와서 무엇을 누르라는 표시가 없다.
+     */
+    @ViewBuilder
+    private var tapCatcher: some View {
+        if let tapKey {
+            if let rect = targets[tapKey] {
+                Color.clear
+                    .frame(width: rect.width, height: rect.height)
+                    .contentShape(Rectangle())
+                    .onTapGesture { onTap() }
+                    .offset(x: rect.minX, y: rect.minY)
+            }
+        } else {
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture { onTap() }
+        }
     }
 
     private func bubbleView(text: String, target: CGRect, stageWidth: CGFloat) -> some View {

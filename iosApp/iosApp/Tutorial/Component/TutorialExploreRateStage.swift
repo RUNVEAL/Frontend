@@ -7,8 +7,9 @@ import SwiftUI
  **동네 단위 홈**이고 스크림도 강조 링도 없다 — 말풍선이 가리키는 건 UI 요소가 아니라 **가운데서
  빛나는 내 동네**라서, 잴 사각형 대신 좌표를 직접 준다(`TutorialSpotlight.bubbleTarget`).
 
- **탭하면 끝으로 건너뛴다**(`playback`이 `.finished`가 되는 순간 마지막 단계로 간다). 두 번째로
- 보는 사람이 연출이 끝날 때까지 갇히지 않게 하기 위해서다.
+ **재생 중 탭은 아무 일도 하지 않는다**(2026-12-01 결정 — 끝 그림으로 건너뛰던 걸 없앴다).
+ 네 단계가 다 돌아 `.finished`가 된 뒤의 탭이 다음 단계로 간다. 재생은 **기본 화면 800ms +
+ 딤·말풍선 디졸브 300ms가 끝난 뒤** 시작한다 — 시작 대기 0.6초도 그 뒤부터다.
 
  시안은 "지금 밝기 ↔ 다음 밝기" 크로스페이드인데 여기서는 **단계마다 오버레이를 다시 만들어
  갈아 끼운다** — 그 결정과 근거는 `TutorialStyle`에 적어 뒀다(소스를 두 세트 드는 건 아무도 기기에서
@@ -78,10 +79,18 @@ struct TutorialExploreRateStage: View {
     }
 
     private func play() async {
-        guard playback == .playing else {
-            // 탭으로 건너뛰었다 — 끝 그림을 바로 보여준다.
+        switch playback {
+        case .none, .awaitingTap:
+            // **아직 시작 전이다** — 기본 화면 800ms + 디졸브가 끝나야 화면이 `.playing`을 준다.
+            // 그동안은 첫 단계 그림이어야 한다(끝 그림을 보여 주면 연출이 거꾸로 돈다).
+            stageIndex = 0
+            return
+        case .finished:
+            // 다 돌았다 — 끝 그림을 유지한다.
             if !stages.isEmpty { stageIndex = stages.count - 1 }
             return
+        case .playing:
+            break
         }
         stageIndex = 0
         try? await Task.sleep(for: TutorialTiming.startDelay)

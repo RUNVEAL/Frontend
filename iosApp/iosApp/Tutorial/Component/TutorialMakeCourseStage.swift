@@ -34,7 +34,10 @@ struct TutorialMakeCourseStage: View {
             // 반경은 주지 않는다 — 기본값(짧은 변의 절반)이 버튼의 알약과 같은 모양이다.
             ringOutset: 1,
             bubbleText: TutorialStrings.bubbleMakeCourse,
-            bubbleKey: TutorialAnchors.recommend
+            bubbleKey: TutorialAnchors.recommend,
+            // **그 버튼을 눌러야** 넘어간다.
+            tapKey: TutorialAnchors.recommend,
+            onTap: onTap
         )
         // 길 단위 줌의 성수동 — 전환의 가장 어두운 지점에서 **꽂는다**(애니메이션 없음,
         // `TutorialHomeStage`에 근거 적어 뒀다).

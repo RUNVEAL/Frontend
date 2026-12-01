@@ -31,7 +31,9 @@ struct TutorialHomeIntroStage: View {
             highlightKeys: [TutorialAnchors.createCourse],
             ringKey: TutorialAnchors.createCourseIcon,
             bubbleText: TutorialStrings.bubbleHome,
-            bubbleKey: TutorialAnchors.createCourse
+            bubbleKey: TutorialAnchors.createCourse,
+            // **그 버튼을 눌러야** 넘어간다 — 라벨까지 한 덩어리가 탭 영역이다.
+            tapKey: TutorialAnchors.createCourse
         )
     }
 }

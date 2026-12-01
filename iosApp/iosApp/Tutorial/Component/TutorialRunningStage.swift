@@ -49,6 +49,9 @@ struct TutorialRunningStage: View {
     @State private var grownStep = 0
     @State private var markersOwner = UUID()
 
+    /// 말풍선이 올라온 정도 — 다른 단계의 딤·링과 같은 타이밍이다(이 단계는 딤이 없다).
+    @Environment(\.tutorialFocusOpacity) private var focusOpacity
+
     /// 현위치 점(`RunvealMapMarker`의 `.current`)의 반지름 — 말풍선을 그만큼 비켜 세운다.
     private static let markerRadius: CGFloat = 9
 
@@ -147,6 +150,10 @@ struct TutorialRunningStage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // **이 단계는 화면 전체가 탭을 받는다** — 가리키는 버튼이 없다(`TutorialSpotlight.tapKey`가
+        // nil인 단계들과 같다). 지도는 `allowsHitTesting(false)`라 여기까지 내려온다.
+        .contentShape(Rectangle())
+        .onTapGesture { onTap() }
     }
 
     /**
@@ -170,8 +177,8 @@ struct TutorialRunningStage: View {
         }
         // 안내일 뿐이라 탭을 먹지 않는다 — 화면 어디를 눌러도 진행해야 한다.
         .allowsHitTesting(false)
-        // 무대가 자리 잡은 뒤 조금 늦게 붙는다 — `TutorialSpotlight`를 쓰는 단계들과 같은 순서다.
-        .tutorialOverlayFade()
+        // 기본 화면을 먼저 보여 준 뒤 올라온다 — `TutorialSpotlight`를 쓰는 단계들과 같은 리듬이다.
+        .opacity(focusOpacity)
     }
 
     /// 꼬리는 가운데 아래다 — 가리키는 마커가 화면 가운데에 있다(`TutorialBubble`의 기본값).

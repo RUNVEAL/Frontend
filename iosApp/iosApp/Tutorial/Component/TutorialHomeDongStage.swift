@@ -38,7 +38,9 @@ struct TutorialHomeDongStage: View {
             bubbleText: TutorialStrings.bubbleDongToggle(ratePercent),
             bubbleKey: TutorialAnchors.dongSegment,
             // 말풍선이 토글 **아래**에 서므로 꼬리가 위를 본다.
-            bubbleEdge: .top
+            bubbleEdge: .top,
+            // 밝아지는 건 둘이지만 **누르는 건 세그먼트**다 — 링이 걸린 쪽이다.
+            tapKey: TutorialAnchors.dongSegment
         )
     }
 }

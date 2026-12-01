@@ -35,7 +35,10 @@ struct TutorialCourseRecommendStage: View {
             ringCornerRadius: RunvealRadius.radius16,
             ringOutset: 1,
             bubbleText: TutorialStrings.bubbleCourseRecommend,
-            bubbleKey: TutorialAnchors.courseCard
+            bubbleKey: TutorialAnchors.courseCard,
+            // **코스 A 카드를 눌러야** 넘어간다 — 옆 카드나 빈 자리는 아무 일도 하지 않는다.
+            tapKey: TutorialAnchors.courseCard,
+            onTap: onTap
         )
         .runvealMapLayers(mapState, routeLayers)
         .runvealMapDotMarkers(mapState, courseMarkers, owner: markersOwner)

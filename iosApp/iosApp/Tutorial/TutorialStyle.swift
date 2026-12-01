@@ -107,34 +107,35 @@ enum TutorialTransition {
     /// 전환 중 무대가 내려가는 바닥 — 스크림(40%)과 같은 밝기다(위 설명 참고).
     static let stageFadeFloor: Double = 0.6
 
-    /// 무대가 자리 잡은 뒤 말풍선·링이 붙기까지 — "무대가 먼저 서고 설명이 따라붙는" 순서를 만든다.
-    static let overlayDelay: TimeInterval = 0.1
-    /// 그 말풍선·링의 페이드 인.
-    static let overlayFade: TimeInterval = 0.15
+    /**
+     단계가 뜨고 **기본 화면만** 보여 주는 시간 — 딤도 말풍선도 링도 없이 무대 100%다.
+
+     "무대를 먼저 눈에 담고, 그다음 안내가 올라온다"는 리듬이다(2026-12-01 사용자 결정). 전에는
+     말풍선·링만 100ms 늦게 붙였는데 **딤이 처음부터 깔려 있어** 기본 화면을 볼 틈이 없었다.
+     */
+    static let plainStageHold: TimeInterval = 0.8
+
+    /// 그 뒤 **딤·말풍선·링이 함께** 올라오는 시간. 셋을 같은 타이밍으로 묶는다 — 딤만 먼저 깔리면
+    /// 무엇을 가리키는지 모르는 어두운 화면이 생긴다.
+    static let focusDissolve: TimeInterval = 0.3
 
     /// 한 무대 안에서 말풍선 문구가 갈릴 때(TU_04 ① → ②) — 글자만 툭 바뀌면 튄다.
     static let bubbleSwapFade: TimeInterval = 0.15
 }
 
-extension View {
-    /// 무대가 자리 잡은 뒤 **조금 늦게** 붙는 설명에 건다 — 말풍선·강조 링·마무리 카드.
-    ///
-    /// 단계가 바뀌면 이 뷰도 새로 생기므로 `.task`가 **단계마다 한 번** 돈다.
-    func tutorialOverlayFade() -> some View {
-        modifier(TutorialOverlayFadeModifier())
-    }
+/// 딤·말풍선·링이 올라온 정도(0 → 1) — `TutorialScreen`이 단계마다 0에서 올린다.
+///
+/// 환경값으로 흘려보낸다. 읽는 쪽이 셋(스크림·링·말풍선을 쥔 `TutorialSpotlight`,
+/// `TutorialRunningStage`의 말풍선, `TutorialFinishStage`의 마무리 카드)인데 **무대 일곱의
+/// 초기화 인자를 전부 늘리는 것보다** 환경을 타는 쪽이 짧다. 기본값이 1이라 프리뷰는 그대로 보인다.
+private struct TutorialFocusOpacityKey: EnvironmentKey {
+    static let defaultValue: Double = 1
 }
 
-private struct TutorialOverlayFadeModifier: ViewModifier {
-    @State private var shown = false
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(shown ? 1 : 0)
-            .task {
-                try? await Task.sleep(for: .seconds(TutorialTransition.overlayDelay))
-                withAnimation(.easeIn(duration: TutorialTransition.overlayFade)) { shown = true }
-            }
+extension EnvironmentValues {
+    var tutorialFocusOpacity: Double {
+        get { self[TutorialFocusOpacityKey.self] }
+        set { self[TutorialFocusOpacityKey.self] = newValue }
     }
 }
 
