@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.IntOffset
 import com.sloth.runveal.designsystem.theme.RunvealTheme
 import kotlin.math.roundToInt
@@ -31,7 +32,7 @@ import kotlin.math.roundToInt
  */
 @Composable
 fun TutorialAnchoredBubble(
-    text: String,
+    text: AnnotatedString,
     target: Rect,
     containerWidthPx: Int,
     tailEdge: TutorialBubbleTailEdge,

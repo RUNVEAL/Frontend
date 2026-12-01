@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.sloth.runveal.core.map.RunvealMap
 import com.sloth.runveal.core.map.rememberMapState
@@ -54,7 +55,7 @@ fun TutorialMakeCourseStage(onTap: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier,
         scrim = true,
         highlightKeys = listOf(TutorialAnchors.RECOMMEND),
-        bubbleText = stringResource(R.string.tutorial_bubble_make_course),
+        bubbleText = AnnotatedString(stringResource(R.string.tutorial_bubble_make_course)),
         bubbleKey = TutorialAnchors.RECOMMEND,
     ) { measure ->
         val anchors = this

@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.sloth.runveal.feature.tutorial.R
@@ -88,7 +89,7 @@ fun TutorialExploreRateStage(
             dongGlowPolygonParts = overlay?.polygonPartsByAdmCd2.orEmpty(),
             mainDongCode = TutorialExploreRates.MY_DONG_CODE,
             mapZoom = TUTORIAL_DONG_ZOOM,
-            bubbleText = stringResource(R.string.tutorial_bubble_explore_rate),
+            bubbleText = AnnotatedString(stringResource(R.string.tutorial_bubble_explore_rate)),
             bubbleTarget = anchor,
         )
     }

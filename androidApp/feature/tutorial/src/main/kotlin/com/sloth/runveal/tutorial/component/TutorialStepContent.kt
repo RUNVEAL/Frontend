@@ -3,6 +3,7 @@ package com.sloth.runveal.tutorial.component
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import com.sloth.runveal.feature.tutorial.R
 import com.sloth.runveal.tutorial.TutorialExploreRates
 import com.sloth.runveal.tutorial.TutorialStep
@@ -42,7 +43,7 @@ fun TutorialStepContent(
             scrim = true,
             highlightKeys = listOf(TutorialAnchors.CREATE_COURSE),
             ringKey = TutorialAnchors.CREATE_COURSE,
-            bubbleText = stringResource(R.string.tutorial_bubble_home),
+            bubbleText = AnnotatedString(stringResource(R.string.tutorial_bubble_home)),
             bubbleKey = TutorialAnchors.CREATE_COURSE,
         )
 
@@ -61,7 +62,7 @@ fun TutorialStepContent(
             scrim = true,
             highlightKeys = listOf(TutorialAnchors.SUMMARY, TutorialAnchors.DONG_SEGMENT),
             ringKey = TutorialAnchors.DONG_SEGMENT,
-            bubbleText = stringResource(R.string.tutorial_bubble_dong_toggle, firstStage.myDongPercent),
+            bubbleText = AnnotatedString(stringResource(R.string.tutorial_bubble_dong_toggle, firstStage.myDongPercent)),
             bubbleKey = TutorialAnchors.DONG_SEGMENT,
             bubbleTailEdge = TutorialBubbleTailEdge.Top,
         )
@@ -83,6 +84,12 @@ fun TutorialStepContent(
         // TU_03 — 추천 결과 세 장 중 "코스 A" 카드를 가리킨다.
         TutorialStep.CourseRecommend -> TutorialCourseRecommendStage(onTap = onTap, modifier = modifier)
 
-        TutorialStep.Running -> Unit
+        // TU_04 — 코스를 따라 달리는 중. 지나온 길이 금색으로 칠해진다.
+        TutorialStep.Running -> TutorialRunningStage(
+            playing = playing,
+            onPlaybackFinished = onPlaybackFinished,
+            onTap = onTap,
+            modifier = modifier,
+        )
     }
 }

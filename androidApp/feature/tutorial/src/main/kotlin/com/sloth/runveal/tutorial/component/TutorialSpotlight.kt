@@ -16,12 +16,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.IntOffset
 import com.sloth.runveal.designsystem.theme.RunvealTheme
 import kotlin.math.roundToInt
@@ -88,7 +90,7 @@ fun TutorialSpotlight(
     highlightKeys: List<String> = emptyList(),
     ringKey: String? = null,
     ringShape: Shape? = null,
-    bubbleText: String? = null,
+    bubbleText: AnnotatedString? = null,
     bubbleKey: String? = null,
     bubbleTailEdge: TutorialBubbleTailEdge = TutorialBubbleTailEdge.Bottom,
     bubbleTarget: Rect? = null,
@@ -145,3 +147,11 @@ fun TutorialSpotlight(
         }
     }
 }
+
+/**
+ * [measure]일 때만 위치를 재는 수식어. [TutorialSpotlight]가 같은 내용을 두 번 그리므로, 두 번째
+ * copy가 같은 값을 덮어쓰지 않게 첫 copy에서만 잰다([TutorialBoundsScope.measure]와 같은 규칙).
+ * 사각형이 아니라 **한 변의 좌표만** 필요한 자리에서 쓴다(카메라 여백 계산 등).
+ */
+fun Modifier.measureBounds(measure: Boolean, onPositioned: (LayoutCoordinates) -> Unit): Modifier =
+    if (measure) this.onGloballyPositioned(onPositioned) else this

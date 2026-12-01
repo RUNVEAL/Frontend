@@ -19,6 +19,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpOffset
@@ -40,6 +44,10 @@ enum class TutorialBubbleTailEdge { Top, Bottom }
  * 되고(꼬리를 고려할 필요가 없다), 꼬리가 본체와 **합쳐진 윤곽**이라 둘 사이에 이음선이 생기지
  * 않으며, 그림자도 꼬리까지 같이 받는다(본체에만 걸면 꼬리가 종이처럼 떠 보인다).
  *
+ * **문구는 [AnnotatedString]이다** — 시안이 한 단계(TU_04의 "**새로운 길**")에서 일부만 굵게 쓴다.
+ * 평문이면 [AnnotatedString]으로 감싸 넘기면 되고, 굵은 토막이 필요하면 [tutorialBoldedText]를
+ * 쓴다. iOS도 같은 이유로 `AttributedString`을 받는다 — 한쪽만 평문이면 두 플랫폼이 어긋난다.
+ *
  * 꼬리를 벡터 에셋으로 두지 않은 이유는 좌표가 셋뿐이라서다 — 에셋을 더하면 양 플랫폼 생성
  * 파이프라인에 파일이 하나씩 늘지만 모양이 어긋날 여지는 오히려 커진다.
  *
@@ -47,7 +55,7 @@ enum class TutorialBubbleTailEdge { Top, Bottom }
  */
 @Composable
 fun TutorialBubble(
-    text: String,
+    text: AnnotatedString,
     tailEdge: TutorialBubbleTailEdge,
     tailPosition: Float,
     modifier: Modifier = Modifier,
@@ -68,6 +76,16 @@ fun TutorialBubble(
             textAlign = TextAlign.Center,
         )
     }
+}
+
+/**
+ * [text] 안의 [boldPart]만 굵게. 문구를 조각으로 쪼개 두면 번역·줄바꿈이 흩어지므로 문구는 통째로
+ * 두고 굵게 할 토막만 따로 받는다 — 못 찾으면 그냥 전부 보통 굵기다.
+ */
+fun tutorialBoldedText(text: String, boldPart: String): AnnotatedString = buildAnnotatedString {
+    append(text)
+    val start = text.indexOf(boldPart)
+    if (start >= 0) addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), start, start + boldPart.length)
 }
 
 /** 시안 `drop-shadow 0 4px 5px rgba(0,0,0,0.3)` — 토큰이 없어 여기 둔다(말풍선에서만 쓴다). */

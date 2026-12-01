@@ -44,15 +44,13 @@ object TutorialStyle {
      * 시안을 그대로 따른다.
      */
     val homeBottomLift = 40.dp
-    val makeCoursePanelLift = 54.dp
 
     /**
-     * TU_03 코스 카드 줄을 들어올리는 높이 — [makeCoursePanelLift]와 같은 이유다.
-     *
-     * 시안 값(360x800, 내비게이션 바 24): 카드 위끝 599 · 아래끝 707. 앱에서 카드가 보이는 아래끝은
-     * `800 - 24(내비바) - 16(줄의 위아래 여백)` = 760이므로 **53** 위다.
+     * 코스 만들기 패널(TU_02)·추천 코스 카드 줄(TU_03)이 함께 쓰는 값. 시안 수치는 두 화면이 조금
+     * 다른데(패널 714, 카드 707) 손으로 놓은 차이라, **양 플랫폼이 54 하나로 맞추기로 했다.**
      */
-    val courseCardsLift = 53.dp
+    val makeCoursePanelLift = 54.dp
+
 
     /** TU_06 — 첫 그림을 그대로 두고 기다리는 시간. 시안이 적어 둔 유일한 시간 값이다. */
     const val EXPLORE_START_HOLD_MILLIS = 600L
@@ -73,4 +71,22 @@ object TutorialStyle {
      */
     const val RUN_GROW_TOTAL_MILLIS = 4_000L
     const val RUN_GROW_STEPS = 40
+
+    /**
+     * TU_04 — 말풍선이 ①("화면을 터치해...")에서 ②("새로운 길은 노란색...")로 바뀌는 단계.
+     *
+     * 시안은 8컷인데 경로가 자라는 건 컷2~8(7컷)이고 말풍선 없는 컷은 컷2 하나뿐이라 전환 지점이
+     * 1/7 ≈ **1/8**이다. iOS `TutorialStyle.swift`도 같은 식(`runSteps / 8`)을 쓴다.
+     */
+    const val RUN_BUBBLE_SWITCH_STEP = RUN_GROW_STEPS / 8
+
+    /**
+     * TU_04 — 화면에 담는 코스 구간.
+     *
+     * **5.2km 전체를 4초에 지나가지 않는다.** 시안 8컷이 움직이는 거리는 한 화면 남짓이고, 하단
+     * 패널 수치도 `0.00km / 0%`로 내내 멈춰 있다 — 러닝 전체가 아니라 "달린 만큼 금색으로 칠해진다"를
+     * 보여 주는 한 토막이다. 500m면 길 단위 줌(`RECORDING_ZOOM` 언저리)에서 지도에 꽉 차고, 4초
+     * 동안 선이 자라는 게 눈으로 따라갈 만한 속도가 된다.
+     */
+    const val RUN_PREVIEW_METERS = 500.0
 }

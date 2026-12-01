@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
 import com.sloth.runveal.core.map.DongOverlayGeoJson
@@ -85,7 +86,7 @@ fun TutorialHomeStage(
     scrim: Boolean = false,
     highlightKeys: List<String> = emptyList(),
     ringKey: String? = null,
-    bubbleText: String? = null,
+    bubbleText: AnnotatedString? = null,
     bubbleKey: String? = null,
     bubbleTailEdge: TutorialBubbleTailEdge = TutorialBubbleTailEdge.Bottom,
     bubbleTarget: Rect? = null,

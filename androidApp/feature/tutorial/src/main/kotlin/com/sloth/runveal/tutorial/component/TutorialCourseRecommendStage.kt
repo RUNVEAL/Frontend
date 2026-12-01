@@ -24,12 +24,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sloth.runveal.core.map.LocalMapState
@@ -126,7 +125,7 @@ fun TutorialCourseRecommendStage(onTap: () -> Unit, modifier: Modifier = Modifie
             ringKey = TutorialAnchors.COURSE_CARD,
             // 카드가 라운드 사각(radius/16)이라 알약을 씌우면 좌우가 부풀어 밖으로 나간다.
             ringShape = RunvealTheme.shapes.radius16,
-            bubbleText = stringResource(R.string.tutorial_bubble_course_recommend),
+            bubbleText = AnnotatedString(stringResource(R.string.tutorial_bubble_course_recommend)),
             bubbleKey = TutorialAnchors.COURSE_CARD,
         ) { measure ->
             val anchors = this
@@ -148,11 +147,12 @@ fun TutorialCourseRecommendStage(onTap: () -> Unit, modifier: Modifier = Modifie
                         ),
                     ),
                 )
-                // 출발점이 곧 현위치다(TU_02에서 출발을 "현위치"로 두고 받은 코스다). 순환 코스라
-                // 도착 마커는 띄우지 않는다 — 결과 화면(B1)과 같은 규칙이다.
+                // 출발 마커. 순환 코스라 도착은 띄우지 않는다 — 결과 화면(B1)과 같은 규칙이고,
+                // 시안의 40짜리 현위치 마커가 아니라 **앱이 쓰는 마커**를 그대로 쓴다(무대는 실제
+                // 화면 재사용이 원칙이다).
                 MapDotMarkers(
                     listOfNotNull(
-                        highlighted?.points?.firstOrNull()?.let { MapPin(it, RunvealMapMarkerType.CurrentStart) },
+                        highlighted?.points?.firstOrNull()?.let { MapPin(it, RunvealMapMarkerType.Start) },
                     ),
                 )
             }
@@ -190,7 +190,7 @@ fun TutorialCourseRecommendStage(onTap: () -> Unit, modifier: Modifier = Modifie
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
                     // "튜토리얼 건너뛰기" 자리를 비운다 — 앱 화면엔 없는 버튼이다.
-                    .padding(bottom = TutorialStyle.courseCardsLift),
+                    .padding(bottom = TutorialStyle.makeCoursePanelLift),
             ) {
                 MyLocationButton(onClick = onTap, endMargin = marginScreen)
                 LazyRow(
@@ -263,12 +263,3 @@ private fun ColumnScope.MyLocationButton(onClick: () -> Unit, endMargin: Dp) {
         modifier = Modifier.align(Alignment.End).padding(end = endMargin - MY_LOCATION_TOUCH_INSET),
     )
 }
-
-/**
- * [measure]일 때만 위치를 재는 수식어 — [TutorialSpotlight]가 같은 내용을 두 번 그리므로, 두 번째
- * copy가 같은 값을 덮어쓰지 않게 첫 copy에서만 잰다([TutorialBoundsScope.measure]와 같은 규칙).
- */
-private fun Modifier.measureBounds(
-    measure: Boolean,
-    onPositioned: (LayoutCoordinates) -> Unit,
-): Modifier = if (measure) this.onGloballyPositioned(onPositioned) else this
