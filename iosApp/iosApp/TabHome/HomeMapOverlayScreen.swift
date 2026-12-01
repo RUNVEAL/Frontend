@@ -334,6 +334,14 @@ struct ZoomedInMapOverlay: View {
     let onCreateCourseClick: () -> Void
     let onRunStartClick: () -> Void
     let onMyLocationClick: () -> Void
+    /// 아래 셋은 **튜토리얼이 강조 대상의 화면 위 위치를 재는 데만** 쓰는 배경이다 — 기본이 nil이라
+    /// 홈 동작은 그대로다(`MakeCoursePanel.recommendBackground`와 같은 장치).
+    ///
+    /// Android는 같은 자리에 `summaryModifier`·`createCourseModifier`·`toggleSegmentModifier`를 뒀다.
+    var summaryBackground: AnyView?
+    var createCourseBackground: AnyView?
+    /// 세그먼트는 **칸마다** 달라서 인덱스를 받는다(TU_05는 "동네 단위" 칸만 준다).
+    var toggleSegmentBackground: ((Int) -> AnyView?)?
 
     @Environment(\.runvealMapOverlayBottomInset) private var overlayBottomInset
 
@@ -348,9 +356,11 @@ struct ZoomedInMapOverlay: View {
                     totalKm: totalKm,
                     onClick: onDongClick
                 )
+                .background { if let summaryBackground { summaryBackground } }
                 RunvealSegmentedToggle(
                     options: [TabHomeStrings.toggleScaleRoad, TabHomeStrings.toggleScaleDong],
                     selectedIndex: selectedToggleIndex,
+                    segmentBackground: toggleSegmentBackground,
                     onSelect: onToggleSelect
                 )
                 .padding(.leading, RunvealLayout.marginScreen)
@@ -364,7 +374,8 @@ struct ZoomedInMapOverlay: View {
                     onCreateCourseClick: onCreateCourseClick,
                     onRunStartClick: onRunStartClick,
                     onMyLocationClick: onMyLocationClick,
-                    bottomInset: overlayBottomInset
+                    bottomInset: overlayBottomInset,
+                    createCourseBackground: createCourseBackground
                 )
             }
         }
@@ -378,10 +389,14 @@ private struct MapActionRow: View {
     let onMyLocationClick: () -> Void
     /// 위치 권한/서비스 배너가 탭바 위에 얹혀 더 높아진 경우 Map Shell이 알려주는 차이.
     let bottomInset: CGFloat
+    /// 튜토리얼이 "코스 만들기" 버튼 자리를 재는 데만 쓴다([ZoomedInMapOverlay] 참고).
+    var createCourseBackground: AnyView?
 
     var body: some View {
         HStack(alignment: .bottom) {
             MapActionButton(icon: RunvealIcons.course, label: TabHomeStrings.createCourse, onClick: onCreateCourseClick)
+                // 버튼과 아래 라벨이 한 덩어리로 잡힌다 — 시안도 글자까지 같이 밝아진다.
+                .background { if let createCourseBackground { createCourseBackground } }
             Spacer()
             RunvealRunStartButton(onClick: onRunStartClick)
             Spacer()
