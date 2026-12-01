@@ -42,7 +42,10 @@ private val CURRENT_LOCATION_OFFSET_Y = 19.dp
  * 값은 시안 그대로 고정이다: 출발 "현위치", 도착 "출발지로 돌아오기", 5km, "안 가본 길 우선" 켜짐,
  * 필터 없음. 누르는 곳은 전부 [onTap]이라 어디를 눌러도 다음 단계로 간다.
  *
- * **링이 없다.** 다시 그려지는 게 금색 버튼이라 그 자체로 충분히 밝다(시안에도 링 노드가 없다).
+ * **링을 두른다 — 시안에는 없다.** 시안 스크림 뒤에 TU_02만 링 노드가 없는데, 나머지 셋(TU_01
+ * 아이콘 원·TU_03 코스 카드·TU_05 세그먼트)은 전부 있다. "말풍선이 누르라고 가리키는 것에는 금색
+ * 테두리 + 글로우"라는 규칙을 한 단계만 비켜 가면 그게 더 어긋나 보여서, 같은
+ * [TutorialHighlightRing]을 두른다.
  */
 @Composable
 fun TutorialMakeCourseStage(onTap: () -> Unit, modifier: Modifier = Modifier) {
@@ -56,6 +59,8 @@ fun TutorialMakeCourseStage(onTap: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier,
         scrim = true,
         highlightKeys = listOf(TutorialAnchors.RECOMMEND),
+        // 버튼 모양 그대로 알약이다(`RunvealButton`이 `shapes.full`을 쓴다) — 기본값이라 따로 안 준다.
+        ringKey = TutorialAnchors.RECOMMEND,
         bubbleText = AnnotatedString(stringResource(R.string.tutorial_bubble_make_course)),
         bubbleKey = TutorialAnchors.RECOMMEND,
     ) { measure ->
