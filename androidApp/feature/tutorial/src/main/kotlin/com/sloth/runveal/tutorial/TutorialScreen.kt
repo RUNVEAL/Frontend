@@ -1,5 +1,7 @@
 package com.sloth.runveal.tutorial
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,8 +26,10 @@ import com.sloth.runveal.designsystem.component.button.RunvealButtonStyle
 import com.sloth.runveal.designsystem.theme.RunvealTheme
 import com.sloth.runveal.feature.tutorial.R
 import com.sloth.runveal.tutorial.component.TutorialStepContent
+import com.sloth.runveal.tutorial.component.TutorialStyle
 import com.sloth.runveal.tutorial.contract.TutorialEffect
 import com.sloth.runveal.tutorial.contract.TutorialIntent
+import com.sloth.runveal.tutorial.contract.TutorialPlayback
 import com.sloth.runveal.ui.mvi.CollectEffect
 
 /**
@@ -63,13 +67,22 @@ fun TutorialScreen(
                 detectTapGestures { viewModel.onIntent(TutorialIntent.Tapped) }
             },
     ) {
-        TutorialStepContent(
-            step = state.step,
-            playback = state.playback,
-            onTap = { viewModel.onIntent(TutorialIntent.Tapped) },
-            onPlaybackFinished = { viewModel.onIntent(TutorialIntent.PlaybackFinished) },
-            modifier = Modifier.fillMaxSize(),
-        )
+        // 단계가 갈릴 때 무대를 통째로 크로스페이드한다 — 지도까지 한 번에 갈리면 화면이 뚝뚝
+        // 끊겨 보인다. 전환 동안 지도 뷰가 둘 살아 있지만 250ms라 실기에서 버벅이지 않는다.
+        Crossfade(
+            targetState = state.step,
+            animationSpec = tween(TutorialStyle.STAGE_FADE_MILLIS),
+            label = "tutorialStage",
+        ) { step ->
+            TutorialStepContent(
+                step = step,
+                // 재생 상태는 지금 단계의 것만 뜻이 있다 — 빠져나가는 무대는 그림만 남기고 멈춘다.
+                playback = if (step == state.step) state.playback else TutorialPlayback.None,
+                onTap = { viewModel.onIntent(TutorialIntent.Tapped) },
+                onPlaybackFinished = { viewModel.onIntent(TutorialIntent.PlaybackFinished) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         TutorialBottomButton(
             step = state.step,

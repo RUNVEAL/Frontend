@@ -52,6 +52,25 @@ object TutorialStyle {
     val makeCoursePanelLift = 54.dp
 
 
+    /**
+     * 단계 → 단계 전환(무대 통째 크로스페이드).
+     *
+     * 시안에 없는 값이고 **양 플랫폼이 길이와 순서만 맞추기로 한 수치**다. 전환이 없으면 지도가
+     * 통째로 갈려 화면이 뚝뚝 끊겨 보인다.
+     */
+    const val STAGE_FADE_MILLIS = 250
+
+    /**
+     * 말풍선·강조 링이 들어오는 시간과, 무대보다 **늦게** 시작하는 간격.
+     *
+     * 전부 같은 순간에 바뀌면 250ms라도 산만하다 — 무대가 먼저 자리 잡고 설명이 붙는 순서를 만든다.
+     */
+    const val ACCENT_FADE_MILLIS = 150
+    const val ACCENT_FADE_DELAY_MILLIS = 100
+
+    /** 한 무대 안에서 말풍선 문구가 갈릴 때(TU_04 ①→②) 크로스페이드. */
+    const val BUBBLE_SWAP_MILLIS = 150
+
     /** TU_06 — 첫 그림을 그대로 두고 기다리는 시간. 시안이 적어 둔 유일한 시간 값이다. */
     const val EXPLORE_START_HOLD_MILLIS = 600L
 

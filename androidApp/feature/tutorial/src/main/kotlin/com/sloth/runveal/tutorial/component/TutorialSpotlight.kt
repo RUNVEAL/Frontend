@@ -1,5 +1,8 @@
 package com.sloth.runveal.tutorial.component
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -7,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -14,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -120,6 +125,20 @@ fun TutorialSpotlight(
         // 지도가 터치를 먹지 못하게 막고, 그 자리 탭을 무대의 "다음으로"로 돌린다(위 주석 참고).
         Box(modifier = Modifier.matchParentSize().pointerInput(onTap) { detectTapGestures { onTap() } })
 
+        // 말풍선·링은 무대보다 한 박자 늦게 들어온다 — 무대가 먼저 자리 잡고 설명이 붙는 순서다
+        // (전부 같은 순간에 바뀌면 짧아도 산만하다). 무대가 갈리면 이 Spotlight도 새로 만들어져
+        // 다시 0에서 시작한다.
+        var revealed by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { revealed = true }
+        val accentAlpha by animateFloatAsState(
+            targetValue = if (revealed) 1f else 0f,
+            animationSpec = tween(
+                durationMillis = TutorialStyle.ACCENT_FADE_MILLIS,
+                delayMillis = TutorialStyle.ACCENT_FADE_DELAY_MILLIS,
+            ),
+            label = "tutorialAccent",
+        )
+
         val highlights = highlightKeys.mapNotNull { scope[it] }
         if (scrim) {
             TutorialScrim()
@@ -136,18 +155,30 @@ fun TutorialSpotlight(
                 shape = ringShape ?: RunvealTheme.shapes.full,
                 modifier = Modifier
                     .offset { IntOffset(target.left.roundToInt(), target.top.roundToInt()) }
-                    .size(ringSize.width, ringSize.height),
+                    .size(ringSize.width, ringSize.height)
+                    .alpha(accentAlpha),
             )
         }
 
         val anchor = bubbleTarget ?: bubbleKey?.let { scope[it] }
-        if (bubbleText != null && anchor != null && containerWidthPx > 0) {
-            TutorialAnchoredBubble(
-                text = bubbleText,
-                target = anchor,
-                containerWidthPx = containerWidthPx,
-                tailEdge = bubbleTailEdge,
-            )
+        if (anchor != null && containerWidthPx > 0) {
+            // 한 무대 안에서 문구가 갈릴 때(TU_04 ①→②)는 그 자리에서 크로스페이드한다 — 무대가
+            // 안 바뀌었으니 위 등장 페이드는 다시 돌지 않는다.
+            Crossfade(
+                targetState = bubbleText,
+                animationSpec = tween(TutorialStyle.BUBBLE_SWAP_MILLIS),
+                label = "tutorialBubble",
+                modifier = Modifier.alpha(accentAlpha),
+            ) { text ->
+                if (text != null) {
+                    TutorialAnchoredBubble(
+                        text = text,
+                        target = anchor,
+                        containerWidthPx = containerWidthPx,
+                        tailEdge = bubbleTailEdge,
+                    )
+                }
+            }
         }
     }
 }
