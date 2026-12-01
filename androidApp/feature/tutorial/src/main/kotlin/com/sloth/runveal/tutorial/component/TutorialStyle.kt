@@ -72,18 +72,12 @@ object TutorialStyle {
     const val RUN_GROW_TOTAL_MILLIS = 4_000L
     const val RUN_GROW_STEPS = 40
 
-    /**
-     * TU_04 — 자라기 **전에** 멈춰 있는 시간. 시안 컷 1A·1B가 금색 경로 없이 선 정지 컷이고,
-     * 1B의 말풍선 ①("화면을 터치해...")을 읽을 시간이 그 자리다 — 성장 구간에 섞으면 0.5초 만에
-     * 다음 문구로 갈려서 못 읽는다(TU_06의 [EXPLORE_START_HOLD_MILLIS]와 같은 장치).
-     */
-    const val RUN_START_HOLD_MILLIS = 2_000L
 
     /**
      * TU_04 — 말풍선이 ①("화면을 터치해...")에서 ②("새로운 길은 노란색...")로 바뀌는 단계.
      *
-     * ①은 [RUN_START_HOLD_MILLIS] 동안 따로 서 있으므로, 이 값이 가르는 건 **성장 구간 앞머리의
-     * 말풍선 없는 한 컷**(시안 컷2)이다. 8컷 중 한 컷이라 `runSteps / 8`이고, iOS
+     * ①은 재생이 시작되기 **전**에 탭을 기다리며 서 있으므로, 이 값이 가르는 건 **성장 구간
+     * 앞머리의 말풍선 없는 한 컷**(시안 컷2)이다. 8컷 중 한 컷이라 `runSteps / 8`이고, iOS
      * `TutorialStyle.swift`도 같은 식을 쓴다.
      */
     const val RUN_BUBBLE_SWITCH_STEP = RUN_GROW_STEPS / 8

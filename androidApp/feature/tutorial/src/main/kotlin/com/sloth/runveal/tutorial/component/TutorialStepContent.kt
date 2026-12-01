@@ -7,6 +7,7 @@ import androidx.compose.ui.text.AnnotatedString
 import com.sloth.runveal.feature.tutorial.R
 import com.sloth.runveal.tutorial.TutorialExploreRates
 import com.sloth.runveal.tutorial.TutorialStep
+import com.sloth.runveal.tutorial.contract.TutorialPlayback
 
 /** 홈 토글 인덱스 — 0 길 단위, 1 동네 단위(`ZoomedInMapOverlay`와 같은 순서). */
 const val TUTORIAL_TOGGLE_ROAD: Int = 0
@@ -15,13 +16,13 @@ const val TUTORIAL_TOGGLE_DONG: Int = 1
 /**
  * 단계 하나가 보여 줄 그림.
  *
- * @param playing 그 단계의 자동 재생이 도는 중인지. `false`로 바뀌면 **끝 상태를 바로 보여준다**
- *   (재생 중 탭 = 끝으로 건너뛰기).
+ * @param playback 그 단계 재생이 어디에 있는지. [TutorialPlayback.None]으로 바뀌면 **끝 상태를
+ *   바로 보여준다**(재생 중 탭 = 끝으로 건너뛰기).
  */
 @Composable
 fun TutorialStepContent(
     step: TutorialStep,
-    playing: Boolean,
+    playback: TutorialPlayback,
     onTap: () -> Unit,
     onPlaybackFinished: () -> Unit,
     modifier: Modifier = Modifier,
@@ -70,7 +71,7 @@ fun TutorialStepContent(
 
         // TU_06 — 동네 단위로 넘어와 탐험률이 네 단계에 걸쳐 오른다.
         TutorialStep.ExploreRate -> TutorialExploreRateStage(
-            playing = playing,
+            playing = playback == TutorialPlayback.Playing,
             onPlaybackFinished = onPlaybackFinished,
             onTap = onTap,
             modifier = modifier,
@@ -87,7 +88,7 @@ fun TutorialStepContent(
 
         // TU_04 — 코스를 따라 달리는 중. 지나온 길이 금색으로 칠해진다.
         TutorialStep.Running -> TutorialRunningStage(
-            playing = playing,
+            playback = playback,
             onPlaybackFinished = onPlaybackFinished,
             onTap = onTap,
             modifier = modifier,

@@ -49,6 +49,7 @@ import com.sloth.runveal.running.component.RecordingOverlay
 import com.sloth.runveal.running.contract.RecordingPhase
 import com.sloth.runveal.running.contract.RecordingState
 import com.sloth.runveal.tutorial.TutorialCourse
+import com.sloth.runveal.tutorial.contract.TutorialPlayback
 import kotlinx.coroutines.delay
 
 /** 시안의 현위치 마커 크기 — 말풍선이 이 사각형의 위/아래에 선다. */
@@ -70,17 +71,17 @@ private val RUN_MARKER_SIZE = 30.dp
  * 않고**(북쪽 고정) 방향 삼각형도 없다 — 그건 나침반 표시인데 튜토리얼은 위치 권한 전이라 넣을
  * 값이 없다(iOS와 맞춘 결정).
  *
- * **재생은 [TutorialStyle.RUN_START_HOLD_MILLIS] 멈춤(말풍선 ①) → 40단계 성장**이고, 성장 앞
- * 한 컷은 말풍선 없이 지나간다([TutorialStyle.RUN_BUBBLE_SWITCH_STEP], 시안 컷2). ①이 "화면을
- * 터치해"라고 하지만 **안 눌러도 흘러간다** — "컷은 자동 재생하고 사람이 컷에 갇히지 않는다"가
- * 먼저 내려 둔 결정이라, 읽을 시간만 준다. **탭하면 끝으로 건너뛴다**(TU_06과 같은 규칙).
+ * **이 단계만 탭을 기다렸다가 재생한다**([TutorialPlayback.AwaitingTap]) — 말풍선 ①이 "화면을
+ * 터치해"라고 직접 요구하는데 안 눌러도 흘러가면 안내와 어긋나서다. 탭하면 40단계 성장이 시작되고,
+ * 성장 앞 한 컷은 말풍선 없이 지나간다([TutorialStyle.RUN_BUBBLE_SWITCH_STEP], 시안 컷2).
+ * **재생 중 탭하면 끝으로 건너뛴다**(TU_06과 같은 규칙).
  *
  * 말풍선은 ①·② 모두 **마커 위**에 선다 — 시안은 ①만 아래였지만 그건 시안 쪽 마커가 더 위에
  * 있어서였다(아래 `bubbleTailEdge` 주석).
  */
 @Composable
 fun TutorialRunningStage(
-    playing: Boolean,
+    playback: TutorialPlayback,
     onPlaybackFinished: () -> Unit,
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
@@ -90,26 +91,23 @@ fun TutorialRunningStage(
     val course = courses.firstOrNull()
     val mapState = rememberMapState(TUTORIAL_MAP_CENTER, MapConfig.RECORDING_ZOOM)
 
+    // 탭을 기다리는 동안은 출발점에 서 있고(0), 건너뛰면 끝 그림(마지막 단계)으로 간다.
+    val waiting = playback == TutorialPlayback.AwaitingTap
     var step by remember { mutableIntStateOf(0) }
-    // 자라기 전 멈춰 있는 구간 — 여기서만 말풍선 ①이 선다(시안 컷 1A·1B).
-    var holding by remember { mutableStateOf(true) }
-    LaunchedEffect(playing, course) {
+    LaunchedEffect(playback, course) {
         if (course == null) return@LaunchedEffect
-        if (!playing) {
-            // 탭으로 건너뛰었다 — 끝 그림을 바로 보여준다.
-            holding = false
-            step = TutorialStyle.RUN_GROW_STEPS
-            return@LaunchedEffect
+        when (playback) {
+            TutorialPlayback.AwaitingTap -> step = 0
+            // 탭으로 건너뛰었거나 재생이 끝났다 — 끝 그림을 바로 보여준다.
+            TutorialPlayback.None -> step = TutorialStyle.RUN_GROW_STEPS
+            TutorialPlayback.Playing -> {
+                for (index in 0..TutorialStyle.RUN_GROW_STEPS) {
+                    step = index
+                    delay(TutorialStyle.RUN_GROW_TOTAL_MILLIS / TutorialStyle.RUN_GROW_STEPS)
+                }
+                onPlaybackFinished()
+            }
         }
-        holding = true
-        step = 0
-        delay(TutorialStyle.RUN_START_HOLD_MILLIS)
-        holding = false
-        for (index in 0..TutorialStyle.RUN_GROW_STEPS) {
-            step = index
-            delay(TutorialStyle.RUN_GROW_TOTAL_MILLIS / TutorialStyle.RUN_GROW_STEPS)
-        }
-        onPlaybackFinished()
     }
 
     // 지금까지 달린 선. 끝점을 두 점 사이에서 비례로 끊어 속도가 일정하다([TutorialCourse.prefix]).
@@ -139,9 +137,9 @@ fun TutorialRunningStage(
         null
     }
 
-    // 멈춰 있는 동안 ①, 자라기 시작하고 한 컷은 말풍선 없이(시안 컷2), 그 뒤로 ②.
+    // 탭을 기다리는 동안 ①, 자라기 시작하고 한 컷은 말풍선 없이(시안 컷2), 그 뒤로 ②.
     val bubble = when {
-        holding -> AnnotatedString(stringResource(R.string.tutorial_bubble_running_start))
+        waiting -> AnnotatedString(stringResource(R.string.tutorial_bubble_running_start))
         step < TutorialStyle.RUN_BUBBLE_SWITCH_STEP -> null
         else -> tutorialBoldedText(
             text = stringResource(R.string.tutorial_bubble_running_done),

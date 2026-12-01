@@ -17,16 +17,29 @@ sealed interface TutorialIntent : UiIntent {
 }
 
 /**
- * [playing]은 **그 단계 안의 자동 재생이 도는 중인지**다. 단계가 컷을 들고 있지 않은 이유는
- * [TutorialStep] KDoc에 적어 뒀다 — 컷은 각 단계 화면이 자기 안에서 다룬다.
+ * 그 단계 안 재생이 지금 어디에 있는지. 단계가 컷을 들고 있지 않은 이유는 [TutorialStep] KDoc에
+ * 적어 뒀다 — 컷은 각 단계 화면이 자기 안에서 다룬다.
  *
- * 탭 한 번의 뜻이 [playing]에 따라 갈린다: 재생 중이면 **끝으로 건너뛰기**, 끝난 뒤면 **다음 단계**.
- * 두 번째로 보는 사람이 8컷·7컷을 끝까지 봐야만 넘어갈 수 있으면 갇히기 때문이고, TU_04 첫
- * 말풍선이 "화면을 터치해"라고 직접 요구하는데 그 탭이 아무 일도 안 하면 안내와 어긋나기 때문이다.
+ * 탭 한 번의 뜻이 이 값에 따라 갈린다: [AwaitingTap]이면 **재생 시작**, [Playing]이면 **끝으로
+ * 건너뛰기**, [None]이면 **다음 단계**.
  */
+enum class TutorialPlayback {
+    /** 재생할 게 없거나(TU_01·02·03·05·07) 이미 끝났다. 탭하면 다음 단계로 간다. */
+    None,
+
+    /**
+     * 탭을 기다린다 — TU_04뿐이다. 그 단계의 첫 말풍선이 "화면을 터치해"라고 **직접 요구**하는데
+     * 안 눌러도 흘러가면 안내와 어긋난다. 나머지 단계는 사람이 컷에 갇히지 않게 자동으로 돈다.
+     */
+    AwaitingTap,
+
+    /** 도는 중. 탭하면 끝 그림으로 건너뛴다 — 두 번째로 보는 사람이 8컷·7컷에 갇히지 않게. */
+    Playing,
+}
+
 data class TutorialState(
     val step: TutorialStep = TutorialStep.Home,
-    val playing: Boolean = false,
+    val playback: TutorialPlayback = TutorialPlayback.None,
 ) : UiState
 
 sealed interface TutorialEffect : UiEffect {

@@ -65,7 +65,7 @@ fun TutorialScreen(
     ) {
         TutorialStepContent(
             step = state.step,
-            playing = state.playing,
+            playback = state.playback,
             onTap = { viewModel.onIntent(TutorialIntent.Tapped) },
             onPlaybackFinished = { viewModel.onIntent(TutorialIntent.PlaybackFinished) },
             modifier = Modifier.fillMaxSize(),
