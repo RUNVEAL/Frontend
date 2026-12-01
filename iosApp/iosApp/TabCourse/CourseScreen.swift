@@ -434,11 +434,11 @@ private struct CourseRecommendationCard: View {
                     .background(colors.surface.raised, in: RunvealShapes.full)
                     .padding(RunvealSpacing.space12)
 
-                RunvealShapes.full
-                    .fill(colors.accent.glow)
-                    .overlay { RunvealShapes.full.stroke(colors.bg.map, lineWidth: 2) }
-                    .frame(width: 18, height: 18)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                // **카드 가운데에 점을 그리지 않는다**(2026-12-01 제거). 현재 위치 마커와 같은 치수
+                // (지름 18 + 테두리 2)로 **정가운데**에 금색 점을 그리고 있었는데, 스냅샷 카메라는
+                // **코스 bbox**에 맞춰져 있어 그 지점이 사용자 위치가 아니었다 — 아무것도 가리키지
+                // 않는 점이었고, 경로 위 출발 마커(겉지름 12.8)보다 1.6배 커서 그쪽이 작아 보였다.
+                // 출발·도착 점은 스냅샷이 그린다(`CourseSnapshotRenderer`). Android에도 없다.
             }
             .frame(height: Self.mapHeight)
 
