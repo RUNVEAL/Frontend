@@ -119,6 +119,7 @@ fun TutorialCourseRecommendStage(onTap: () -> Unit, modifier: Modifier = Modifie
     // 이 무대의 지도 상태를 깔아 줘야 한다.
     CompositionLocalProvider(LocalMapState provides mapState) {
         TutorialSpotlight(
+            onTap = onTap,
             modifier = modifier.onSizeChanged { stageHeightPx = it.height },
             scrim = true,
             highlightKeys = listOf(TutorialAnchors.COURSE_CARD),

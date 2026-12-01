@@ -50,6 +50,7 @@ fun TutorialMakeCourseStage(onTap: () -> Unit, modifier: Modifier = Modifier) {
     val mapState = rememberMapState(TUTORIAL_MAP_CENTER, TUTORIAL_ROAD_ZOOM)
 
     TutorialSpotlight(
+        onTap = onTap,
         modifier = modifier,
         scrim = true,
         highlightKeys = listOf(TutorialAnchors.RECOMMEND),

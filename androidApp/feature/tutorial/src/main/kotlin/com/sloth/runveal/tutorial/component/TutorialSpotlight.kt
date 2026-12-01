@@ -1,5 +1,6 @@
 package com.sloth.runveal.tutorial.component
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -67,6 +69,12 @@ class TutorialBoundsScope internal constructor(boxScope: BoxScope) : BoxScope by
  * **다시 그릴 게 없는데 두 번째 copy를 올리면 화면 전체가 스크림 위로 올라와 어두워진 효과가
  * 사라진다.**
  *
+ * 1과 2 사이에 **투명한 탭 판**이 한 장 들어간다. 지도(MapLibre는 `AndroidView`다)가 터치를 통째로
+ * 먹어서, 그냥 두면 **지도 자리를 탭해도 다음 단계로 안 넘어가고 끌면 카메라가 움직인다** — 무대는
+ * 카메라 고정이 전제라(현위치 점을 지도 좌표가 아니라 화면 좌표에 그리는 단계가 있다) 지도만
+ * 어긋난다. 판이 1 위에 있어 지도는 터치를 못 받고, 3(다시 그린 강조)은 판 **위**라 그대로 탭을
+ * 받는다.
+ *
  * @param ringShape 링 모양. 주지 않으면 `radius/full`(원·알약)이다 — 대상이 라운드 사각이면
  *   (TU_03의 코스 카드) 그 모양을 그대로 넘긴다.
  * @param bubbleTarget 말풍선이 가리킬 자리를 좌표로 직접 줄 때(TU_06처럼 대상이 UI 요소가 아니라
@@ -74,6 +82,7 @@ class TutorialBoundsScope internal constructor(boxScope: BoxScope) : BoxScope by
  */
 @Composable
 fun TutorialSpotlight(
+    onTap: () -> Unit,
     modifier: Modifier = Modifier,
     scrim: Boolean = true,
     highlightKeys: List<String> = emptyList(),
@@ -101,6 +110,9 @@ fun TutorialSpotlight(
                 },
         )
         scope.content(true)
+
+        // 지도가 터치를 먹지 못하게 막고, 그 자리 탭을 무대의 "다음으로"로 돌린다(위 주석 참고).
+        Box(modifier = Modifier.matchParentSize().pointerInput(onTap) { detectTapGestures { onTap() } })
 
         val highlights = highlightKeys.mapNotNull { scope[it] }
         if (scrim) {

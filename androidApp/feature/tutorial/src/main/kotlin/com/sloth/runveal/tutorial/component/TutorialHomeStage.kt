@@ -95,6 +95,7 @@ fun TutorialHomeStage(
     val tabItems = tutorialTabItems()
 
     TutorialSpotlight(
+        onTap = onTap,
         modifier = modifier,
         scrim = scrim,
         highlightKeys = highlightKeys,
