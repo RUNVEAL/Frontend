@@ -14,7 +14,11 @@ enum MyStrings {
     static let menuLocationPermissionGranted = "허용됨"
     static let menuLocationPermissionDenied = "허용 안 됨"
 
-    static let termsPolicyTitle = "약관 및 정책"
+    /// 섹션 머리 — 약관만 있던 자리가 아니라 **앱 정보 전반**이 됐다(튜토리얼 다시 보기·앱 버전).
+    /// 아래 약관 항목 키들은 실제로 약관이라 이름을 그대로 둔다.
+    static let appInfoTitle = "앱 정보"
+    /// 그 섹션 **첫 줄** — 누르면 튜토리얼을 처음부터 다시 본다.
+    static let appInfoReplayTutorial = "튜토리얼 다시 보기"
     static let termsPolicyService = "서비스 이용약관"
     static let termsPolicyPrivacy = "개인정보 처리방침"
     static let termsPolicyOpenSource = "오픈소스 라이선스"

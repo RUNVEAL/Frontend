@@ -2,7 +2,7 @@ import SharedLogic
 import SwiftUI
 
 /**
- "MY" 탭 — Android `MyScreen`과 같은 구성(프로필 카드 → 설정 → 약관 및 정책).
+ "MY" 탭 — Android `MyScreen`과 같은 구성(프로필 카드 → 설정 → 앱 정보).
 
  아직 없는 것:
  - **닉네임·계정 섹션** — 로그인 없이 나가는 1차 출시라 Android도 숨겨 뒀다(그쪽 TODO 참고).
@@ -15,6 +15,10 @@ struct MyScreen: View {
 
     /// 약관 한 건을 열 때 — 전체 화면이라 탭바를 숨겨야 해서 호출부(`RunvealHomeShell`)가 띄운다.
     let onTermsItemClick: (TermsPolicyItem) -> Void
+
+    /// "튜토리얼 다시 보기" — **앱 최상위 라우트를 갈아 끼우는 일**이라 이 화면이 직접 하지 못하고
+    /// 루트까지 올려 보낸다(`RunvealHomeShell.onReplayTutorial` 참고).
+    let onReplayTutorial: () -> Void
 
     @State private var summary: MyRunningSummary?
 
@@ -34,7 +38,7 @@ struct MyScreen: View {
 
                         VStack(spacing: RunvealSpacing.space24) {
                             settingsSection
-                            termsPolicySection
+                            appInfoSection
                         }
                     }
                     .padding(.horizontal, RunvealLayout.marginScreen)
@@ -92,11 +96,21 @@ struct MyScreen: View {
         }
     }
 
-    // MARK: - 약관 및 정책
+    // MARK: - 앱 정보
 
-    private var termsPolicySection: some View {
+    /// 섹션 머리가 "약관 및 정책"이었는데 **"앱 정보"로 바뀌었다** — 약관만 있던 자리에 튜토리얼
+    /// 다시 보기가 들어와서다. 약관 항목(`TermsPolicyItem`)과 그 문자열 키는 실제로 약관이라
+    /// 이름을 그대로 뒀다.
+    private var appInfoSection: some View {
         VStack(spacing: 0) {
-            RunvealSectionHeader(title: MyStrings.termsPolicyTitle)
+            RunvealSectionHeader(title: MyStrings.appInfoTitle)
+
+            // 시안 순서대로 **첫 줄**이다. 다른 줄과 같은 리스트 줄 + chevron이다.
+            RunvealListItem(
+                title: MyStrings.appInfoReplayTutorial,
+                trailing: .chevron,
+                onClick: onReplayTutorial
+            )
 
             ForEach(TermsPolicyItem.allCases, id: \.self) { item in
                 RunvealListItem(
