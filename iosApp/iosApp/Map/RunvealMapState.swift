@@ -140,6 +140,21 @@ final class RunvealMapState: ObservableObject {
     @Published var homeMapScale: HomeMapScale = .dong
 
     /**
+     **오늘 달린 길** 선을 보기 단위가 정하는 화면인지 — 켜면 그 레이어의 **줌 하한을 놓는다.**
+
+     러닝 중 화면은 끈 채로 둔다(기본값): 줌 하한 `zoomInThreshold`(14) 아래로 줌아웃하면 선이
+     숨는 게 그 화면의 규칙이다. 반면 홈처럼 "길 단위 / 동네 단위"가 있는 화면은 **토글이** 선을
+     켜고 끄므로(그래서 누적 가본 길도 하한을 쓰지 않는다 — [layers] 쪽 근거 참고) 줌으로 또 가리면
+     규칙이 두 군데로 갈라진다.
+
+     2026-12-01에 TU_05에서 **선이 통째로 안 보이는 버그**로 드러났다. 코스 A가 도로에 스냅된 선으로
+     바뀌며 bbox가 1521 x 1451m가 되어 `focusOnBounds`가 짧은 화면에서 z14 아래로 내려가는데, 선은
+     러닝 중 규칙(하한 14)을 쓰고 있었다 — Android는 모든 기기에서, iOS는 SE 같은 짧은 화면에서
+     걸린다. 보기 단위를 선언하는 쪽으로 양쪽을 맞췄다.
+     */
+    @Published var liveRunFollowsHomeScale = false
+
+    /**
      지도에 걸 줌 범위 — nil이면 제한 없음(기본값으로 되돌린다).
 
      홈 "길 단위"에서만 [RunvealMapConfig.roadScaleMinZoom]~[RunvealMapConfig.roadScaleMaxZoom]을
