@@ -19,14 +19,48 @@ final class CourseSnapshotRenderer {
     private static let endpointRadius: CGFloat = 5
     private static let endpointStrokeWidth: CGFloat = 2
 
-    /// 코스 썸네일의 출발·도착 점 반지름 = 그림 높이 x 이 비율. 디자인시스템 마커(지름 18) 크기로
-    /// 그려 봤더니 썸네일 안에서는 너무 작아 보여서 **지름 기준 2.5배**로 키웠다 — 160 카드에서
-    /// 반지름 17.5(지름 35). Android `ENDPOINT_RADIUS_RATIO`와 같은 값이다.
-    private static let thumbnailEndpointRadiusRatio: CGFloat = 17.5 / 160
-    /// 아주 작은 썸네일에서도 점이 보이게, 큰 그림에서 과하게 커지지 않게 두는 한계.
-    private static let thumbnailEndpointRadiusRange: ClosedRange<CGFloat> = 11.25...20
-    /// 테두리는 반지름에 비례한다 — 점을 키워도 실처럼 얇아지지 않게(Android `START_STROKE_RATIO`).
+    /**
+     코스 썸네일 출발·도착 점의 **보이는 지름** = 그림 높이 x 이 비율. 큰 카드든 목록 썸네일이든
+     같은 비율이다(2026-12-01 사용자 결정 — 8%).
+
+     **"보이는 지름"은 테두리 바깥까지**다. 칠 반지름은 거기서 역산한다([thumbnailEndpointRadius]) —
+     테두리가 반지름에 비례해서, 칠 지름만 맞추면 테두리만큼 더 커진다.
+
+     ⚠ **Android와 맞추는 건 "같은 상수"가 아니라 "같은 보이는 비율"이다.** 전에는 양쪽이
+     `17.5f/160f`라는 **같은 숫자**를 들고 "맞춰져 있다"고 믿었는데, 화면에서 재 보니 마커 지름이
+     Android 약 12% / iOS 약 33%로 **2.5~3배** 벌어져 있었다(2026-12-01 양쪽 스크린샷 실측).
+     기기 density(2.75)와 거의 같은 비율이라, MapLibre Android의 `circleRadius`가 dp가 아니라 출력
+     비트맵 픽셀로 해석되는 것으로 보인다. 그래서 **양쪽이 같은 식을 쓸 필요가 없다** — 보이는
+     비율만 8%로 같으면 된다(Android 식은 그쪽 단위 문제까지 안고 따로 간다).
+     */
+    private static let thumbnailEndpointDiameterRatio: CGFloat = 0.08
+
+    /// 테두리는 반지름에 비례한다 — 점을 키워도 실처럼 얇아지지 않게.
+    ///
+    /// ⚠ 그려지는 자리가 Android와 다르다: MapLibre `circle-stroke-width`는 반지름 **바깥**이고,
+    /// 여기 `strokeEllipse(in:)`는 경로 **가운데**라 절반만 바깥이다. 그래서 같은 반지름이어도
+    /// 겉지름이 Android `2r + 2(r·2/7)` = 2.571r, iOS `2r + r·2/7` = 2.286r로 갈린다 — 겉지름을
+    /// 비교할 때 꼭 감안한다.
     private static let thumbnailEndpointStrokeRatio: CGFloat = 2.0 / 7.0
+
+    /// 칠 반지름 → 보이는 겉지름 배수. 테두리가 경로 가운데라 바깥으로 `선폭/2`씩만 나간다:
+    /// `2r + 2 x (r·2/7)/2` = `r x (2 + 2/7)`.
+    private static var thumbnailEndpointOuterFactor: CGFloat { 2 + thumbnailEndpointStrokeRatio }
+
+    /**
+     [height]짜리 그림에 그릴 **칠 반지름** — 보이는 겉지름이 [thumbnailEndpointDiameterRatio]가
+     되게 역산한다. 160pt 카드에서 5.6pt(겉지름 12.8pt), 80pt 썸네일에서 2.8pt(6.4pt)다.
+
+     **클램프가 없다**(2026-12-01). 전에는 `11.25...20`을 뒀는데, 그 **하한이 작은 썸네일을
+     부풀리는 주범**이었다 — 80pt 썸네일이면 비율로는 반지름 2.8pt인데 하한이 11.25pt로 끌어올려
+     지름이 높이의 28%가 됐다(사용자가 "너무 크다"고 한 그림). 하한의 원래 목적은 "아주 작은
+     썸네일에서도 점이 보이게"였지만, **비율을 그대로 쓰는 게 목표**라 그 목적과 양립하지 않는다.
+     상한 20도 같은 이유로 뺐다 — 큰 그림에서도 8%면 과하지 않다(가장 큰 쓰임이 160pt 카드다).
+     가장 작은 쓰임(72pt 줄)에서 겉지름 5.8pt로 작지만, 장식이라 눌리는 대상이 아니다.
+     */
+    private static func thumbnailEndpointRadius(height: CGFloat) -> CGFloat {
+        height * thumbnailEndpointDiameterRatio / thumbnailEndpointOuterFactor
+    }
     private static let timeout: TimeInterval = 15
 
     /// 스냅샷 하단에 합성돼 오는 **출처 표기 띠의 높이**(pt). 넉넉하게 잡는다.
@@ -138,6 +172,48 @@ final class CourseSnapshotRenderer {
 
     private static var pixelRatio: CGFloat { UIScreen.main.scale }
 
+    /**
+     [bounds]를 **세로로 미리 벌려서**, 위아래 띠를 잘라 낸 뒤에 원래 bounds가 보이는 칸을 꽉 채우게
+     한다. 세로 비율 `찍는 높이 / 보이는 높이`만큼 벌리면 된다.
+
+     **메르카토르 y에서 벌린다.** 위도를 그냥 비례로 늘리면 투영이 비선형이라(고위도가 더 늘어난다)
+     벌린 양이 화면에서 정확히 그 비율이 되지 않는다 — 서울 위도에서 22pt면 오차가 작지만, 공식이
+     맞으면 어디서나 맞는다.
+
+     가로는 손대지 않는다 — 잘라 내는 건 위아래뿐이다. 둘 중 **가로가 걸리는** 그림이면(짧고 넓은
+     경로) 세로에 여유가 생겨 이 보정이 저절로 아무 일도 하지 않는다.
+     */
+    private static func boundsFittingVisibleBand(
+        _ bounds: MLNCoordinateBounds,
+        visibleHeight: CGFloat,
+        renderedHeight: CGFloat
+    ) -> MLNCoordinateBounds {
+        guard visibleHeight > 0, renderedHeight > visibleHeight else { return bounds }
+        let factor = Double(renderedHeight / visibleHeight)
+        let southY = mercatorY(bounds.sw.latitude)
+        let northY = mercatorY(bounds.ne.latitude)
+        let centerY = (southY + northY) / 2
+        let halfY = (northY - southY) / 2 * factor
+        return MLNCoordinateBounds(
+            sw: CLLocationCoordinate2D(latitude: latitude(fromMercatorY: centerY - halfY), longitude: bounds.sw.longitude),
+            ne: CLLocationCoordinate2D(latitude: latitude(fromMercatorY: centerY + halfY), longitude: bounds.ne.longitude)
+        )
+    }
+
+    /// 웹 메르카토르 y — 위도를 화면 세로 좌표에 **선형으로** 대응시키는 좌표다.
+    private static func mercatorY(_ latitude: CLLocationDegrees) -> Double {
+        let clamped = min(max(latitude, -Self.mercatorLatitudeLimit), Self.mercatorLatitudeLimit)
+        return log(tan(.pi / 4 + clamped * .pi / 360))
+    }
+
+    private static func latitude(fromMercatorY y: Double) -> CLLocationDegrees {
+        let degrees = (2 * atan(exp(y)) - .pi / 2) * 180 / .pi
+        return min(max(degrees, -Self.mercatorLatitudeLimit), Self.mercatorLatitudeLimit)
+    }
+
+    /// 메르카토르가 발산하는 극지 경계 — 지도 타일이 쓰는 값과 같다.
+    private static let mercatorLatitudeLimit: CLLocationDegrees = 85.05112878
+
     // MARK: - 렌더링
 
     private func snapshot(request: SnapshotRequest, widthPx: Int, heightPx: Int) async -> UIImage? {
@@ -150,6 +226,16 @@ final class CourseSnapshotRenderer {
         let bounds = MLNCoordinateBounds(
             sw: CLLocationCoordinate2D(latitude: request.bounds.south, longitude: request.bounds.west),
             ne: CLLocationCoordinate2D(latitude: request.bounds.north, longitude: request.bounds.east)
+        )
+        // ⚠ **보이는 띠에 맞춰 벌린 bounds를 준다.** 아래 `coordinateBounds`는 찍는 크기
+        // ([renderSize]) 전체에 bounds를 맞추는데, 그 중 위아래 [attributionInset]씩은 잘라 버린다 —
+        // 그대로 두면 공용 `SnapshotConfig.PADDING_RATIO`(12%)로 둔 여백을 그 띠가 다 먹고 경로까지
+        // 잘린다(160 카드에서 경로가 2.3pt, 출발점 마커는 지름의 56%가 잘렸다 — 2026-12-01 사용자
+        // 스크린샷의 "출발점이 모서리에 반쯤 잘림"이 이것이다).
+        let fitted = Self.boundsFittingVisibleBand(
+            bounds,
+            visibleHeight: size.height,
+            renderedHeight: renderSize.height
         )
         let options = MLNMapSnapshotOptions(styleURL: styleURL, camera: MLNMapCamera(), size: renderSize)
         options.scale = scale
@@ -166,7 +252,7 @@ final class CourseSnapshotRenderer {
         //
         // 덤으로 **밀도 의존이 사라진다**: bounds 맞춤은 밀도와 무관한데, 고정 줌 경로는 고밀도 기기가
         // 픽셀이 많아 fit 줌이 깊게 나와 상한에 더 세게 걸렸다(같은 경로가 기기마다 다르게 보였다).
-        options.coordinateBounds = bounds
+        options.coordinateBounds = fitted
 
         let snapshotter = MLNMapSnapshotter(options: options)
         let snapshot: MLNMapSnapshot? = await withCheckedContinuation { continuation in
@@ -292,11 +378,7 @@ final class CourseSnapshotRenderer {
             } else {
                 // 코스 썸네일은 디자인시스템 마커와 같은 색 — 출발은 금색, 도착은 흰색(둘 다 어두운
                 // 테두리). 순환 코스면 도착 점이 아예 안 실려 온다(`toSnapshotRequest`).
-                let scaled = size.height * Self.thumbnailEndpointRadiusRatio
-                let radius = min(
-                    max(scaled, Self.thumbnailEndpointRadiusRange.lowerBound),
-                    Self.thumbnailEndpointRadiusRange.upperBound
-                )
+                let radius = Self.thumbnailEndpointRadius(height: size.height)
                 let strokeWidth = radius * Self.thumbnailEndpointStrokeRatio
                 let markerStrokeColor = UIColor(colors.icon.onAccent)
 
