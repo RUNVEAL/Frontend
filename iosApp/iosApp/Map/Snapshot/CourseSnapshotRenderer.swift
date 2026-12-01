@@ -72,16 +72,39 @@ final class CourseSnapshotRenderer {
     }
     private static let timeout: TimeInterval = 15
 
-    /// 스냅샷 하단에 합성돼 오는 **출처 표기 띠의 높이**(pt). 넉넉하게 잡는다.
-    ///
-    /// MapLibre iOS `MLNMapSnapshotter`에는 Android의 `withLogo(false)`·`withAttribution(false)`에
-    /// 해당하는 옵션이 없다. 그래서 이 높이만큼 **위아래로 더 찍고 잘라 낸다** — 같은 양을 위아래에서
-    /// 버려야 경로가 가운데에 그대로 남는다. 출처 표기 의무는 앱의 지도 화면에 상시 떠 있는 표기로
-    /// 지킨다(Android도 썸네일에서는 끈다).
-    private static let attributionInset: CGFloat = 22
+    /**
+     스냅샷 아래쪽에 합성돼 오는 **출처 표기 띠의 높이**(pt). 이만큼 **위아래로 더 찍고 잘라 낸다.**
+
+     MapLibre iOS `MLNMapSnapshotter`에는 Android의 `withLogo(false)`·`withAttribution(false)`에
+     해당하는 옵션이 없다. 위아래를 **같은 양**으로 버리는 이유는 경로를 가운데에 그대로 두기
+     위해서다(한쪽만 버리면 그만큼 내려앉는다). 더 찍는 만큼 카메라도 넓게 잡으므로
+     ([boundsFittingVisibleBand]) **이 값을 키워도 보이는 구도는 그대로다** — 픽셀만 더 그린다.
+
+     **22 → 44로 키웠다**(2026-12-01). 22로는 표기가 다 안 가려져 카드 바닥에 글자가 걸쳐 보였다
+     (사용자 스크린샷). 띠의 실제 높이를 기기에서 재지 못해 **넉넉한 쪽으로** 잡았다 — 구도 비용이
+     0이라 크게 잡는 것이 손해가 아니다.
+
+     출처 표기 의무는 **앱의 다른 자리에 있는 표기로 지킨다**(2026-12-01 사용자 확인) — 썸네일마다
+     찍지 않아도 된다. 라이선스 걱정으로 되돌리지 말 것.
+     */
+    private static let attributionInset: CGFloat = 44
 
     /// 같은 캐시 키에 요청이 겹치면 하나만 렌더링하고 나머지는 그 결과를 같이 기다린다.
     private var inFlight: [String: Task<URL?, Never>] = [:]
+
+    /**
+     **한 번에 하나만 굽는다** — 앞 렌더링이 끝날 때까지 다음이 기다리는 사슬이다.
+
+     `MLNMapSnapshotter`는 인스턴스마다 렌더러를 띄우는데, 내 코스 탭은 **큰 카드 + 목록 줄들이
+     한꺼번에** 뜨면서 네다섯 개를 동시에 돌린다. 그러면 일부가 실패하거나 15초 상한에 걸려
+     `nil`이 되고, 그 자리는 **빈 지도색(검정)** 으로 남는다(2026-12-01 사용자 스크린샷의 "코스 A
+     썸네일만 비어 있음"). 실패한 요청은 캐시에 쓰지 않으니 다음 표시 때 다시 굽지만, 화면 맨 위
+     카드처럼 다시 뜨지 않는 자리는 검은 채로 남는다.
+
+     Android는 같은 목적으로 `renderMutex.withLock`을 쓴다 — iOS에만 없었다. `@MainActor`라
+     이 사슬을 건드리는 건 경합이 없다.
+     */
+    private var renderChain: Task<Void, Never>?
 
     /// 캐시를 비울 때마다 올라가는 번호. **렌더링 도중 비워졌는지**를 가리는 데 쓴다 —
     /// [invalidateCourseThumbnails] 참고.
@@ -102,7 +125,10 @@ final class CourseSnapshotRenderer {
         if let running = inFlight[key] { return await running.value }
 
         let startGeneration = generation
+        // 앞 렌더링이 끝날 때까지 기다린다([renderChain]) — 동시에 여러 장을 굽지 않는다.
+        let previous = renderChain
         let task = Task<URL?, Never> { [weak self] in
+            await previous?.value
             guard let self else { return nil }
             defer { self.inFlight.removeValue(forKey: key) }
             guard let image = await self.snapshot(request: request, widthPx: widthPx, heightPx: heightPx) else {
@@ -121,6 +147,8 @@ final class CourseSnapshotRenderer {
             )
         }
         inFlight[key] = task
+        // 다음 요청이 기다릴 꼬리를 갱신한다. 결과를 버리는 래퍼라 실패해도 사슬이 끊기지 않는다.
+        renderChain = Task { _ = await task.value }
         return await task.value
     }
 
