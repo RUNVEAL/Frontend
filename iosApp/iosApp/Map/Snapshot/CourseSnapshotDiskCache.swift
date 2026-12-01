@@ -18,7 +18,8 @@ enum CourseSnapshotDiskCache {
     /// 4 — 카메라를 **보이는 칸**에 맞추기 시작(출처 표기 띠를 잘라 내는 만큼 bounds를 미리 벌린다).
     /// 5 — 출발·도착 점을 **보이는 지름 = 높이의 8%**로(클램프 제거).
     /// 6 — 출처 표기 띠를 22 → 44로 넉넉히 잘라 냄(22로는 카드 바닥에 글자가 걸쳤다).
-    private static let iosRenderVersion = 6
+    /// 7 — 코스 썸네일의 "새 길" 글로우 제거(결과 카드만 유지).
+    private static let iosRenderVersion = 7
 
     static func fileName(
         request: SnapshotRequest,

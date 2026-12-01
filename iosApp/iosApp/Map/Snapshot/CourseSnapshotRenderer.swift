@@ -362,25 +362,31 @@ final class CourseSnapshotRenderer {
             stroke(SnapshotGeoJson.lines(from: request.routeGeoJson), color: baseColor)
             if let highlight = request.highlightGeoJson {
                 let highlightLines = SnapshotGeoJson.lines(from: highlight)
-                // **"새로 탐험한 길" 글로우.** 디자인 토큰 `effect/glow-gold-strong`을 그대로 옮긴다
-                // (blur 16 @80% + blur 4 @100%) — 그 토큰 설명이 바로 "새로 탐험한 길, 활성 마커,
-                // 결과 공유 이미지"다. 수치를 짐작하지 않고 토큰에서 가져왔다.
+                // **"새로 탐험한 길" 글로우는 결과 카드에만 남긴다**(2026-12-02 사용자 요청 — 내 코스
+                // 카드·목록 썸네일에서 번짐을 빼 달라). 선 색은 그대로고 **번짐만** 없앤다.
                 //
-                // 여기서는 **실제 블러를 쓸 수 있다.** 경로를 지도 스타일 레이어가 아니라 Core
-                // Graphics로 그리기 때문이다 — 토큰 설명의 "지도 SDK가 블러를 못 쓰면 두 겹 선으로
-                // 대체"는 지도 위 실시간 레이어 이야기이고, 이 스냅샷에는 해당하지 않는다.
+                // 결과 카드를 예외로 두는 근거는 토큰 설명이다 — `effect/glow-gold-strong`이
+                // "새로 탐험한 길, 활성 마커, **결과 공유 이미지**"용이라고 적고 있고, 사용자가
+                // 지목한 건 내 코스 쪽이다. 같은 블록을 타던 자리라 변종으로 가른다.
                 //
-                // Figma가 효과를 쌓는 것과 같은 순서로 **흐린 겹 → 덜 흐린 겹 → 본선**을 그린다.
-                // 안쪽 빛(`inset`)은 선에 쓸 수 없어 건너뛴다(이 토큰엔 없다).
-                for glow in RunvealEffects.glowGoldStrong where !glow.inset {
-                    cgContext.saveGState()
-                    cgContext.setShadow(
-                        offset: .zero,
-                        blur: glow.blur,
-                        color: UIColor(glow.color).cgColor
-                    )
-                    stroke(highlightLines, color: highlightColor)
-                    cgContext.restoreGState()
+                // 번짐을 만들던 건 `cgContext.setShadow(blur:)`다 — 토큰의 두 겹(blur 16 @80% +
+                // blur 4 @100%)을 그림자로 깔고 그 위에 본선을 한 번 더 그려 Figma와 같은 순서로
+                // 쌓았다. 그림자를 안 걸면 선 단면이 `배경 → 금색 3pt → 배경`으로 딱 끊긴다.
+                //
+                // 여기서는 **실제 블러를 쓸 수 있다**(경로를 지도 스타일 레이어가 아니라 Core
+                // Graphics로 그리기 때문이다) — 토큰 설명의 "지도 SDK가 블러를 못 쓰면 두 겹 선으로
+                // 대체"는 지도 위 실시간 레이어 이야기다. 안쪽 빛(`inset`)은 선에 쓸 수 없어 건너뛴다.
+                if request.variant == .resultCard {
+                    for glow in RunvealEffects.glowGoldStrong where !glow.inset {
+                        cgContext.saveGState()
+                        cgContext.setShadow(
+                            offset: .zero,
+                            blur: glow.blur,
+                            color: UIColor(glow.color).cgColor
+                        )
+                        stroke(highlightLines, color: highlightColor)
+                        cgContext.restoreGState()
+                    }
                 }
                 stroke(highlightLines, color: highlightColor)
             }
