@@ -74,6 +74,9 @@ private val RUN_MARKER_SIZE = 30.dp
  * 한 컷은 말풍선 없이 지나간다([TutorialStyle.RUN_BUBBLE_SWITCH_STEP], 시안 컷2). ①이 "화면을
  * 터치해"라고 하지만 **안 눌러도 흘러간다** — "컷은 자동 재생하고 사람이 컷에 갇히지 않는다"가
  * 먼저 내려 둔 결정이라, 읽을 시간만 준다. **탭하면 끝으로 건너뛴다**(TU_06과 같은 규칙).
+ *
+ * 말풍선은 ①·② 모두 **마커 위**에 선다 — 시안은 ①만 아래였지만 그건 시안 쪽 마커가 더 위에
+ * 있어서였다(아래 `bubbleTailEdge` 주석).
  */
 @Composable
 fun TutorialRunningStage(
@@ -154,8 +157,11 @@ fun TutorialRunningStage(
             // 패널만 따로 덮는다(아래 [TutorialPanelScrim]).
             scrim = false,
             bubbleText = bubble,
-            // ①은 마커 아래(꼬리 위), ②는 마커 위(꼬리 아래)에 선다.
-            bubbleTailEdge = if (holding) TutorialBubbleTailEdge.Top else TutorialBubbleTailEdge.Bottom,
+            // **①·② 둘 다 마커 위**에 선다. 시안은 ①만 마커 아래였는데, 그건 시안 구도에서
+            // 마커가 화면 위쪽(y=267)에 있어 나온 결과다 — 우리는 카메라가 선 머리를 화면 정가운데로
+            // 가져오므로 아래에 세우면 좌하단 범례를 덮는다. 같은 자리에 서면 2초 뒤 전환이 글자만
+            // 바뀌는 모양이 돼 말풍선이 튀지도 않는다.
+            bubbleTailEdge = TutorialBubbleTailEdge.Bottom,
             bubbleTarget = anchor,
         ) { measure ->
             if (measure) {
