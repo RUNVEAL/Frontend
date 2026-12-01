@@ -416,8 +416,9 @@ private struct MapActionRow: View {
             MapActionButton(icon: RunvealIcons.locate, label: TabHomeStrings.myLocation, onClick: onMyLocationClick)
         }
         .padding(.horizontal, RunvealLayout.marginMapControls)
-        // 플로팅 탭바(sizeTabBar + 상하 space8) 위로 띄운다.
-        .padding(.bottom, RunvealLayout.sizeTabBar + RunvealSpacing.space32 + bottomInset)
+        // 탭바 위로 24 — `sizeTabBar + 32`와 같은 값이다. [bottomInset]은 위치 배너처럼
+        // 탭바 위에 더 얹히는 높이다(세이프에어리어가 아니다).
+        .padding(.bottom, RunvealTabBarLayout.contentBottomPadding(gap: RunvealSpacing.space24) + bottomInset)
         .frame(maxWidth: .infinity)
     }
 }
