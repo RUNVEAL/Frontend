@@ -301,6 +301,59 @@ object IosDongOverlayBuilder {
         )
     }
 
+    /**
+     * **동 레이어만** 만든다 — 튜토리얼(TU_06·TU_07)이 번들 경계 `tutorial_dong.geojson`으로 쓴다.
+     *
+     * [build]와 갈리는 점 둘.
+     *
+     * 1. **시군구·시도를 만들지 않는다.** 그 둘은 전국 경계 원본을 파싱해야 해서 몇 초가 걸리는데,
+     *    튜토리얼은 동네 단위 줌에서 **동 경계만** 보여 주고 탐험률 단계마다 다시 만든다
+     *    (TU_06은 네 번). 만들어도 쓰지 않는 걸 네 번 만들 이유가 없다. 레이어는 빈
+     *    FeatureCollection을 받아 아무것도 그리지 않는다.
+     * 2. **메인 라벨을 켠다**([buildDongLabelGeoJson]의 `mainLabelEnabled`). 시안 TU_05·TU_06의
+     *    가운데 큰 라벨이 그것이고, 홈 지도는 켜지 않는다.
+     *
+     * 분자·분모([DongOverlayQuery]의 walked/total)는 비운다 — 튜토리얼 헤더의 "N km"는 화면이
+     * 고정값으로 직접 넘기므로(`TutorialExploreStage.cumulativeKm`) 오버레이에서 읽지 않는다.
+     *
+     * **suspend가 아니다.** 이 경계는 25개 동 271정점 9KB라 파싱이 순식간이다 — [build]처럼
+     * 전국을 읽는 자리가 아니어서 스레드를 옮길 이유가 없다.
+     */
+    fun buildDongOnly(
+        dongBoundaryGeoJson: String,
+        dongPercents: Map<String, Int>,
+        boundarySourceKey: String,
+    ): DongOverlayGeoJsonBundle {
+        val dongParts = DongBoundaryParser.parsePolygonParts(dongBoundaryGeoJson)
+        val dongNames = DongBoundaryParser.parse(dongBoundaryGeoJson)
+            .associate { it.admCd2 to it.name }
+        val empty = emptyFeatureCollection()
+
+        return DongOverlayGeoJsonBundle(
+            dongFillGeoJson = buildFillGeoJson(dongBoundaryGeoJson, dongPercents),
+            dongLineGeoJson = buildLineGeoJson(dongParts, dongPercents),
+            dongLabelGeoJson = buildDongLabelGeoJson(
+                partsByCode = dongParts,
+                namesByCode = dongNames,
+                percents = dongPercents,
+                mainLabelEnabled = true,
+            ),
+            sigunguLineGeoJson = empty,
+            sigunguLabelGeoJson = empty,
+            sidoLineGeoJson = empty,
+            sidoLabelGeoJson = empty,
+            query = DongOverlayQuery(
+                partsByAdmCd2 = dongParts,
+                levelByAdmCd2 = dongParts.keys.associateWith { levelOf(dongPercents[it] ?: 0) },
+                percents = dongPercents,
+                walkedLengths = emptyMap(),
+                totalLengths = emptyMap(),
+                names = dongNames,
+            ),
+            boundarySourceKey = boundarySourceKey,
+        )
+    }
+
     private data class RegionOverlay(val lineGeoJson: String, val labelGeoJson: String)
 
     /** 시군구·시도는 입력(경계 원본, percents)만 다르고 만드는 모양이 완전히 같다 — fill은 안 만든다. */
