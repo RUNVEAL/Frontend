@@ -13,63 +13,79 @@ import SwiftUI
  ①이 "화면을 터치해"라고 **요구하는** 문구인데 안 눌러도 흘러가면 안내와 어긋난다. 들어오면
  ①만 띄운 채 경로 없이 멈춰 있고(시안 컷 1A·1B), **첫 탭**이 성장을 시작한다.
 
- 성장은 `TutorialTiming` 결정을 그대로 쓴다 — 시안 8컷을 8단계로 쓰지 않고 같은 4초를
- 40단계 x 100ms로 쪼갠다. 성장이 시작된 뒤 5단계째에 ① → ②로 바뀐다(`runBubbleSwitchStep`).
- 달리는 거리는 코스 전부가 아니라 **앞 500m**다(`runPreviewMeters`) — 4초에 5.2km를 지나가면
- 한 걸음에 반 화면씩 튄다.
+ **매 프레임 다시 그린다** — 경과 시간으로 진행도를 구해 그 거리까지의 선·마커·카메라를 한꺼번에
+ 갱신한다(단계로 쪼개지 않는 근거는 `TutorialTiming.runTotal`). 달리는 거리는 코스 전부가 아니라
+ **앞 500m**다(`TutorialTiming.runPreviewMeters`) — 4초에 5.2km를 지나가면 한 걸음에 반 화면씩 튄다.
 
- ⚠ 시안과 갈리는 셋.
- 1. **지도가 돌지 않는다** — `RunvealMapState`에 베어링을 넘기는 길이 없다.
- 2. **현위치 마커에 방향 삼각형이 없다** — 그건 기기 나침반을 받는 지도 SDK 쪽 표시이고,
-    튜토리얼은 위치 권한을 묻기 전이라 넣을 값이 없다.
- 3. **말풍선 ①도 마커 위에 선다**(시안은 아래). 시안은 마커가 y=267이라 ①이 좌하단 범례 위에서
+ ## 마커와 카메라 — 카메라를 머리에 **박고** 마커는 화면 가운데에 그린다
+
+ 카메라가 선 머리를 따라가므로 마커는 늘 화면 가운데에 있다. 그래서 둘을 **같은 한 값**에서
+ 뽑는다: 카메라는 머리 좌표로 매 프레임 `animated: false`로 꽂고, 마커는 지도에 올리지 않고
+ **화면 가운데에 그린다**. 지도에 올려 애니메이션으로 따라가게 하면 카메라와 마커가 각자
+ 보간되어 점이 선 끝에서 미끄러진다(2026-12-01 Android 실기 판정 — 양쪽 같은 구조다).
+
+ ⚠ **화면 가운데가 카메라 타깃인 건 `contentInset`이 0일 때만이다.** iOS에서 `setCenter`는
+ "뷰 영역에서 `contentInset`을 뺀 나머지"의 가운데에 타깃을 놓는다. 그 inset은 **현재 위치
+ 추적**(`startFollowingCurrentLocation`)을 켤 때만 걸리고 튜토리얼은 추적을 쓰지 않아 0이다 —
+ 튜토리얼 지도에 추적이나 `followBottomInset`을 들이면 **마커가 머리에서 밀린다.**
+ 마커·말풍선이 `ignoresSafeArea()`인 것도 같은 이유다(지도가 안전 영역을 무시하고 깔린다).
+
+ ⚠ 시안과 갈리는 둘.
+ 1. **지도가 돌지 않는다** — `RunvealMapState`에 베어링을 넘기는 길이 없다. 대신 **화살표가**
+    진행 방향을 가리킨다(아래 [bearingDegrees]).
+ 2. **말풍선 ①도 마커 위에 선다**(시안은 아래). 시안은 마커가 y=267이라 ①이 좌하단 범례 위에서
     끝나지만, 카메라가 선 머리를 **화면 정가운데**로 가져오는 우리 구도에서는 마커가 그만큼
     내려와 ①이 범례 칩을 덮는다. 겹침의 원인은 말풍선이 아니라 **구도 차이**고, 시안의 꼬리
     방향은 그 구도에서 나온 결과지 규칙이 아니다. 덤으로 ①·②가 같은 자리에 서서 전환이 글자만
     바뀌는 모양이 된다. 카메라 타깃에 bottom inset을 넣어 시안 구도를 그대로 만드는 길은
     `core:map`을 건드려 다른 화면이 같이 흔들리므로 가지 않는다(2026-12-01 확정).
-
- 카메라가 머리를 따라가 지도가 흐르는 것까지는 시안과 같다.
  */
 struct TutorialRunningStage: View {
     /// 화면이 들고 있는 **하나뿐인** 지도 — 무대는 카메라와 레이어만 선언한다.
     @ObservedObject var mapState: RunvealMapState
     /// 재생 상태 — `TutorialScreen`이 쥔다. `.awaitingTap`이면 ①만 띄우고 멈춰 있고, 재생 중
-    /// 탭하면 `.finished`가 되어 **끝 그림으로 점프**한다(한 번 더 탭하면 다음 단계).
+    /// 탭은 아무 일도 하지 않는다. 다 돌아 `.finished`가 된 뒤의 탭이 다음 단계로 간다.
     let playback: TutorialPlayback
     let onTap: () -> Void
     let onPlaybackFinished: () -> Void
 
-    /// 에셋은 뷰 인스턴스당 한 번 읽는다(`@State` 기본값).
-    @State private var course = TutorialCourseAsset.firstCourse()
-    /// **달릴 구간 — 코스 앞 500m만이다**(`TutorialTiming.runPreviewMeters`). 흰 점선 안내선은
-    /// 코스 전체를 깔지만 금색 선은 이 구간 안에서만 자란다.
-    @State private var previewPoints: [LatLon] = TutorialRunningStage.previewPoints()
-    /// 금색 경로가 자란 단계 — 0이면 아직 없고(시안 컷1), `runSteps`면 코스 한 바퀴다.
-    @State private var grownStep = 0
-    @State private var markersOwner = UUID()
+    /// 지금까지 달린 거리(m) — 0이면 아직 출발 전이고(시안 컷1), `runPreviewMeters`면 끝 그림이다.
+    /// 선·마커·화살표·카메라가 **전부 이 한 값**에서 나온다.
+    @State private var runMeters: Double = 0
+    /// 말풍선 ①(터치 요구)인지 — 진행도가 `runBubbleSwitchProgress`를 넘으면 ②로 바뀐다.
+    /// 교체를 크로스페이드로 돌리려고 진행도에서 매번 계산하지 않고 상태로 들고 있다.
+    @State private var showsStartBubble = true
 
     /// 말풍선이 올라온 정도 — 다른 단계의 딤·링과 같은 타이밍이다(이 단계는 딤이 없다).
     @Environment(\.tutorialFocusOpacity) private var focusOpacity
 
-    /// 현위치 점(`RunvealMapMarker`의 `.current`)의 반지름 — 말풍선을 그만큼 비켜 세운다.
-    private static let markerRadius: CGFloat = 9
+    /**
+     말풍선 아래끝을 **마커 중심에서** 띄우는 양 — 마커 캔버스의 절반 + 꼬리 틈이다.
+
+     점 반지름(9)이 아니라 **캔버스 절반(28)** 을 쓴다: 화살표가 점 둘레를 돌면서 그만큼 위로
+     올라오기 때문에, 점 기준으로 띄우면 화살표가 꼬리를 뚫는다. 합이 37이고 Android가 실기에서
+     재서 올린 값과 같다(2026-12-01).
+     */
+    private static let bubbleLift: CGFloat =
+        RunvealCurrentLocationMarker.canvas / 2 + TutorialStyle.bubbleTailGap
+
+    /// 에셋은 앱 실행 중 한 번만 읽는다 — `TutorialCourseAsset`에 근거를 적어 뒀다(여기서
+    /// `@State` 기본값으로 들면 매 프레임 다시 파싱한다).
+    private var course: TutorialCourse? { TutorialCourseAsset.firstCourse }
 
     var body: some View {
         stageContent
-            // 안내선과 금색 선을 **따로** 등록한다 — 한 묶음으로 두면 선이 자랄 때마다(0.1초마다)
+            // 안내선과 금색 선을 **따로** 등록한다 — 한 묶음으로 두면 선이 자랄 때마다(매 프레임)
             // 바뀌지 않은 안내선까지 139점을 다시 만들어 지도에 올린다.
             .runvealMapLayers(mapState, courseGuideLayer)
             .runvealMapLayers(mapState, grownRoadLayer)
-            .runvealMapDotMarkers(mapState, markers, owner: markersOwner)
             .task(id: playback) { await play() }
-            .onChange(of: grownStep) { _, _ in followHead() }
             // 카메라는 **코스 출발점**에서 시작한다 — `TutorialCamera`의 고정 중심이 아니다.
             // 마커가 코스 위에 있어야 하는 단계라서다(에셋을 못 읽으면 그 고정 중심으로 떨어진다).
             // 옮기는 시점은 전환의 가장 어두운 지점이다(무대가 뜨는 순간).
             .onAppear {
                 mapState.moveTo(
-                    center: previewPoints.first
+                    center: course?.pointAt(meters: 0)
                         ?? LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
                     // **앱의 러닝 줌**이다 — `TutorialCamera.roadZoom`(15)이 아니라 공용
                     // `MapConfig.RECORDING_ZOOM`(16.5)이다. 이 무대는 러닝 화면을 재사용하고,
@@ -78,7 +94,6 @@ struct TutorialRunningStage: View {
                     // 500m도 이 줌을 전제로 고른 값이다.
                     zoom: RunvealMapConfig.recordingZoom,
                     // 첫 자리는 **꽂는다** — 단계 전환이라서다(`TutorialHomeStage`에 근거 있다).
-                    // 그 뒤 선 머리를 따라가는 이동은 [followHead]에서 애니메이션으로 둔다.
                     animated: false
                 )
             }
@@ -90,37 +105,51 @@ struct TutorialRunningStage: View {
         switch playback {
         case .awaitingTap, .none:
             // 아직 안 눌렀다 — ①만 띄우고 금색 경로는 없다(시안 컷 1A·1B).
-            grownStep = 0
+            apply(progress: 0)
             return
         case .finished:
-            // 탭으로 건너뛰었거나 다 돌았다 — 이 단계의 **끝 그림**을 바로 보여 준다.
-            grownStep = TutorialTiming.runSteps
+            // 다 돌았다 — 이 단계의 **끝 그림**을 유지한다.
+            apply(progress: 1)
             return
         case .playing:
             break
         }
-        grownStep = 0
-        while !Task.isCancelled, grownStep < TutorialTiming.runSteps {
-            try? await Task.sleep(for: TutorialTiming.runStepInterval)
-            let next = grownStep + 1
-            if next == TutorialTiming.runBubbleSwitchStep {
-                // ① → ②로 갈리는 바로 그 단계 — 여기만 애니메이션을 걸어 말풍선이 겹쳐 흐려진다.
-                // 다른 단계는 선만 길어지므로 애니메이션을 걸 게 없다.
-                withAnimation(.easeInOut(duration: TutorialTransition.bubbleSwapFade)) {
-                    grownStep = next
-                }
-            } else {
-                grownStep = next
-            }
+        // **프레임을 세지 않고 시계를 읽는다** — 한 프레임이 늦어도 연출 길이는 4초를 지킨다.
+        let startedAt = ContinuousClock.now
+        while !Task.isCancelled {
+            let progress = min((ContinuousClock.now - startedAt) / TutorialTiming.runTotal, 1)
+            apply(progress: progress)
+            if progress >= 1 { break }
+            try? await Task.sleep(for: TutorialTiming.runFrameInterval)
         }
         guard !Task.isCancelled else { return }
         onPlaybackFinished()
+    }
+
+    /// 진행도 하나로 **선·마커·화살표·카메라**를 같이 옮긴다.
+    ///
+    /// 카메라를 `animated: false`로 꽂는 게 핵심이다 — 애니메이션을 걸면 카메라가 자기 속도로
+    /// 보간되어 화면 가운데에 그린 마커가 선 끝에서 미끄러진다(파일 머리 ⚠ 참고).
+    private func apply(progress: Double) {
+        let meters = TutorialTiming.runPreviewMeters * progress
+        runMeters = meters
+        if let course {
+            mapState.moveTo(center: course.pointAt(meters: meters), animated: false)
+        }
+
+        let showsStart = progress < TutorialTiming.runBubbleSwitchProgress
+        guard showsStart != showsStartBubble else { return }
+        // 말풍선 교체만 애니메이션을 받는다 — 선은 매 프레임 조금씩 길어지므로 걸 게 없다.
+        withAnimation(.easeInOut(duration: TutorialTransition.bubbleSwapFade)) {
+            showsStartBubble = showsStart
+        }
     }
 
     // MARK: - 무대
 
     private var stageContent: some View {
         ZStack {
+            markerLayer
             bubbleLayer
 
             VStack(spacing: 0) {
@@ -162,11 +191,33 @@ struct TutorialRunningStage: View {
     }
 
     /**
-     말풍선 — **화면 가운데(마커 자리)** 를 기준으로 선다.
+     현위치 마커 — **앱의 실제 지도 마커와 같은 그림**이다(`RunvealCurrentLocationMarkerView`).
 
-     카메라가 머리를 따라가므로 마커는 늘 화면 가운데에 있다. 화면을 위아래 절반으로 나누고(둘 다
-     유연한 높이라 정확히 반반) 그 경계에 말풍선을 붙여 마커 반지름 + 꼬리 틈만큼 띄운다 —
-     시안이 ①은 마커 **아래**, ②는 마커 **위**에 둔 자리와 같다.
+     지도에 올리지 않고 화면 가운데에 그린다(근거는 파일 머리). `ignoresSafeArea()`는 그 "가운데"를
+     **지도와 같은 영역**으로 맞추기 위한 것이다 — 지도가 안전 영역을 무시하고 깔려 있어서,
+     안전 영역 기준으로 가운데를 잡으면 상·하 인셋 차이의 절반만큼 마커가 머리에서 밀린다.
+     */
+    private var markerLayer: some View {
+        RunvealCurrentLocationMarkerView(bearingDegrees: bearingDegrees)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea()
+            // 마커는 안내 그림일 뿐이다 — 화면 어디를 눌러도 진행해야 한다.
+            .allowsHitTesting(false)
+    }
+
+    /// 진행 방향 — **나침반이 아니라 코스에서** 구한다(`TutorialCourse.bearingAt`). 위치와 같은
+    /// 값에서 나오므로 선 머리와 화살표가 따로 튀지 않고, 위치 권한도 타지 않는다.
+    private var bearingDegrees: Double? {
+        guard let course else { return nil }
+        return Double(course.bearingAt(meters: runMeters))
+    }
+
+    /**
+     말풍선 — **마커 자리(화면 가운데)** 를 기준으로 선다.
+
+     화면을 위아래 절반으로 나누고(둘 다 유연한 높이라 정확히 반반) 그 경계에 말풍선을 붙여
+     [bubbleLift]만큼 띄운다. 가운데를 지도와 같은 영역에서 잡아야 해서 [markerLayer]와 같이
+     `ignoresSafeArea()`다.
 
      `TutorialSpotlight`를 쓰지 않는다: 이 단계는 스크림도 강조도 없고, 가리키는 대상이 UI 요소가
      아니라 지도 위 한 점이라 **잴 사각형이 없다**(Android는 그 자리에 `bubbleTarget` 인자를 뒀다).
@@ -176,10 +227,11 @@ struct TutorialRunningStage: View {
             // 위 절반 — 그 아래끝(= 화면 가운데)에서 마커만큼 띄워 말풍선을 붙인다.
             bubble
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .padding(.bottom, Self.markerRadius + TutorialStyle.bubbleTailGap)
+                .padding(.bottom, Self.bubbleLift)
             // 아래 절반 — 둘 다 유연한 높이라 정확히 반반으로 나뉜다.
             Color.clear
         }
+        .ignoresSafeArea()
         // 안내일 뿐이라 탭을 먹지 않는다 — 화면 어디를 눌러도 진행해야 한다.
         .allowsHitTesting(false)
         // 기본 화면을 먼저 보여 준 뒤 올라온다 — `TutorialSpotlight`를 쓰는 단계들과 같은 리듬이다.
@@ -190,7 +242,7 @@ struct TutorialRunningStage: View {
     ///
     /// ① → ② 교체는 **크로스페이드**다. `.id`로 정체성을 갈라 두면 바뀔 때 옛 말풍선이 사라지고
     /// 새 말풍선이 들어오는 전환이 같이 돌아 겹쳐 흐려진다 — 글자만 툭 바뀌면 튄다. 전환을 실제로
-    /// 돌리는 건 [play]가 그 단계만 `withAnimation`으로 감싸기 때문이다.
+    /// 돌리는 건 [apply]가 그 순간만 `withAnimation`으로 감싸기 때문이다.
     private var bubble: some View {
         TutorialBubble(text: bubbleText)
             .padding(.horizontal, RunvealLayout.marginScreen)
@@ -205,9 +257,6 @@ struct TutorialRunningStage: View {
             : TutorialStrings.bubbleRunningGrow
     }
 
-    /// 시안 컷1~2에 해당하는 구간에서는 ①("화면을 터치해...")이다.
-    private var showsStartBubble: Bool { grownStep < TutorialTiming.runBubbleSwitchStep }
-
     // MARK: - 지도
 
     /// 추천 코스 안내선(흰 점선) — 8컷 내내 코스 전체가 그대로 깔린다.
@@ -220,8 +269,11 @@ struct TutorialRunningStage: View {
     }
 
     /// 지나온 "새로 탐험한 길"(금색) — **이것만 자란다.**
+    ///
+    /// 끝점은 `TutorialCourse.prefix`가 두 점 사이를 비례로 끊어 정확히 [runMeters] 지점에 둔다 —
+    /// 점 개수로 자르면 간격이 고르지 않아(10m짜리와 80m짜리가 섞여 있다) 선 끝이 들쭉날쭉해진다.
     private var grownRoadLayer: [String: String] {
-        let grown = grownPoints()
+        let grown = grownPoints
         return [
             RunvealMapConfig.sourceLiveRunNew: grown.count >= 2
                 ? IosRouteGeoJson.shared.lines(routes: [grown])
@@ -229,57 +281,8 @@ struct TutorialRunningStage: View {
         ]
     }
 
-    /// [grownStep]만큼 자란 앞부분 — **달릴 구간([previewPoints]) 안에서** 센다.
-    private func grownPoints() -> [LatLon] {
-        guard grownStep > 0, previewPoints.count >= 2 else { return [] }
-        let ratio = Double(grownStep) / Double(TutorialTiming.runSteps)
-        let count = Int((Double(previewPoints.count) * ratio).rounded())
-        return Array(previewPoints.prefix(max(2, min(count, previewPoints.count))))
-    }
-
-    /// 코스 앞 `TutorialTiming.runPreviewMeters`만큼을 잘라 둔다.
-    ///
-    /// 공용(`commonMain`)에 Android가 올린 `TutorialCourse.prefix(meters)`가 있지만, 그 Kotlin이
-    /// `dev`를 거쳐 iOS로 넘어오면 **이 파일의 Swift `TutorialCourse`와 이름이 겹친다** — 그때
-    /// `TutorialCourse.swift`의 파싱을 걷어내고 공용 타입을 쓰면서 이 함수도 같이 지운다.
-    private static func previewPoints() -> [LatLon] {
-        guard let points = TutorialCourseAsset.firstCourse()?.points, points.count >= 2 else { return [] }
-        var result: [LatLon] = []
-        var total: Double = 0
-        for point in points {
-            if let last = result.last {
-                total += IosGeo.shared.distanceMeters(from: last, to: point)
-            }
-            result.append(point)
-            if total >= TutorialTiming.runPreviewMeters { break }
-        }
-        return result
-    }
-
-    /**
-     현위치 점 — **지도에 올려서** 그린다(화면 가운데에 직접 그리지 않는다).
-
-     카메라가 머리를 따라가지만 `setCenter`가 애니메이션이라 반 박자 늦는다. 지도에 올리면 그
-     사이에도 점이 금색 선의 끝에 정확히 붙어 있다 — 화면 가운데에 고정해 그리면 선 끝이 점을
-     지나쳐 보인다.
-     */
-    private var markers: [MapPin] {
-        guard let head = headPoint else { return [] }
-        return [MapPin(location: head, type: .current)]
-    }
-
-    private var headPoint: LatLon? {
-        grownPoints().last ?? previewPoints.first ?? course?.points.first
-    }
-
-    /// 카메라는 머리를 따라간다 — 시안도 마커를 화면 같은 자리에 두고 지도를 흘린다.
-    ///
-    /// **여기만 애니메이션을 둔다.** 단계 전환의 카메라는 어두운 사이에 꽂지만(그쪽 근거는
-    /// `TutorialHomeStage`), 이건 전환이 아니라 **재생 연출**이다 — 0.1초마다 꽂으면 지도가
-    /// 뚝뚝 끊겨 흐른다.
-    private func followHead() {
-        guard let head = headPoint else { return }
-        // 줌은 주지 않는다 — 지금 배율을 그대로 두고 자리만 옮긴다.
-        mapState.moveTo(center: head)
+    private var grownPoints: [LatLon] {
+        guard let course, runMeters > 0 else { return [] }
+        return course.prefix(meters: runMeters)
     }
 }

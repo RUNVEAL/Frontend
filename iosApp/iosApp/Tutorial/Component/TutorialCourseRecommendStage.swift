@@ -22,8 +22,9 @@ struct TutorialCourseRecommendStage: View {
     @ObservedObject var mapState: RunvealMapState
     let onTap: () -> Void
 
-    /// 에셋은 한 번만 읽는다 — `@State` 기본값은 뷰 인스턴스당 한 번 평가된다.
-    @State private var courses = TutorialCourseAsset.courses()
+    /// 에셋은 **앱 실행 중 한 번만** 읽는다(`TutorialCourseAsset.courses`가 `static let`이다) —
+    /// `@State` 기본값에 두면 뷰 struct가 다시 만들어질 때마다 식이 다시 돌아 매번 파싱한다.
+    private var courses: [TutorialCourse] { TutorialCourseAsset.courses }
     @State private var markersOwner = UUID()
 
     var body: some View {
