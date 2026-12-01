@@ -6,16 +6,46 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
-/** 지도에 그릴 추천 코스 하나. [points]가 2개 미만이면 선으로 그려지지 않는다. */
-data class RecommendedRoute(val id: String, val points: List<LatLon>, val selected: Boolean)
+/**
+ * 지도에 그릴 추천 코스 하나. [points]가 2개 미만이면 선으로 그려지지 않는다.
+ *
+ * [exploredPaths]/[newPaths]는 **선택된 코스를 2색으로** 그리기 위한 분할이다 —
+ * [LiveRoadClassifier]가 가른 "이미 가본 구간"과 "아직 안 가본 구간"이고, 둘 다 비어 있으면
+ * [points]를 통째로 "새 길"로 그린다(= 예전과 같은 금색 한 가지).
+ */
+data class RecommendedRoute(
+    val id: String,
+    val points: List<LatLon>,
+    val selected: Boolean,
+    val exploredPaths: List<List<LatLon>> = emptyList(),
+    val newPaths: List<List<LatLon>> = emptyList(),
+)
 
-/** [routes]를 [RunvealMap]의 추천 코스 레이어에 넘길 GeoJSON 문자열로 바꾼다. 선택 여부는
- * `selected` 피처 속성으로 들어가고, 지도 쪽 레이어가 이 속성으로 필터링해서 선택된 코스만 강조한다. */
+/**
+ * [routes]를 [RunvealMap]의 추천 코스 레이어에 넘길 GeoJSON 문자열로 바꾼다.
+ *
+ * 피처 속성 둘로 레이어가 갈린다.
+ *  - `selected` — 선택된 코스만 강조한다(비선택은 회색 한 줄).
+ *  - `explored` — 선택된 코스 안에서 **이미 가본 구간(흰색)과 새 길(금색)**을 가른다.
+ *
+ * 분할([RecommendedRoute.exploredPaths]·[RecommendedRoute.newPaths])이 주어지면 구간마다 피처를
+ * 하나씩 만든다. 안 주어지면 코스 전체가 `explored = false` 피처 하나다 — 적립이 없는 사용자는
+ * 자연히 이쪽이고, **전부 금색으로 보이는 게 맞는 표시다**("한 번도 안 달렸으니 전부 새 길").
+ * 더 큰 뿌리인 "안 달려 본 구는 인덱스 자체가 없어 전부 새 길"은 감수 사항으로 기록돼 있다
+ * (`docs/2026-11-30/다음에-할-수-있는-것.md` 부록).
+ */
 fun buildRecommendedRouteGeoJson(routes: List<RecommendedRoute>): String {
-    val features = routes.filter { it.points.size >= 2 }.map { route ->
-        Feature.fromGeometry(LineString.fromLngLats(route.points.map { Point.fromLngLat(it.lon, it.lat) })).apply {
-            addBooleanProperty("selected", route.selected)
-        }
+    val features = routes.flatMap { route ->
+        val split = route.exploredPaths.map { it to true } + route.newPaths.map { it to false }
+        val parts = split.ifEmpty { listOf(route.points to false) }
+        parts.filter { (points, _) -> points.size >= 2 }
+            .map { (points, explored) -> lineFeature(points, route.selected, explored) }
     }
     return FeatureCollection.fromFeatures(features).toJson()
 }
+
+private fun lineFeature(points: List<LatLon>, selected: Boolean, explored: Boolean): Feature =
+    Feature.fromGeometry(LineString.fromLngLats(points.map { Point.fromLngLat(it.lon, it.lat) })).apply {
+        addBooleanProperty("selected", selected)
+        addBooleanProperty("explored", explored)
+    }

@@ -18,7 +18,10 @@ internal data class MapColors(
     /** 그 이름 글자 테두리 — 도로 위에 겹쳐도 읽히게 배경색으로 두른다. */
     val poiLabelHalo: Int,
     val recommendedRouteAlt: Int,
+    /** 선택된 코스 아래 번짐 — 튜토리얼만 쓴다([RecommendedRouteLayer] 주석). */
     val recommendedRouteSelectedGlow: Int,
+    /** 선택된 코스 중 **이미 달려본** 구간. 새 길(금색)과 갈려 2색이 된다. */
+    val recommendedRouteSelectedExplored: Int,
     val recommendedRouteSelected: Int,
     val courseGuide: Int,
     /** 러닝 중 실시간 선 — 이미 가본 구간(흰색, glow 없음). */

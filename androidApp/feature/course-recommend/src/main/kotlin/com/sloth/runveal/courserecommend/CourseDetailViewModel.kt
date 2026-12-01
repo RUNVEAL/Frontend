@@ -69,6 +69,24 @@ class CourseDetailViewModel : MviViewModel<CourseDetailIntent, CourseDetailState
         }
         currentNewRoadMeters = resolveNewRoadMeters(route)
         setState { route.toDetailState(courseLabel = ('A' + index).toString(), newRoadMeters = currentNewRoadMeters) }
+        splitRoute()
+    }
+
+    /**
+     * 지도 선을 2색으로 가른다 — DB를 읽어야 해서 상태를 올린 **뒤에** 따로 한다. 그동안은 코스
+     * 전체가 금색이고, 분류가 끝나면 달려본 구간이 흰색으로 바뀐다.
+     */
+    private suspend fun splitRoute() {
+        val path = (currentState as? CourseDetailState.Ready)?.path ?: return
+        if (path.size < 2) return
+        val split = CourseRouteSplitter.split(path)
+        setState {
+            if (this is CourseDetailState.Ready) {
+                copy(exploredPaths = split.exploredPaths, newPaths = split.newPaths)
+            } else {
+                this
+            }
+        }
     }
 
     /**
@@ -116,6 +134,7 @@ class CourseDetailViewModel : MviViewModel<CourseDetailIntent, CourseDetailState
                 savedCourseId = courseId,
             )
         }
+        splitRoute()
     }
 
     /** `course.coordinates`("[[lon,lat],…]", 저장할 때 인코딩한 형식)를 되돌린다 — GeoJSON 좌표

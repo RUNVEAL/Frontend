@@ -63,6 +63,7 @@ internal fun MapLibreMapView(
     sidoOverlay: SidoOverlayGeoJson?,
     locationPermissionGranted: Boolean,
     keepZoomedInStyle: Boolean,
+    recommendedRouteGlow: Boolean,
 ) {
     val mapView = rememberMapViewWithLifecycle()
     val context = LocalContext.current
@@ -91,6 +92,7 @@ internal fun MapLibreMapView(
             poiLabelHalo = colors.bg.map.toArgb(),
             recommendedRouteAlt = colors.map.routeAlt.toArgb(),
             recommendedRouteSelectedGlow = colors.map.roadNewHalo.toArgb(),
+            recommendedRouteSelectedExplored = colors.map.roadToday.toArgb(),
             recommendedRouteSelected = colors.map.roadNew.toArgb(),
             courseGuide = colors.text.primary.toArgb(),
             liveRunOld = colors.map.roadToday.toArgb(),
@@ -305,12 +307,28 @@ internal fun MapLibreMapView(
         }
     }
     val recommendedRouteGeoJson = state.layers[MapConfig.SOURCE_RECOMMENDED_ROUTE]
-    LaunchedEffect(style, recommendedRouteGeoJson, mapColors) {
-        style?.let { RecommendedRouteLayer.apply(it, MapConfig.SOURCE_RECOMMENDED_ROUTE, recommendedRouteGeoJson, mapColors) }
+    LaunchedEffect(style, recommendedRouteGeoJson, mapColors, recommendedRouteGlow) {
+        style?.let {
+            RecommendedRouteLayer.apply(
+                it,
+                MapConfig.SOURCE_RECOMMENDED_ROUTE,
+                recommendedRouteGeoJson,
+                mapColors,
+                withGlow = recommendedRouteGlow,
+            )
+        }
     }
     val courseDetailRouteGeoJson = state.layers[MapConfig.SOURCE_COURSE_DETAIL_ROUTE]
-    LaunchedEffect(style, courseDetailRouteGeoJson, mapColors) {
-        style?.let { RecommendedRouteLayer.apply(it, MapConfig.SOURCE_COURSE_DETAIL_ROUTE, courseDetailRouteGeoJson, mapColors) }
+    LaunchedEffect(style, courseDetailRouteGeoJson, mapColors, recommendedRouteGlow) {
+        style?.let {
+            RecommendedRouteLayer.apply(
+                it,
+                MapConfig.SOURCE_COURSE_DETAIL_ROUTE,
+                courseDetailRouteGeoJson,
+                mapColors,
+                withGlow = recommendedRouteGlow,
+            )
+        }
     }
     val courseGuideGeoJson = state.layers[MapConfig.SOURCE_RECORDING_COURSE_GUIDE]
     LaunchedEffect(style, courseGuideGeoJson, mapColors) {
