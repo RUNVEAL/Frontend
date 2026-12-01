@@ -16,7 +16,6 @@ import com.sloth.runveal.navigation.RunVealNavigator
 import com.sloth.runveal.navigation.RunVealRoute
 import com.sloth.runveal.network.meta.MetaApi
 import com.sloth.runveal.network.meta.MetaHolder
-import com.sloth.runveal.onboarding.OnboardingStore
 import com.sloth.runveal.tutorial.TutorialStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -106,12 +105,12 @@ internal fun NavGraphBuilder.splashGraph(navigator: RunVealNavigator) {
  *  끼어들지 않는다.
  */
 private suspend fun resolveStartDestination(): RunVealRoute {
-    // 온보딩 → 튜토리얼 → 홈. 둘 다 "끝내거나 건너뛰면 봤다로 적힌다"라서, 적히기 전에 앱이
-    // 꺼지면 다음 실행에 그 자리로 되돌아온다.
+    // 튜토리얼 → 홈. 튜토리얼은 "끝내거나 건너뛰면 봤다로 적힌다"라서, 적히기 전에 앱이 꺼지면
+    // 다음 실행에 다시 거기로 되돌아온다.
+    //
+    // **소개 캐러셀(온보딩)은 걷어냈다** — 튜토리얼이 같은 내용을 실제 화면 위에서 보여 주는데
+    // 둘을 잇달아 보여 주면 같은 말을 두 번 듣는다. 이미 온보딩을 본 사용자는 이제 튜토리얼만 본다.
     val database = RunvealDatabaseProvider.database
-    val onboardingCompleted = withContext(Dispatchers.IO) { OnboardingStore(database).isCompleted() }
-    if (!onboardingCompleted) return RunVealRoute.Main.Onboarding
-
     val tutorialCompleted = withContext(Dispatchers.IO) { TutorialStore(database).isCompleted() }
     if (!tutorialCompleted) return RunVealRoute.Main.Tutorial
 
