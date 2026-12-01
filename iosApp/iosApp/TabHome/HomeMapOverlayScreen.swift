@@ -389,8 +389,27 @@ struct ZoomedInMapOverlay: View {
     }
 }
 
-/// 하단 액션 줄 - 코스 만들기 / 러닝 시작 / 내 위치.
+/**
+ 하단 액션 줄 - 코스 만들기 / 러닝 시작 / 내 위치.
+
+ **100 높이 프레임 안에서 가운데 정렬**이다 — 시안 `Home_Bottom`(`3072:34267`)의 `Controls`가 그
+ 구조이고, Android `MapActionRow`도 `CONTROLS_HEIGHT = 100.dp` + `CenterVertically`로 같다
+ (2026-12-01 양쪽 맞춤).
+
+ 그래서 **세 버튼의 아래 변이 한 선에 서지 않는다**: 러닝 시작(92)은 프레임 안에서 위아래 4,
+ 작은 버튼(아이콘 52 + 간격 8 + 라벨 16 = 76)은 12씩 남는다. 맞는 건 **중심선**이다. 전에는
+ `HStack(alignment: .bottom)`이라 아래 변이 한 선에 섰는데, 그러면 시안·Android와 다른 그림이고
+ 탭바와의 간격도 버튼마다 다르게 읽힌다.
+
+ 탭바와의 간격 8은 **이 프레임의 아래 변** 기준이다(시안도 프레임 사이 간격이다) — 그래서 보이는
+ 간격은 러닝 시작 아래 변 기준 **12**, 작은 버튼 기준 **20**이 된다. Android 실측(Pixel 6)이
+ 러닝 시작 12.2dp라 같은 값이다.
+ */
 private struct MapActionRow: View {
+    /// 시안 `Controls` 프레임 높이 — Android `CONTROLS_HEIGHT`와 같다. 러닝 시작(92)보다 8 크고,
+    /// 그 여유가 버튼마다 다른 위아래 여백으로 나뉜다.
+    private static let controlsHeight: CGFloat = 100
+
     let onCreateCourseClick: () -> Void
     let onRunStartClick: () -> Void
     let onMyLocationClick: () -> Void
@@ -401,7 +420,8 @@ private struct MapActionRow: View {
     var createCourseIconBackground: AnyView?
 
     var body: some View {
-        HStack(alignment: .bottom) {
+        // 가운데 정렬 — 아래 변이 아니라 **중심선**이 맞는다(근거는 타입 주석).
+        HStack(alignment: .center) {
             MapActionButton(
                 icon: RunvealIcons.course,
                 label: TabHomeStrings.createCourse,
@@ -415,10 +435,12 @@ private struct MapActionRow: View {
             Spacer()
             MapActionButton(icon: RunvealIcons.locate, label: TabHomeStrings.myLocation, onClick: onMyLocationClick)
         }
+        // 시안 `Controls` 프레임 — 이 높이 안에서 가운데 정렬이라야 버튼마다의 여백이 시안대로 나온다.
+        .frame(height: Self.controlsHeight)
         .padding(.horizontal, RunvealLayout.marginMapControls)
-        // 탭바 위로 24 — `sizeTabBar + 32`와 같은 값이다. [bottomInset]은 위치 배너처럼
-        // 탭바 위에 더 얹히는 높이다(세이프에어리어가 아니다).
-        .padding(.bottom, RunvealTabBarLayout.contentBottomPadding(gap: RunvealSpacing.space24) + bottomInset)
+        // 프레임 아래 변을 탭바 위 8에 둔다(시안·Android와 같은 기준 — 타입 주석 참고).
+        // [bottomInset]은 위치·서버데이터 배너처럼 탭바 위에 더 얹히는 높이다(세이프에어리어가 아니다).
+        .padding(.bottom, RunvealTabBarLayout.contentBottomPadding(gap: RunvealSpacing.space8) + bottomInset)
         .frame(maxWidth: .infinity)
     }
 }
