@@ -18,22 +18,17 @@ import SwiftUI
  선·마커는 스크림 아래에서 함께 어두워진다(2026-12-01 확정).
  */
 struct TutorialCourseRecommendStage: View {
+    /// 화면이 들고 있는 **하나뿐인** 지도 — 무대는 카메라와 레이어만 선언한다.
+    @ObservedObject var mapState: RunvealMapState
     let onTap: () -> Void
 
     /// 에셋은 한 번만 읽는다 — `@State` 기본값은 뷰 인스턴스당 한 번 평가된다.
     @State private var courses = TutorialCourseAsset.courses()
     @State private var markersOwner = UUID()
 
-    /// 코스 전체가 보이게 맞춘다 — 중심·줌을 박지 않고 `focusOnBounds`에 맡긴다(앱 B1과 같다).
-    /// 초기값은 그 전 한 프레임에만 쓰인다.
-    @StateObject private var mapState = RunvealMapState(
-        initialCenter: LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
-        initialZoom: TutorialCamera.roadZoom
-    )
-
     var body: some View {
         TutorialSpotlight(
-            stage: { drawsMap in stageContent(drawsMap: drawsMap) },
+            stage: { stageContent },
             highlightKeys: [TutorialAnchors.courseCard],
             ringKey: TutorialAnchors.courseCard,
             // 알약이 아니라 **카드와 같은 라운드 사각**이고, 시안이 카드 바깥 1에 그렸다.
@@ -49,16 +44,9 @@ struct TutorialCourseRecommendStage: View {
 
     // MARK: - 무대
 
-    /// [drawsMap]이 false인 copy는 스크림 위에 **코스 A 카드 자리만 남기고 잘려** 올라간다.
-    private func stageContent(drawsMap: Bool) -> some View {
+    /// 스크림 위 copy에서는 **코스 A 카드 자리만 남고** 잘린다(지도는 화면이 뒤에 깔아 둔다).
+    private var stageContent: some View {
         ZStack {
-            if drawsMap {
-                // TU_02와 같은 이유로 지도를 못 만지게 한다 — 카메라가 고정이라는 게 전제다.
-                RunvealMap(state: mapState)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-            }
-
             VStack(spacing: 0) {
                 topBar
                 Spacer(minLength: 0)

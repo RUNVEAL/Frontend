@@ -49,6 +49,27 @@ struct TutorialScreen: View {
     /// 지금 단계의 재생 상태 — 탭이 무엇을 할지가 이 값으로 갈린다([advance]).
     @State private var playback: TutorialPlayback = .none
 
+    /**
+     **지도는 이 화면이 하나만 들고 있다.** 무대는 자기 지도를 만들지 않고 카메라와 레이어만
+     선언한다 — 단계마다 `MLNMapView`를 새로 만드는 게 전환을 끊는 원인이었다(Android 실측:
+     첫 전체 렌더까지 480~940ms, 전환 구간 프레임 102·164·87·51·62ms 대 평소 18~20ms, GPU는
+     전부 12ms 이하 = 전부 CPU/메인 스레드). 기다렸다 밝히거나 미리 띄우는 대안은 필요한 시간의
+     1/4도 못 벌어 숫자로 탈락했다.
+
+     **한 번만 만들어지는 근거**: 이 지도는 [body]의 `ZStack`에서 **고정된 자리의 형제**이고
+     `.id()`를 걸지 않는다. 단계가 갈리는 건 옆에 있는 `stageContent`(if/else = `_ConditionalContent`)
+     쪽이라, SwiftUI가 뷰를 맞춰 볼 때 **이 자리의 `RunvealMap`은 늘 같은 뷰**로 보인다 — 그래서
+     `makeUIView`가 한 번만 돈다. ⚠ 이 뷰를 `stageContent` 안으로 옮기거나 `.id(step)`을 걸면
+     그 보장이 깨진다(지금 고친 게 바로 그 상태였다).
+     */
+    @StateObject private var mapState = RunvealMapState(
+        initialCenter: LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
+        initialZoom: TutorialCamera.roadZoom
+    )
+
+    /// 지금 지도에 깔 동 경계·빛 — TU_06·TU_07만 올린다. 단계가 갈릴 때(가장 어두운 지점) 비운다.
+    @State private var dongOverlay: RunvealDongOverlayBundle?
+
     /// 단계 전환 중 무대 불투명도 — 1 → 바닥 → 1(`TutorialTransition` 참고).
     @State private var stageOpacity: Double = 1
 
@@ -73,8 +94,18 @@ struct TutorialScreen: View {
         ZStack {
             RunvealTheme.colors.bg.canvas.ignoresSafeArea()
 
-            stageContent
-                .opacity(stageOpacity)
+            // 지도와 무대가 **함께** 어두워진다 — 전환은 둘을 한 장으로 본다. 불투명도는 수식어라
+            // 뷰를 다시 만들지 않으므로 지도 정체성에 영향이 없다([mapState] 참고).
+            ZStack {
+                RunvealMap(state: mapState, overlay: dongOverlay)
+                    .ignoresSafeArea()
+                    // 카메라를 무대가 쥐고 있다 — 끌어서 옮기면 현위치 점과 어긋나고, 지도 자리의
+                    // 탭도 화면 탭 제스처로 내려가야 한다.
+                    .allowsHitTesting(false)
+
+                stageContent
+            }
+            .opacity(stageOpacity)
 
             VStack {
                 Spacer()
@@ -97,33 +128,40 @@ struct TutorialScreen: View {
     private var stageContent: some View {
         if step == .home {
             // TU_01 — 홈(길 단위, 0%)에서 "코스 만들기"를 가리킨다.
-            TutorialHomeIntroStage(onTap: advance)
+            TutorialHomeIntroStage(mapState: mapState, onTap: advance)
         } else if step == .makeCourse {
             // TU_02 — 코스 만들기 패널에서 "경로 추천 받기"를 가리킨다.
-            TutorialMakeCourseStage(onTap: advance)
+            TutorialMakeCourseStage(mapState: mapState, onTap: advance)
         } else if step == .courseRecommend {
             // TU_03 — 추천 결과에서 코스 A 카드를 가리킨다.
-            TutorialCourseRecommendStage(onTap: advance)
+            TutorialCourseRecommendStage(mapState: mapState, onTap: advance)
         } else if step == .running {
             // TU_04 — 러닝 중. 한 단계 안에서 금색 경로가 자라는 컷이 재생된다.
             TutorialRunningStage(
+                mapState: mapState,
                 playback: playback,
                 onTap: advance,
                 onPlaybackFinished: { playback = .finished }
             )
         } else if step == .homeDong {
             // TU_05 — 러닝을 마치고 돌아온 홈에서 "동네 단위" 토글을 가리킨다.
-            TutorialHomeDongStage(onTap: advance)
+            TutorialHomeDongStage(mapState: mapState, onTap: advance)
         } else if step == .exploreRate {
             // TU_06 — 동네 단위로 넘어와 탐험률이 네 단계에 걸쳐 오른다.
             TutorialExploreRateStage(
+                mapState: mapState,
                 playback: playback,
+                onDongOverlay: { dongOverlay = $0 },
                 onTap: advance,
                 onPlaybackFinished: { playback = .finished }
             )
         } else if step == .finish {
             // TU_07 — 마무리. 지도는 0%로 돌아가고 가운데 카드가 선다.
-            TutorialFinishStage(onTap: advance)
+            TutorialFinishStage(
+                mapState: mapState,
+                onDongOverlay: { dongOverlay = $0 },
+                onTap: advance
+            )
         } else {
             // 공용 `TutorialStep`에 단계가 늘면 여기로 떨어진다 — 그때 분기를 추가한다.
             // 지금은 일곱이 전부라 닿지 않는 자리다.
@@ -185,6 +223,9 @@ struct TutorialScreen: View {
         }
         Task {
             try? await Task.sleep(for: .seconds(TutorialTransition.stageFade))
+            // 가장 어두운 지점 — 여기서 단계와 지도가 같이 갈린다. 동 오버레이는 비우고, 쓰는
+            // 단계가 뜨면서 자기 것을 다시 올린다(카메라도 무대가 뜨면서 옮긴다).
+            dongOverlay = nil
             step = next
             playback = Self.initialPlayback(next)
             withAnimation(.easeIn(duration: TutorialTransition.stageFade)) {

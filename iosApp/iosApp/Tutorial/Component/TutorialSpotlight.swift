@@ -69,10 +69,7 @@ extension View {
 
  ```
  TutorialSpotlight(
-     stage: { drawsMap in
-         if drawsMap { RunvealMap(state: mapState) }   // 지도는 첫 copy에만
-         ZoomedInMapOverlay(...)                        // 무대: 실제 앱 컴포넌트에 가짜 값
-     },
+     stage: { ZoomedInMapOverlay(...) },               // 무대: 실제 앱 컴포넌트에 가짜 값
      highlightKeys: [TutorialAnchors.createCourse],
      ringKey: TutorialAnchors.createCourse,
      bubbleText: "...",
@@ -85,20 +82,23 @@ extension View {
  잘라낸다** — 두 copy가 같은 뷰·같은 값이라 픽셀이 정확히 겹치고, 밝아진 쪽이 탭도 받는다
  (Android `clipToHighlights`와 같은 수법이다).
 
- **지도는 첫 copy에만 그린다.** 두 번째 copy는 강조 사각형만 남기고 잘릴 뿐인데 지도를 또 띄우면
- MapLibre 뷰가 하나 더 생긴다 — 그래서 무대가 `drawsMap`을 받는다.
+ **무대에 지도가 없다.** 지도는 `TutorialScreen`이 **하나만** 들고 무대 뒤에 깔고, 무대는 카메라와
+ 레이어만 선언한다 — 그래서 무대를 두 번 그려도 MapLibre 뷰가 늘지 않는다. 전에는 무대가
+ `drawsMap`을 받아 첫 copy에만 지도를 그렸는데, **단계마다 지도를 새로 만드는 게 전환을 끊는
+ 원인이어서**(Android 실측: 첫 전체 렌더까지 480~940ms) 소유권을 화면으로 올렸다. 그 플래그는
+ 더 필요하지 않아 걷어냈다.
 
  **말풍선은 직접 만든다.** 꼬리가 대상 가운데를 가리키려면 **잰 말풍선 너비**가 필요해서,
  바깥에서 받은 뷰로는 꼬리 위치를 정할 수 없다.
 
- ⚠ **MapLibre 레이어는 스크림 위로 올라오지 못한다.** 두 번째 copy가 지도를 안 그리므로 지도 위의
+ ⚠ **MapLibre 레이어는 스크림 위로 올라오지 못한다.** 두 번째 copy에는 지도가 없으므로 지도 위의
  선·동 빛은 스크림 아래에서 함께 어두워진다. 시안 TU_03은 코스 A 선도 밝히는데 iOS는 카드만
  밝아진다(2026-12-01 확정 — 지도 스냅샷을 떠서 올리는 건 훨씬 큰 작업이다).
  */
 struct TutorialSpotlight<Stage: View>: View {
 
-    /// 무대. `drawsMap`이 false인 copy는 **스크림 위에 잘려 올라가는 쪽**이다 — 지도를 그리지 않는다.
-    @ViewBuilder let stage: (Bool) -> Stage
+    /// 무대 — **두 번 그린다**(한 번은 바탕, 한 번은 스크림 위에 잘려서). 지도는 여기 없다.
+    @ViewBuilder let stage: Stage
 
     /// 화면을 어둡게 덮을지. TU_06처럼 스크림 없이 말풍선만 띄우는 단계가 있다.
     var scrim = true
@@ -140,14 +140,14 @@ struct TutorialSpotlight<Stage: View>: View {
     var body: some View {
         GeometryReader { stageGeometry in
             ZStack(alignment: .topLeading) {
-                stage(true)
+                stage
 
                 if scrim {
                     // **40%**다 — `colors.bg.scrim`(60%)이 아니다(`TutorialStyle.scrim` 참고).
                     TutorialStyle.scrim.ignoresSafeArea()
 
                     if !highlightRects.isEmpty {
-                        stage(false)
+                        stage
                             .clipShape(TutorialHighlightRects(rects: highlightRects))
                     }
                 }

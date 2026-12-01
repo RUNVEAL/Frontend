@@ -21,8 +21,10 @@ private let currentLocationOffsetY: CGFloat = 19
  어느 걸 밝히고 어디에 링을 두를지는 [highlightKeys]·[ringKey]가 정하므로, 재는 쪽에 분기를
  두지 않는다.
 
- **지도 상태를 받는다.** 길 단위(TU_01·TU_05)와 동네 단위(TU_06·TU_07)의 줌이 달라서, 만드는 건
- 각 단계가 하고 여기서는 쓰기만 한다(`@StateObject` 기본값은 다른 프로퍼티를 참고할 수 없다).
+ **지도를 그리지 않는다.** 지도는 `TutorialScreen`이 하나만 들고 무대 뒤에 깔고, 여기서는
+ **카메라만 맞춘다**([mapZoom]) — 길 단위(TU_01·TU_05)와 동네 단위(TU_06·TU_07)의 줌이 다르다.
+ 카메라를 `onAppear`에서 옮기는 건 그 시점이 **전환의 가장 어두운 지점**이어서다(교체가 거기서
+ 일어난다).
  */
 struct TutorialHomeStage: View {
     @ObservedObject var mapState: RunvealMapState
@@ -36,8 +38,8 @@ struct TutorialHomeStage: View {
     let toggleIndex: Int
     let onTap: () -> Void
 
-    /// 동 경계·빛 오버레이. 길 단위 단계(TU_01·TU_05)는 주지 않는다.
-    var dongOverlay: RunvealDongOverlayBundle?
+    /// 이 단계가 볼 줌 — 길 단위 15, 동네 단위 12.5(`TutorialCamera`).
+    var mapZoom: Double = TutorialCamera.roadZoom
     var scrim = false
     var highlightKeys: [String] = []
     var ringKey: String?
@@ -48,7 +50,7 @@ struct TutorialHomeStage: View {
 
     var body: some View {
         TutorialSpotlight(
-            stage: { drawsMap in stageContent(drawsMap: drawsMap) },
+            stage: { stageContent },
             scrim: scrim,
             highlightKeys: highlightKeys,
             ringKey: ringKey,
@@ -57,24 +59,23 @@ struct TutorialHomeStage: View {
             bubbleEdge: bubbleEdge,
             bubbleTarget: bubbleTarget
         )
+        // 전환의 **가장 어두운 지점**에서 카메라가 옮겨진다 — 무대가 뜨는 순간이 그 지점이다.
+        .onAppear {
+            mapState.moveTo(
+                center: LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
+                zoom: mapZoom
+            )
+        }
     }
 
-    /// [drawsMap]이 false인 copy는 스크림 위에 **강조 사각형만 남기고 잘려** 올라간다.
-    private func stageContent(drawsMap: Bool) -> some View {
+    /// 스크림 위 copy에서는 **강조 사각형만 남고** 잘린다.
+    private var stageContent: some View {
         ZStack {
-            if drawsMap {
-                ZStack {
-                    RunvealMap(state: mapState, overlay: dongOverlay)
-                        // TU_02와 같은 이유로 못 만지게 한다 — 카메라가 고정이라는 게 전제고,
-                        // 지도 자리의 탭도 화면 탭 제스처로 내려가야 한다.
-                        .allowsHitTesting(false)
-                    // 현위치 점은 실제 위치가 아니라 시안 자리에 그린다 — 튜토리얼은 권한·GPS를
-                    // 타지 않는다. 기준이 **지도 전체**여야 해서 지도와 한 묶음으로 safe area를 벗어난다.
-                    RunvealMapMarker(type: .current)
-                        .offset(y: currentLocationOffsetY)
-                }
+            // 현위치 점은 실제 위치가 아니라 시안 자리에 그린다 — 튜토리얼은 권한·GPS를 타지 않는다.
+            // 기준이 **화면 전체**여야 해서(지도가 엣지투엣지다) safe area를 벗어난다.
+            RunvealMapMarker(type: .current)
+                .offset(y: currentLocationOffsetY)
                 .ignoresSafeArea()
-            }
 
             ZoomedInMapOverlay(
                 dongName: dongName,

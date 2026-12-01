@@ -13,48 +13,37 @@ import SwiftUI
  그래서 `ringKey`를 주지 않는다(Android TU_02도 같다).
  */
 struct TutorialMakeCourseStage: View {
+    /// 화면이 들고 있는 **하나뿐인** 지도 — 무대는 카메라만 맞춘다(`TutorialScreen.mapState`).
+    @ObservedObject var mapState: RunvealMapState
     let onTap: () -> Void
-
-    /// 고정 카메라 — 길 단위 줌(TU_01~04)이다. 튜토리얼 전용 상태라 홈 Map Shell의 지도와
-    /// 공유하지 않는다(튜토리얼은 홈 밖에 서는 독립 화면이다).
-    @StateObject private var mapState = RunvealMapState(
-        initialCenter: LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
-        initialZoom: TutorialCamera.roadZoom
-    )
 
     var body: some View {
         TutorialSpotlight(
-            stage: { drawsMap in stageContent(drawsMap: drawsMap) },
+            stage: { stageContent },
             highlightKeys: [TutorialAnchors.recommend],
             bubbleText: TutorialStrings.bubbleMakeCourse,
             bubbleKey: TutorialAnchors.recommend
         )
+        // 길 단위 줌의 성수동 — 전환의 가장 어두운 지점에서 옮겨진다(무대가 뜨는 순간이다).
+        .onAppear {
+            mapState.moveTo(
+                center: LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
+                zoom: TutorialCamera.roadZoom
+            )
+        }
     }
 
     // MARK: - 무대
 
-    /// 가짜 코스 만들기 화면 — 지도만 진짜고 값은 전부 고정이다.
-    ///
-    /// [drawsMap]이 false인 copy는 스크림 위에 **추천 버튼 자리만 남기고 잘려** 올라간다.
-    /// 지도를 빼는 이유는 `TutorialSpotlight` 참고(MapLibre 뷰가 하나 더 생긴다).
-    private func stageContent(drawsMap: Bool) -> some View {
+    /// 가짜 코스 만들기 화면 — 값은 전부 고정이다. 스크림 위 copy에서는 **추천 버튼 자리만 남고**
+    /// 잘린다(지도는 화면이 뒤에 깔아 둔다 — `TutorialSpotlight` 참고).
+    private var stageContent: some View {
         ZStack {
-            if drawsMap {
-                // 지도와 현위치 점을 **한 묶음으로** safe area를 벗어난다 — 점은 "화면 한가운데보다
-                // 조금 아래"(시안)라서 기준이 **지도 전체**여야 한다. 밖에 두면 노치·홈 인디케이터
-                // 만큼 좁아진 영역의 가운데가 되어 Android보다 내려간다.
-                ZStack {
-                    // 동 경계 오버레이도, 가본 길 레이어도 주지 않는다 — 길 단위 컷이라 바탕 지도만이다.
-                    RunvealMap(state: mapState)
-                        // **지도를 못 만지게 한다.** 카메라가 고정이라는 게 전제다 — 끌어서 옮기면
-                        // 현위치 점(화면 가운데에 그리는 SwiftUI 뷰)이 지도와 어긋나 버린다. 덤으로
-                        // 지도 자리의 탭이 지도 SDK에 먹히지 않고 화면 탭 제스처로 내려간다.
-                        .allowsHitTesting(false)
-                    RunvealMapMarker(type: .current)
-                        .offset(y: currentLocationOffsetY)
-                }
+            // 현위치 점은 "화면 한가운데보다 조금 아래"(시안)라서 기준이 **화면 전체**여야 한다 —
+            // 지도가 엣지투엣지라 safe area를 벗어나야 노치·홈 인디케이터만큼 내려가지 않는다.
+            RunvealMapMarker(type: .current)
+                .offset(y: currentLocationOffsetY)
                 .ignoresSafeArea()
-            }
 
             // 반대로 앱바와 패널은 safe area 안에 남는다 — Android가 `statusBars`·`navigationBars`
             // 인셋을 직접 더하는 자리를 iOS에서는 safe area가 맡는다(`TutorialScreen` 참고).

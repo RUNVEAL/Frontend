@@ -13,13 +13,10 @@ import SwiftUI
  퍼센트도 같은 값을 쓴다(지도 숫자와 글이 어긋나지 않게 한 곳에서 가져온다).
  */
 struct TutorialHomeDongStage: View {
+    /// 화면이 들고 있는 **하나뿐인** 지도. 줌은 TU_01과 같은 길 단위다 — 아직 동네 단위로 넘어가기
+    /// 전이고, 그 줌은 `TutorialHomeStage`의 기본값이다.
+    @ObservedObject var mapState: RunvealMapState
     let onTap: () -> Void
-
-    /// TU_01과 같은 길 단위 줌 — 아직 동네 단위로 넘어가기 전이다.
-    @StateObject private var mapState = RunvealMapState(
-        initialCenter: LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
-        initialZoom: TutorialCamera.roadZoom
-    )
 
     /// 첫 단계. 공용 값이 비어 있을 일은 없지만, 강제 해제를 두지 않으려고 기본값으로 떨어뜨린다.
     private var firstStage: TutorialExploreStage? { TutorialExploreRates.shared.stages.first }

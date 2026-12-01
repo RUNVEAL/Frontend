@@ -11,13 +11,9 @@ import SwiftUI
  무대는 `TutorialHomeStage`가 맡는다(TU_05·TU_06·TU_07과 같은 홈 화면이다).
  */
 struct TutorialHomeIntroStage: View {
+    /// 화면이 들고 있는 **하나뿐인** 지도 — 무대는 카메라만 맞춘다(`TutorialScreen.mapState`).
+    @ObservedObject var mapState: RunvealMapState
     let onTap: () -> Void
-
-    /// 길 단위 줌 — 도로가 읽히는 자리다.
-    @StateObject private var mapState = RunvealMapState(
-        initialCenter: LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
-        initialZoom: TutorialCamera.roadZoom
-    )
 
     var body: some View {
         TutorialHomeStage(

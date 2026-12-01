@@ -15,20 +15,17 @@ import SwiftUI
  보지 않은 문제에 대한 선행 투자다).
  */
 struct TutorialExploreRateStage: View {
+    /// 화면이 들고 있는 **하나뿐인** 지도 — 무대는 카메라와 오버레이만 선언한다.
+    @ObservedObject var mapState: RunvealMapState
     /// 재생 상태 — `TutorialScreen`이 쥔다. 이 단계는 들어오면 바로 `.playing`이다(TU_04와 달리
     /// 탭을 기다리지 않는다 — 시안이 시작 대기 0.6초까지 적어 둔 자동 연출이다).
     let playback: TutorialPlayback
+    /// 지도에 깔 동 오버레이를 화면에 올려 준다 — 지도를 화면이 들고 있으므로 거쳐서 준다.
+    let onDongOverlay: (RunvealDongOverlayBundle?) -> Void
     let onTap: () -> Void
     let onPlaybackFinished: () -> Void
 
     @State private var stageIndex = 0
-    @State private var overlay: RunvealDongOverlayBundle?
-
-    /// 동네 단위 줌 — 번들 경계 25개 동이 한 화면에 들어오는 값이다(`TutorialCamera.dongZoom`).
-    @StateObject private var mapState = RunvealMapState(
-        initialCenter: LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
-        initialZoom: TutorialCamera.dongZoom
-    )
 
     /**
      시안이 말풍선 아래끝을 화면 가운데에서 **33 위**에 두는데, 꼬리+틈이 18이므로 **가운데에서
@@ -52,7 +49,8 @@ struct TutorialExploreRateStage: View {
                 totalKm: TutorialExploreRates.shared.TOTAL_KM,
                 toggleIndex: TutorialToggle.dong,
                 onTap: onTap,
-                dongOverlay: overlay,
+                // 동네 단위 줌 — 번들 경계 25개 동이 한 화면에 들어오는 값이다.
+                mapZoom: TutorialCamera.dongZoom,
                 bubbleText: TutorialStrings.bubbleExploreRate,
                 bubbleTarget: bubbleAnchor(in: geometry.size)
             )
@@ -76,7 +74,7 @@ struct TutorialExploreRateStage: View {
 
     private func rebuildOverlay() {
         guard let stage else { return }
-        overlay = TutorialDongOverlay.build(stage: stage)
+        onDongOverlay(TutorialDongOverlay.build(stage: stage))
     }
 
     private func play() async {

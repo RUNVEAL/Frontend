@@ -13,14 +13,11 @@ import SwiftUI
  묶음이고 하는 일도 같다.
  */
 struct TutorialFinishStage: View {
+    /// 화면이 들고 있는 **하나뿐인** 지도 — 무대는 카메라와 오버레이만 선언한다.
+    @ObservedObject var mapState: RunvealMapState
+    /// 지도에 깔 동 오버레이를 화면에 올려 준다(TU_06과 같은 통로).
+    let onDongOverlay: (RunvealDongOverlayBundle?) -> Void
     let onTap: () -> Void
-
-    @State private var overlay: RunvealDongOverlayBundle?
-
-    @StateObject private var mapState = RunvealMapState(
-        initialCenter: LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
-        initialZoom: TutorialCamera.dongZoom
-    )
 
     private var stage: TutorialExploreStage { TutorialExploreRates.shared.emptyStage }
 
@@ -35,7 +32,7 @@ struct TutorialFinishStage: View {
                 totalKm: TutorialExploreRates.shared.TOTAL_KM,
                 toggleIndex: TutorialToggle.dong,
                 onTap: onTap,
-                dongOverlay: overlay,
+                mapZoom: TutorialCamera.dongZoom,
                 scrim: true
             )
 
@@ -46,6 +43,6 @@ struct TutorialFinishStage: View {
             )
             .tutorialOverlayFade()
         }
-        .onAppear { overlay = TutorialDongOverlay.build(stage: stage) }
+        .onAppear { onDongOverlay(TutorialDongOverlay.build(stage: stage)) }
     }
 }

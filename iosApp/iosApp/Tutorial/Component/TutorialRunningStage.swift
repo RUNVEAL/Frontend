@@ -32,6 +32,8 @@ import SwiftUI
  카메라가 머리를 따라가 지도가 흐르는 것까지는 시안과 같다.
  */
 struct TutorialRunningStage: View {
+    /// 화면이 들고 있는 **하나뿐인** 지도 — 무대는 카메라와 레이어만 선언한다.
+    @ObservedObject var mapState: RunvealMapState
     /// 재생 상태 — `TutorialScreen`이 쥔다. `.awaitingTap`이면 ①만 띄우고 멈춰 있고, 재생 중
     /// 탭하면 `.finished`가 되어 **끝 그림으로 점프**한다(한 번 더 탭하면 다음 단계).
     let playback: TutorialPlayback
@@ -47,14 +49,6 @@ struct TutorialRunningStage: View {
     @State private var grownStep = 0
     @State private var markersOwner = UUID()
 
-    /// 카메라는 **코스 출발점**에서 시작한다 — `TutorialCamera`의 고정 중심이 아니다. 마커가
-    /// 코스 위에 있어야 하는 단계라서다(에셋을 못 읽으면 그 고정 중심으로 떨어진다).
-    @StateObject private var mapState = RunvealMapState(
-        initialCenter: TutorialCourseAsset.firstCourse()?.points.first
-            ?? LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
-        initialZoom: TutorialCamera.roadZoom
-    )
-
     /// 현위치 점(`RunvealMapMarker`의 `.current`)의 반지름 — 말풍선을 그만큼 비켜 세운다.
     private static let markerRadius: CGFloat = 9
 
@@ -67,6 +61,16 @@ struct TutorialRunningStage: View {
             .runvealMapDotMarkers(mapState, markers, owner: markersOwner)
             .task(id: playback) { await play() }
             .onChange(of: grownStep) { _, _ in followHead() }
+            // 카메라는 **코스 출발점**에서 시작한다 — `TutorialCamera`의 고정 중심이 아니다.
+            // 마커가 코스 위에 있어야 하는 단계라서다(에셋을 못 읽으면 그 고정 중심으로 떨어진다).
+            // 옮기는 시점은 전환의 가장 어두운 지점이다(무대가 뜨는 순간).
+            .onAppear {
+                mapState.moveTo(
+                    center: previewPoints.first
+                        ?? LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
+                    zoom: TutorialCamera.roadZoom
+                )
+            }
     }
 
     // MARK: - 재생
@@ -106,11 +110,6 @@ struct TutorialRunningStage: View {
 
     private var stageContent: some View {
         ZStack {
-            // TU_02·TU_03과 같은 이유로 지도를 못 만지게 한다 — 카메라를 이 화면이 쥐고 있다.
-            RunvealMap(state: mapState)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-
             bubbleLayer
 
             VStack(spacing: 0) {
