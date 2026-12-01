@@ -70,7 +70,10 @@ private val RUN_MARKER_SIZE = 30.dp
  * 않고**(북쪽 고정) 방향 삼각형도 없다 — 그건 나침반 표시인데 튜토리얼은 위치 권한 전이라 넣을
  * 값이 없다(iOS와 맞춘 결정).
  *
- * **탭하면 끝으로 건너뛴다**(TU_06과 같은 규칙).
+ * **재생은 [TutorialStyle.RUN_START_HOLD_MILLIS] 멈춤(말풍선 ①) → 40단계 성장**이고, 성장 앞
+ * 한 컷은 말풍선 없이 지나간다([TutorialStyle.RUN_BUBBLE_SWITCH_STEP], 시안 컷2). ①이 "화면을
+ * 터치해"라고 하지만 **안 눌러도 흘러간다** — "컷은 자동 재생하고 사람이 컷에 갇히지 않는다"가
+ * 먼저 내려 둔 결정이라, 읽을 시간만 준다. **탭하면 끝으로 건너뛴다**(TU_06과 같은 규칙).
  */
 @Composable
 fun TutorialRunningStage(
@@ -85,14 +88,20 @@ fun TutorialRunningStage(
     val mapState = rememberMapState(TUTORIAL_MAP_CENTER, MapConfig.RECORDING_ZOOM)
 
     var step by remember { mutableIntStateOf(0) }
+    // 자라기 전 멈춰 있는 구간 — 여기서만 말풍선 ①이 선다(시안 컷 1A·1B).
+    var holding by remember { mutableStateOf(true) }
     LaunchedEffect(playing, course) {
         if (course == null) return@LaunchedEffect
         if (!playing) {
             // 탭으로 건너뛰었다 — 끝 그림을 바로 보여준다.
+            holding = false
             step = TutorialStyle.RUN_GROW_STEPS
             return@LaunchedEffect
         }
+        holding = true
         step = 0
+        delay(TutorialStyle.RUN_START_HOLD_MILLIS)
+        holding = false
         for (index in 0..TutorialStyle.RUN_GROW_STEPS) {
             step = index
             delay(TutorialStyle.RUN_GROW_TOTAL_MILLIS / TutorialStyle.RUN_GROW_STEPS)
@@ -127,11 +136,11 @@ fun TutorialRunningStage(
         null
     }
 
-    val showFirstBubble = step < TutorialStyle.RUN_BUBBLE_SWITCH_STEP
-    val bubble = if (showFirstBubble) {
-        AnnotatedString(stringResource(R.string.tutorial_bubble_running_start))
-    } else {
-        tutorialBoldedText(
+    // 멈춰 있는 동안 ①, 자라기 시작하고 한 컷은 말풍선 없이(시안 컷2), 그 뒤로 ②.
+    val bubble = when {
+        holding -> AnnotatedString(stringResource(R.string.tutorial_bubble_running_start))
+        step < TutorialStyle.RUN_BUBBLE_SWITCH_STEP -> null
+        else -> tutorialBoldedText(
             text = stringResource(R.string.tutorial_bubble_running_done),
             boldPart = stringResource(R.string.tutorial_bubble_running_done_bold),
         )
@@ -146,7 +155,7 @@ fun TutorialRunningStage(
             scrim = false,
             bubbleText = bubble,
             // ①은 마커 아래(꼬리 위), ②는 마커 위(꼬리 아래)에 선다.
-            bubbleTailEdge = if (showFirstBubble) TutorialBubbleTailEdge.Top else TutorialBubbleTailEdge.Bottom,
+            bubbleTailEdge = if (holding) TutorialBubbleTailEdge.Top else TutorialBubbleTailEdge.Bottom,
             bubbleTarget = anchor,
         ) { measure ->
             if (measure) {
