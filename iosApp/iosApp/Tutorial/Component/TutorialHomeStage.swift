@@ -59,11 +59,15 @@ struct TutorialHomeStage: View {
             bubbleEdge: bubbleEdge,
             bubbleTarget: bubbleTarget
         )
-        // 전환의 **가장 어두운 지점**에서 카메라가 옮겨진다 — 무대가 뜨는 순간이 그 지점이다.
+        // 전환의 **가장 어두운 지점**에서 카메라를 **꽂는다**(애니메이션 없음) — 무대가 뜨는 순간이
+        // 그 지점이다. 지도를 단계끼리 공유하니 카메라가 이미 앞 단계 자리에 있고, 애니메이션은
+        // 페이드 인(150ms)보다 길어서 **밝아진 뒤까지 지도가 혼자 날아가는 게 보인다**(Android가
+        // 실측하고 되돌린 자리다 — 지도를 새로 만들던 때는 안 보였으니 공유로 바뀌며 생긴 문제다).
         .onAppear {
             mapState.moveTo(
                 center: LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
-                zoom: mapZoom
+                zoom: mapZoom,
+                animated: false
             )
         }
     }

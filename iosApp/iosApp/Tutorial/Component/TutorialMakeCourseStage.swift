@@ -24,11 +24,13 @@ struct TutorialMakeCourseStage: View {
             bubbleText: TutorialStrings.bubbleMakeCourse,
             bubbleKey: TutorialAnchors.recommend
         )
-        // 길 단위 줌의 성수동 — 전환의 가장 어두운 지점에서 옮겨진다(무대가 뜨는 순간이다).
+        // 길 단위 줌의 성수동 — 전환의 가장 어두운 지점에서 **꽂는다**(애니메이션 없음,
+        // `TutorialHomeStage`에 근거 적어 뒀다).
         .onAppear {
             mapState.moveTo(
                 center: LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
-                zoom: TutorialCamera.roadZoom
+                zoom: TutorialCamera.roadZoom,
+                animated: false
             )
         }
     }

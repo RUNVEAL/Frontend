@@ -68,7 +68,10 @@ struct TutorialRunningStage: View {
                 mapState.moveTo(
                     center: previewPoints.first
                         ?? LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
-                    zoom: TutorialCamera.roadZoom
+                    zoom: TutorialCamera.roadZoom,
+                    // 첫 자리는 **꽂는다** — 단계 전환이라서다(`TutorialHomeStage`에 근거 있다).
+                    // 그 뒤 선 머리를 따라가는 이동은 [followHead]에서 애니메이션으로 둔다.
+                    animated: false
                 )
             }
     }
@@ -253,6 +256,10 @@ struct TutorialRunningStage: View {
     }
 
     /// 카메라는 머리를 따라간다 — 시안도 마커를 화면 같은 자리에 두고 지도를 흘린다.
+    ///
+    /// **여기만 애니메이션을 둔다.** 단계 전환의 카메라는 어두운 사이에 꽂지만(그쪽 근거는
+    /// `TutorialHomeStage`), 이건 전환이 아니라 **재생 연출**이다 — 0.1초마다 꽂으면 지도가
+    /// 뚝뚝 끊겨 흐른다.
     private func followHead() {
         guard let head = headPoint else { return }
         // 줌은 주지 않는다 — 지금 배율을 그대로 두고 자리만 옮긴다.

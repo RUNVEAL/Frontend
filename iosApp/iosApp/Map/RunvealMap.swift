@@ -439,7 +439,7 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
                     mapView.setCenter(
                         target.coordinate,
                         zoomLevel: state.moveToZoom ?? mapView.zoomLevel,
-                        animated: true,
+                        animated: state.moveToAnimated,
                     )
                 }
             }
@@ -452,7 +452,8 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
                         points: points,
                         horizontalPadding: state.boundsFocusHorizontalPadding,
                         topPadding: state.boundsFocusTopPadding,
-                        bottomPadding: state.boundsFocusBottomPadding
+                        bottomPadding: state.boundsFocusBottomPadding,
+                        animated: state.boundsFocusAnimated
                     )
                 }
             }
@@ -490,7 +491,8 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
             points: [LatLon],
             horizontalPadding: CGFloat,
             topPadding: CGFloat,
-            bottomPadding: CGFloat
+            bottomPadding: CGFloat,
+            animated: Bool = true
         ) {
             var minLat = points[0].lat
             var maxLat = points[0].lat
@@ -513,7 +515,12 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
                 right: horizontalPadding
             )
 
-            mapView.setVisibleCoordinateBounds(bounds, edgePadding: insets, animated: true, completionHandler: nil)
+            mapView.setVisibleCoordinateBounds(
+                bounds,
+                edgePadding: insets,
+                animated: animated,
+                completionHandler: nil
+            )
         }
 
         // MARK: 마커

@@ -172,7 +172,9 @@ struct TutorialCourseRecommendStage: View {
             points: points,
             horizontalPadding: RunvealLayout.marginScreen,
             topPadding: 164 + RunvealLayout.marginScreen,
-            bottomPadding: 800 - 599 + RunvealLayout.marginScreen
+            bottomPadding: 800 - 599 + RunvealLayout.marginScreen,
+            // 전환의 가장 어두운 지점에서 **꽂는다**(`TutorialHomeStage`에 근거 적어 뒀다).
+            animated: false
         )
     }
 }
