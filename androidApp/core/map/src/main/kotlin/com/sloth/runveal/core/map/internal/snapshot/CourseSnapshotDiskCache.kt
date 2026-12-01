@@ -22,8 +22,9 @@ internal object CourseSnapshotDiskCache {
      * 버리게 된다 — iOS도 같은 이유로 `iosRenderVersion`을 따로 둔다.
      *
      * 1 = 2색 경로의 금색 구간에 번짐(글로우)을 넣은 버전.
+     * 2 = 그 번짐을 **내 코스 썸네일에서만** 뺀 버전(러닝 결과 카드에는 남는다).
      */
-    private const val ANDROID_RENDER_VERSION = 1
+    private const val ANDROID_RENDER_VERSION = 2
 
     fun file(context: Context, request: SnapshotRequest, widthPx: Int, heightPx: Int, pixelRatio: Float): File =
         File(rootDir(context), fileName(request, widthPx, heightPx, pixelRatio))
