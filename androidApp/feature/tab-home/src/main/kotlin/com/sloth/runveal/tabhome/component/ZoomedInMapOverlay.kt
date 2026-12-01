@@ -85,6 +85,9 @@ fun ZoomedInMapOverlay(
     /** "코스 만들기" 버튼에 얹는 수식어. 튜토리얼이 그 버튼의 화면 위 위치를 재는 데만 쓴다
      * (`Modifier.onGloballyPositioned`) — 기본값이 비어 있어 홈 화면 동작은 그대로다. */
     createCourseModifier: Modifier = Modifier,
+    /** "코스 만들기"의 **아이콘 원에만** 얹는 수식어 — 튜토리얼 강조 링이 라벨까지 감싸지 않게
+     * 원(52)만 따로 잰다([createCourseModifier]는 버튼+라벨 묶음이다). */
+    createCourseIconModifier: Modifier = Modifier,
     /** 요약 줄("N% 탐험했어요")에 얹는 수식어. [createCourseModifier]와 같은 용도다. */
     summaryModifier: Modifier = Modifier,
     /** 보기 단위 토글의 세그먼트 하나에 얹는 수식어. [createCourseModifier]와 같은 용도다. */
@@ -125,6 +128,7 @@ fun ZoomedInMapOverlay(
             onMyLocationClick = onMyLocationClick,
             modifier = Modifier.align(Alignment.BottomCenter),
             createCourseModifier = createCourseModifier,
+            createCourseIconModifier = createCourseIconModifier,
         )
     }
 }
@@ -137,6 +141,7 @@ private fun MapActionRow(
     onMyLocationClick: () -> Unit,
     modifier: Modifier = Modifier,
     createCourseModifier: Modifier = Modifier,
+    createCourseIconModifier: Modifier = Modifier,
 ) {
     Row(
         modifier = modifier
@@ -163,6 +168,7 @@ private fun MapActionRow(
             label = "코스 만들기",
             onClick = onCreateCourseClick,
             modifier = createCourseModifier,
+            iconModifier = createCourseIconModifier,
         )
         RunvealRunStartButton(onClick = onRunStartClick)
         MapActionButton(icon = RunvealIcons.Locate, label = "내 위치", onClick = onMyLocationClick)
@@ -259,13 +265,16 @@ private fun MapActionButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 아이콘 원에만 얹는 수식어 — 지금은 튜토리얼이 그 원을 재는 데만 쓴다. L 크기는 터치 영역과
+     * 보이는 원이 둘 다 `sizeIconButtonL`(52)이라, 바깥 상자를 재면 그게 곧 보이는 원이다. */
+    iconModifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space8),
     ) {
-        RunvealIconButton(icon = icon, contentDescription = label, onClick = onClick)
+        RunvealIconButton(icon = icon, contentDescription = label, onClick = onClick, modifier = iconModifier)
         Text(label, style = RunvealTheme.typography.captionMRegular, color = RunvealTheme.colors.text.secondary)
     }
 }

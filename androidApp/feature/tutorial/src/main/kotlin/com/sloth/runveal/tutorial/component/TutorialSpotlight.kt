@@ -31,6 +31,10 @@ import kotlin.math.roundToInt
 /** 강조 대상 이름 — [TutorialBoundsScope.measure]와 [TutorialSpotlight]가 같은 문자열을 써야 한다. */
 object TutorialAnchors {
     const val CREATE_COURSE = "createCourse"
+
+    /** "코스 만들기"의 **아이콘 원**만(52x52). 밝아지는 범위는 버튼+라벨([CREATE_COURSE])인데
+     * 링은 원에만 두른다 — 시안이 그 둘을 따로 그려 뒀다. */
+    const val CREATE_COURSE_ICON = "createCourseIcon"
     const val SUMMARY = "summary"
     const val DONG_SEGMENT = "dongSegment"
     const val RECOMMEND = "recommend"

@@ -144,6 +144,7 @@ fun TutorialHomeStage(
                 onMyLocationClick = onTap,
                 modifier = Modifier.fillMaxSize(),
                 createCourseModifier = anchors.measure(TutorialAnchors.CREATE_COURSE, measure),
+                createCourseIconModifier = anchors.measure(TutorialAnchors.CREATE_COURSE_ICON, measure),
                 summaryModifier = anchors.measure(TutorialAnchors.SUMMARY, measure),
                 toggleSegmentModifier = { index ->
                     if (index == TUTORIAL_TOGGLE_DONG) {

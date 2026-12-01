@@ -30,7 +30,8 @@ fun TutorialStepContent(
 
     when (step) {
         // TU_01 — 홈(길 단위). 아직 아무것도 안 달린 상태(0%)에서 "코스 만들기"를 가리킨다.
-        // 버튼과 그 아래 라벨이 함께 밝아진다(시안이 `MapAction`을 통째로 다시 그린다).
+        // 버튼과 그 아래 라벨이 함께 밝아지지만(시안이 `MapAction`을 통째로 다시 그린다) **링은
+        // 아이콘 원(52x52)에만** 두른다 — 시안이 그 둘을 따로 그려 뒀다.
         TutorialStep.Home -> TutorialHomeStage(
             tagLabel = stringResource(R.string.tutorial_tag_current_location),
             dongName = stringResource(R.string.tutorial_dong_name),
@@ -42,7 +43,7 @@ fun TutorialStepContent(
             modifier = modifier,
             scrim = true,
             highlightKeys = listOf(TutorialAnchors.CREATE_COURSE),
-            ringKey = TutorialAnchors.CREATE_COURSE,
+            ringKey = TutorialAnchors.CREATE_COURSE_ICON,
             bubbleText = AnnotatedString(stringResource(R.string.tutorial_bubble_home)),
             bubbleKey = TutorialAnchors.CREATE_COURSE,
         )
