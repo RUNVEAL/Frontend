@@ -22,6 +22,10 @@ struct RunvealMapColors {
     let recommendedRouteAlt: UIColor
     let recommendedRouteSelectedGlow: UIColor
     let recommendedRouteSelected: UIColor
+    /// 선택된 코스 중 **이미 달려본 구간**(흰색). 값은 `liveRunOld`와 같은 `map/road-today`지만
+    /// **이름을 따로 둔다** — 러닝 중 화면 색을 조정할 때 코스 화면이 따라 움직이면 안 된다
+    /// (`dongLabelTertiary`와 같은 이유).
+    let recommendedRouteExplored: UIColor
     let courseGuide: UIColor
     /// 러닝 중 실시간 선 — 이미 가본 구간(흰색, glow 없음).
     let liveRunOld: UIColor
@@ -46,6 +50,7 @@ struct RunvealMapColors {
         recommendedRouteAlt = UIColor(colors.map.routeAlt)
         recommendedRouteSelectedGlow = UIColor(colors.map.roadNewHalo)
         recommendedRouteSelected = UIColor(colors.map.roadNew)
+        recommendedRouteExplored = UIColor(colors.map.roadToday)
         courseGuide = UIColor(colors.text.primary)
         liveRunOld = UIColor(colors.map.roadToday)
         liveRunNew = UIColor(colors.map.roadNew)
