@@ -167,27 +167,14 @@ object MapConfig {
         "place_country_major",
     )
 
-    /**
-     * 기본 스타일에 내장된 도로 이름 라벨 레이어 ID.
-     *
-     * **[BASE_STYLE_PLACE_LABEL_LAYERS]와 달리 숨기지 않는다** — "지명 말고는 지도에 다 표기해
-     * 달라"는 사용자 요청으로 되살렸다. 목록은 되돌리기 쉽게 남겨 둔다.
-     *
-     * 낮은 줌에서 이 라벨이 동 이름보다 또렷하게 보이는 건 알고 둔 것이다(Android `BaseStyleLabels`
-     * KDoc 참고).
-     */
+    /** 기본 스타일에 내장된 도로 이름 라벨 레이어 ID. [BASE_STYLE_PLACE_LABEL_LAYERS]와 같은 기준으로 숨긴다. */
     val BASE_STYLE_ROAD_LABEL_LAYERS: List<String> = listOf(
         "highway_name_other",
         "highway_name_motorway",
     )
 
-    /**
-     * 기본 스타일에 내장된 행정구역 경계선(시/도·국가 테두리) 레이어 ID. 라벨과 별개로 항상 켜져
-     * 있어서, 우리 동/시군구/시도 테두리([DongOverlayLayer] 등)와 겹쳐 보이지 않게 같이 숨긴다.
-     *
-     * **계속 숨긴다 — 사용자 결정이다.** 도로 이름을 되살릴 때 "지명 말고는 다 표기"에 이것도
-     * 들어가는지 물었고, 우리 테두리와 겹쳐 보이니 그대로 두기로 했다. 다시 묻지 않는다.
-     */
+    /** 기본 스타일에 내장된 행정구역 경계선(시/도·국가 테두리) 레이어 ID. 라벨과 별개로 항상 켜져
+     * 있어서, 우리 동/시군구/시도 테두리([DongOverlayLayer] 등)와 겹쳐 보이지 않게 같이 숨긴다. */
     val BASE_STYLE_BOUNDARY_LAYERS: List<String> = listOf(
         "boundary_state",
         "boundary_country_z0-4",
@@ -291,15 +278,17 @@ object MapConfig {
             textSizeSp = 9.0,
             alongLine = false,
         ),
-        // 도로 이름(`runveal-label-road`, z15~, `transportation_name`의 motorway·trunk·primary·
-        // secondary)은 **없앴다(2026-12-01 사용자 결정).** 기본 스타일의 도로 라벨
-        // ([BASE_STYLE_ROAD_LABEL_LAYERS])을 켜고 한글로 바꾸면서, 그쪽이 **같은 소스를 더 넓은
-        // 등급으로 줌 전 구간** 그리게 됐다 — 표기까지 같아져 역할이 통째로 겹쳤다. 대신 큰길
-        // 이름의 글꼴·크기·색은 기본 스타일 것을 따른다(우리 건 Noto Sans 9 + poiLabel + 헤일로 1.2였다).
-        //
-        // 되살릴 때를 위해 남기는 배경: 기본 스타일의 `highway_name_other`는 `minor`·`service`·
-        // `path`까지 한 레이어에 담고 있어서(타일 4장에 808개) 소로 이름이 함께 깔린다. 밀도를
-        // 줄이려면 그 레이어에 `class` 필터를 거는 쪽이지, 이 레이어를 되살리는 쪽이 아니다.
+        PlaceLabelSpec(
+            layerId = "runveal-label-road",
+            minZoom = 15.0,
+            sourceLayer = "transportation_name",
+            field = "class",
+            // "큰길"만. 스타일의 `highway_name_other`를 다시 켜면 `minor`·`service`·`path`까지
+            // 전부 나와(타일 4장에 808개) 길이 글자에 덮인다. 그래서 상위 등급만 따로 만든다.
+            values = listOf("motorway", "trunk", "primary", "secondary"),
+            textSizeSp = 9.0,
+            alongLine = true,
+        ),
         // ── 3단계: 줌 16~ (코스가 어디를 지나는지 읽는 구간).
         PlaceLabelSpec(
             layerId = "runveal-label-leisure",
