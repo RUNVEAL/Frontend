@@ -59,6 +59,13 @@ struct TutorialHighlightRing: View {
  값이 같다고 원시 토큰(`RunvealPalette.gold200`)을 쓸 이유가 없다 — 처음엔 "의미가 맞는 시맨틱
  토큰이 없다"고 보고 원시 토큰을 썼는데, 시안을 열어 보니 디자인 쪽이 바로 이 토큰을 쓰고 있었다.
 
+ **빛이 대상을 덮지 않는다 — iOS는 Android가 밟은 함정이 없다.** Android `Modifier.shadow`는
+ **모양을 통째로 칠해 블러**해서, 다시 그린 대상을 금색 판으로 덮었다(52x52 버튼에서는 안 보이다
+ 240x108 카드에서 드러났고, 그쪽은 흐린 테두리 두 겹으로 바꿨다). SwiftUI `.shadow`는 뷰의
+ **알파 마스크**에서 그림자를 만들기 때문에, 선만 칠해진 이 링에서는 **그 선이 번진 모양**이
+ 나온다 — 면이 생기지 않는다. `glowGoldStrong`이 blur 16·4 두 겹이라 결과도 Android의 새 방식과
+ 같다. TU_03 카드(240x108)에서 확인한 사실이다.
+
  **빛은 TU_01과 TU_05가 같다.** TU_05 쪽이 CSS로 `0 0 2px #f2e096, 0 0 8px rgba(242,224,150,.8)`로
  적혀 있어 달라 보이는데, **CSS drop-shadow의 반지름은 Figma blur의 절반**이라 각각 blur 4·16이다 —
  `effect/glow-gold-strong`(= `RunvealEffects.glowGoldStrong`, blur 16 @80% + blur 4 @100%)와 같은

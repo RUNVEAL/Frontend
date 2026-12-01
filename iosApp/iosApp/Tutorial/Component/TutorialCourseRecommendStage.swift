@@ -145,12 +145,18 @@ struct TutorialCourseRecommendStage: View {
 
     // MARK: - 지도
 
-    /// **코스를 전부 금색으로** 그린다 — 셋 다 새 길이라 시안이 전부 금색으로 뒀다. 금색은
-    /// 추천 코스 레이어의 `selected` 쪽 색(`map/roadNew`)이라 전부 선택으로 넘긴다.
+    /**
+     **코스 A만 선택 스타일(금색 코어 + 글로우)이고 B·C는 `map/route-alt`(회색)다.**
+
+     시안은 셋 다 금색이지만, 컷2에서 **코스 A만 밝아지는 것**을 지도에서 갈음해야 한다 — 지도
+     레이어는 스크림 위 copy에 올라오지 못하므로(`TutorialSpotlight`) 셋 다 금색이면 40% 스크림
+     아래에서 A가 도드라지지 않는다. 지도 자체에서 가르면 스크림 아래에서도 A만 빛난다
+     (2026-12-01 Android가 실기에서 정하고 양쪽이 맞춘 값).
+     */
     private var routeLayers: [String: String] {
         guard !courses.isEmpty else { return [:] }
-        let routes = courses.map { course in
-            IosRecommendedRoute(id: course.id, points: course.points, selected: true)
+        let routes = courses.enumerated().map { index, course in
+            IosRecommendedRoute(id: course.id, points: course.points, selected: index == 0)
         }
         return [
             RunvealMapConfig.sourceRecommendedRoute: IosRouteGeoJson.shared.recommendedRoutes(routes: routes)
