@@ -77,7 +77,7 @@ struct SplashScreen: View {
         // 어디로 보낼지는 `/meta`보다 **먼저** 정해 둔다 — 서버가 죽어 있으면 `/meta`가 타임아웃까지
         // 10초를 쓰는데, 그 뒤에 판정하면 그만큼 늦어진다(Android `splashGraph`와 같다).
         let destination = await resolveStartDestination()
-        // 바로 홈으로 갈 때만 지도 오버레이를 기다린다 — 온보딩을 거쳐 갈 거면 그 사이에 만들어진다.
+        // 바로 홈으로 갈 때만 지도 오버레이를 기다린다 — 튜토리얼을 거쳐 갈 거면 그 사이에 만들어진다.
         let goingHome = destination == .home
 
         let metaSucceeded = await fetchMeta()
@@ -128,27 +128,29 @@ struct SplashScreen: View {
 
     /// 스플래시 다음에 어느 화면을 보여줄지 — Android `splashGraph.resolveStartDestination()`.
     ///
-    /// TODO: 로그인 여부 확인 후 로그인 화면으로 분기. 로그인 기능 구현 전까지는 온보딩/홈만
+    /// TODO: 로그인 여부 확인 후 로그인 화면으로 분기. 로그인 기능 구현 전까지는 튜토리얼/홈만
     ///  판정한다(Android도 같은 TODO 상태다).
     private nonisolated func resolveStartDestination() async -> RunvealAppRoute {
         do {
-            // 분기가 **셋**이다 — 온보딩 X → 온보딩 / 온보딩 O·튜토리얼 X → 튜토리얼 / 둘 다 O → 홈.
-            // Android `SplashGraph.resolveStartDestination()`과 같은 모양이다.
+            // 분기가 **둘**이다 — 튜토리얼 X → 튜토리얼 / O → 홈.
             //
-            // **튜토리얼은 중간에 앱을 꺼도 다시 뜬다**(온보딩과 다른 점). 끝까지 보거나
-            // "튜토리얼 건너뛰기"를 눌러야 "봤다"로 적힌다 — 2026-11-30 사용자 확정.
+            // **온보딩 가지가 2026-12-01에 빠졌다.** 소개 캐러셀이 글·그림으로 설명하던 것을
+            // 튜토리얼이 실제 화면으로 보여 주므로 둘을 겹쳐 둘 이유가 없었다. 공용
+            // `OnboardingStore`·`IosOnboarding`은 **Android가 아직 써서 그대로 뒀다** — 양쪽이
+            // 다 떼어낸 뒤 한 번에 정리한다.
+            //
+            // **튜토리얼은 중간에 앱을 꺼도 다시 뜬다.** 끝까지 보거나 "튜토리얼 건너뛰기"를
+            // 눌러야 "봤다"로 적힌다 — 2026-11-30 사용자 확정.
             //
             // `suspend fun` 의 반환값은 ObjC 블록 콜백으로 넘어오면서 **원시 타입이 박싱된다** —
             // Kotlin `Boolean`이 `Bool`이 아니라 `KotlinBoolean`(NSNumber)으로 온다. 같은 함수가
             // suspend가 아니었다면 `Bool`이었을 자리라 그냥 쓰면 컴파일이 깨진다.
-            let onboarded = try await IosOnboarding.shared.isCompleted()
-            guard onboarded.boolValue else { return .onboarding }
             let tutorialSeen = try await IosTutorial.shared.isCompleted()
             return tutorialSeen.boolValue ? .home : .tutorial
         } catch {
-            // 못 읽으면 홈으로 보낸다 — 온보딩을 한 번 더 보여주는 것보다, 첫 화면을 못 띄우는
+            // 못 읽으면 홈으로 보낸다 — 튜토리얼을 한 번 더 보여주는 것보다, 첫 화면을 못 띄우는
             // 쪽이 나쁘다.
-            print("[Splash] 온보딩·튜토리얼 완료 여부를 못 읽었다: \(error)")
+            print("[Splash] 튜토리얼 완료 여부를 못 읽었다: \(error)")
             return .home
         }
     }

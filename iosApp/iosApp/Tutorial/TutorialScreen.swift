@@ -19,7 +19,10 @@ enum TutorialPlayback {
 }
 
 /**
- 온보딩 직후 한 번 보여주는 7단계 튜토리얼(디자인 섹션 `3072:33630`) — Android `TutorialScreen`.
+ 첫 실행에 한 번 보여주는 7단계 튜토리얼(디자인 섹션 `3072:33630`) — Android `TutorialScreen`.
+
+ **앱의 첫 관문이다.** 앞에 있던 온보딩(소개 캐러셀 3장)은 2026-12-01에 빠졌다 — 소개가 글·그림
+ 으로 설명하던 것을 이 화면이 실제 화면으로 보여 주므로 둘을 겹쳐 둘 이유가 없었다.
 
  **실제 화면을 재사용하지 않는 독립 화면이다.** 홈·러닝 화면에 "튜토리얼 모드" 분기를 넣지 않는다
  (2026-11-30 사용자 확정). 지도만 진짜 MapLibre를 쓰고 카메라·데이터는 고정값을 주입한다 —
@@ -43,7 +46,7 @@ struct TutorialScreen: View {
     let onFinished: () -> Void
 
     /// 지금 단계. 공용 `TutorialStep`(commonMain)을 그대로 쓴다 — Android와 순서·개수가 한 벌이다.
-    /// `OnboardingScreen`은 단계 enum을 iOS 쪽에 따로 뒀지만, 이쪽은 공용에 있어 복제하지 않는다.
+    /// iOS 쪽에 enum을 복제하지 않는다.
     @State private var step: TutorialStep = .home
 
     /// 지금 단계의 재생 상태 — 탭이 무엇을 할지가 이 값으로 갈린다([advance]).
@@ -284,7 +287,7 @@ struct TutorialScreen: View {
         Task {
             // **적기를 기다렸다가 넘어간다.** 먼저 넘어가면 그 사이에 앱이 죽었을 때 다음 실행에
             // 튜토리얼이 또 뜬다. 적기에 실패해도 홈으로는 보낸다 — 여기서 막히는 게 더 나쁘고,
-            // 다음 실행에 한 번 더 보는 건 감수할 수 있다(`IosOnboarding` 쪽과 같은 판단).
+            // 다음 실행에 한 번 더 보는 건 감수할 수 있다.
             do {
                 try await IosTutorial.shared.markCompleted()
             } catch {

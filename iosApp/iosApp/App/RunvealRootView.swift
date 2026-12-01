@@ -14,8 +14,6 @@ struct RunvealRootView: View {
             switch navigator.route {
             case .splash:
                 SplashScreen { destination in navigator.replace(with: destination) }
-            case .onboarding:
-                OnboardingScreen { navigator.replace(with: .tutorial) }
             case .tutorial:
                 TutorialScreen { navigator.replace(with: .home) }
             case .home:
