@@ -182,7 +182,20 @@ class CourseDetailViewModel : MviViewModel<CourseDetailIntent, CourseDetailState
         val route = currentRoute ?: return
         val ready = currentState as? CourseDetailState.Ready ?: return
         if (ready.isSaved) return
-        val start = route.path.firstOrNull() ?: return
+        // **좌표가 2점 미만이면 저장하지 않는다.** 선을 한 줄도 그을 수 없는 데이터는 코스가 아니다 —
+        // 지도에도, 썸네일에도 그릴 게 없다. 기준이 "2점"인 건 공용
+        // [SnapshotBounds.toSnapshotRequest][com.sloth.runveal.map.snapshot.toSnapshotRequest]가
+        // `size <= 1`이면 요청 자체를 안 만드는 것과 **같은 이유**다. 그렇게 저장된 코스는 "내 코스"
+        // 목록에서 그림이 영영 안 오는 자리가 되어, 로딩 모션이 멈추지 않는 것처럼 보였다
+        // (2026-12-02 사용자 결정 — "좌표가 없는 코스는 애초에 저장이 안 되어야 한다").
+        //
+        // TODO(저장 실패 알림): 지금은 조용히 빠져나간다 — 이 화면은 Effect 타입이 [Nothing]이라
+        //  사용자에게 알릴 길이 없다. 문구와 수단(토스트/스낵바)이 정해지면 여기에 건다.
+        if (route.path.size < 2) {
+            Log.w(TAG, "좌표가 ${route.path.size}점뿐이라 코스를 저장하지 않는다 — routeId=${route.routeId}")
+            return
+        }
+        val start = route.path.first()
         val courseId = UUID.randomUUID().toString()
 
         database.courseQueries.insertCourse(
