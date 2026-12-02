@@ -4,8 +4,10 @@ import SwiftUI
 enum TabHomeStrings {
     static let currentLocation = "현재 위치"
     // 동 이름에 붙는 꼬리표 — 탐험률 최고 동이면 "내 동네", 지금 서 있는 동이면 "현위치".
-    static let tagMyDong = "내 동네"
-    static let tagCurrentLocation = "현위치"
+    // **문구는 Kotlin `IosDongLabelText`가 갖는다** — 지도 라벨도 같은 꼬리표를 쓰는데 그쪽은
+    // GeoJSON에 미리 구워 넣어야 해서 Swift 문자열을 읽을 수 없다. 여기서 가져오면 한 곳에 남는다.
+    static let tagMyDong = IosDongLabelText.shared.MY_DONG
+    static let tagCurrentLocation = IosDongLabelText.shared.CURRENT_LOCATION
     static let headline = "오늘도 새로운 길을\n밝혀볼까요?"
     /// 홈 지도 토글 — 지도에 **길이 보이냐 동네가 보이냐**를 고른다(v2). 예전의 "탐험한 길 /
     /// 안 가본 길"을 대신한다. Android와 문구가 같아야 한다.

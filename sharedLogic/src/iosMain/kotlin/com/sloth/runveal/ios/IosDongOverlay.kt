@@ -214,13 +214,20 @@ class DongOverlayQuery internal constructor(
  * `org.maplibre.geojson`으로 하는 일을 여기서는 kotlinx.serialization으로 한다.
  */
 /**
- * 탐험률 최고 동 라벨의 세 번째 줄 문구.
+ * 메인 동 라벨 세 번째 줄과 **홈 패널 꼬리표가 같이 쓰는 문구** — 둘이 갈리면 같은 동을 두 이름으로
+ * 부르게 된다.
  *
- * Swift `TabHomeStrings`에 두지 못한다 — 라벨은 GeoJSON `label` 속성에 **미리 구워 넣는 문자열**이라
- * 지도 레이어가 그릴 때는 이미 결정돼 있어야 한다. Android도 같은 이유로 Kotlin 쪽
- * `Expression.format`에 직접 쓴다.
+ * 지도 쪽은 Swift에 둘 수 없다 — 라벨 문구는 GeoJSON 속성에 **미리 구워 넣는 문자열**이라 지도
+ * 레이어가 그릴 때는 이미 결정돼 있어야 한다(Android도 같은 이유로 Kotlin `Expression.format`에
+ * 직접 쓴다). 그래서 **여기 두고 Swift가 읽어 간다**(`TabHomeStrings`).
  */
-private const val MY_DONG_LABEL = "내 동네"
+object IosDongLabelText {
+    /** 현위치를 못 받아 **탐험률 1위 동**으로 떨어졌을 때. */
+    const val MY_DONG = "내 동네"
+
+    /** **지금 서 있는 동**일 때. */
+    const val CURRENT_LOCATION = "현위치"
+}
 
 /**
  * 동 라벨 레이어의 기본 글자 크기 — Swift `DongOverlayLayer.labelSize`와 **같은 값이어야 한다.**
@@ -471,7 +478,11 @@ object IosDongOverlayBuilder {
          - 튜토리얼은 현위치를 조회하지 않으므로 홀더가 비어 **1위 동(성수1가1동)** 으로 떨어진다 —
            지금까지의 그림이 그대로다.
          */
-        val mainCode = CurrentDongHolder.state.value?.code ?: topCode
+        val currentCode = CurrentDongHolder.state.value?.code
+        val mainCode = currentCode ?: topCode
+        // 꼬리표 문구는 **어느 기준으로 뽑힌 동인지**에 따라 갈린다 — 현위치를 받았으면 "현위치",
+        // 1위 동으로 떨어졌으면 "내 동네"다(홈 패널도 같은 두 문구를 쓴다).
+        val mainTag = if (currentCode != null) IosDongLabelText.CURRENT_LOCATION else IosDongLabelText.MY_DONG
         val features = partsByCode.mapNotNull { (code, parts) ->
             val name = namesByCode[code] ?: return@mapNotNull null
             val anchor = labelAnchor(parts) ?: return@mapNotNull null
@@ -484,6 +495,8 @@ object IosDongOverlayBuilder {
                 // 라벨끼리 겹칠 때 탐험률 높은 쪽을 살리는 데 쓴다(라벨 레이어의 symbolSortKey).
                 // 표시용 `percentValue`는 문자열이라 계산에 못 쓴다.
                 put("percent", percent)
+                // **메인 라벨인가** — 큰 라벨과 꼬리표가 붙는 동 하나다.
+                val main = mainLabelEnabled && mainCode != null && code == mainCode
                 // 라벨은 **섹션 넷**으로 나눠 보낸다 — 이름 / 숫자 / `%` / 꼬리표.
                 //
                 // 쪼개는 이유는 **섹션마다 크기·색을 달리 줘야** 해서다. MapLibre iOS 6.x의
@@ -495,11 +508,11 @@ object IosDongOverlayBuilder {
                 // 세 번째 줄 — **색이 본문과 달라서**(`text/tertiary`) 같은 문자열에 못 섞는다.
                 // Swift가 이 속성을 **별도 섹션**으로 받아 색만 다르게 그린다
                 // (`MapExpressions.dongLabelText`). 줄바꿈까지 여기 넣어 둬서 Swift는 문자열을
-                // 만지지 않는다 — 최고 동이 아니면 **빈 문자열**이라 섹션에 글자가 없다.
+                // 만지지 않는다 — 메인 라벨이 아니면 **빈 문자열**이라 섹션에 글자가 없다.
                 //
-                // 문구를 Swift `TabHomeStrings`에서 못 가져온다 — GeoJSON에 미리 구워 넣는 값이라
-                // 지도 레이어가 그릴 때는 이미 결정돼 있어야 한다(Android도 `format`에 직접 쓴다).
-                put("labelTag", if (code == topCode) "\n" + MY_DONG_LABEL else "")
+                // 문구는 **[IosDongLabelText]** 한 곳에 있다 — 홈 패널 꼬리표도 그걸 읽어서,
+                // 지도와 패널이 같은 동을 같은 이름으로 부른다.
+                put("labelTag", if (main) "\n" + mainTag else "")
                 // **섹션별 글자 크기 배수.** 레이어 기본 크기([BASE_LABEL_SIZE])에 곱해진다 —
                 // Android 라벨 레이어도 기본이 11이라 같은 배수가 양쪽에서 같은 결과를 낸다.
                 //
@@ -507,7 +520,7 @@ object IosDongOverlayBuilder {
                 // - **메인** 이름 14 / 숫자 28 / `%` 16 / 꼬리표 11
                 // - **일반** 이름 11 / 숫자 14 / `%` 11 — 이름과 `%`가 기준 크기라 배수 1.0이다
                 // 글꼴은 **넷 다 Regular**다(시안 명시) — 메인을 굵게 하지 않는다.
-                val main = mainLabelEnabled && mainCode != null && code == mainCode
+                //
                 // **라벨 레이어를 가르는 기준.** 메인과 일반은 레이어가 둘이고 서로의 여집합으로
                 // 필터한다(Swift `DongOverlayLayer`). 코드 비교를 Swift로 넘기지 않고 **여기서
                 // 판단해** 속성 하나로 보낸다 — 조건 판단은 이 파일, 그리기는 Swift라는 분담이다.
