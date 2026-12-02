@@ -46,13 +46,34 @@ internal object DongOverlayLayer {
     private const val PERCENT_VALUE_FONT_SCALE = 14f / LABEL_SIZE_SP
     private val LABEL_FONT = arrayOf("Noto Sans Regular")
 
-    /** 메인 동 라벨 배율 — body/m-semibold(14) · num/l(32) · unit/l(20)을 기준 11로 나눈 값. */
+    /**
+     * 메인 동 라벨 배율 — 이름 14 · 숫자 28 · `%` 16을 기준 11로 나눈 값.
+     *
+     * **숫자 28 · `%` 16은 토큰(num/l 32 · unit/l 20)이 아니다.** 지도 라벨은 **24px em SDF
+     * 아틀라스**에서 글리프를 가져다 키워 그리므로 **키울수록 흐려진다** — density 2.63에서 32dp는
+     * 84px이라 3.51배 확대고, 28dp는 73.6px이라 **3.07배**다. 흐림을 줄이려고 내린 값이다.
+     * ```
+     * 가장자리 전이 폭(실측, 같은 스크린샷 안에서 10~90% 선형보간)
+     *   지도 "0"   28dp  → 2.92px     ← SDF 3.07배 확대
+     *   Compose "0%" 패널 → 1.57px     ← 벡터를 직접 래스터라이즈
+     * ```
+     * **더 내리지 않는 한 패널만큼 선명해지지 않는다**(아직 1.86배 흐리다) — halo·opacity·중복
+     * 렌더는 전부 배제했고 남은 원인은 확대뿐이다. "왜 아직 흐리냐"는 질문이 오면 이 트레이드오프다.
+     *
+     * **48px 글리프를 구워 해결하는 길은 접었다.** 글리프 PBF에 **em 크기를 담을 필드가 없어**
+     * 엔진이 24를 상수로 가정하므로 `text-size`를 절반으로 주는 우회가 필요하고, 무엇보다
+     * **한글까지 48px로 구우면 22~30MB**다. 한글을 `localIdeographFontFamily`로 기기 폰트에 넘기면
+     * 1MB 미만이 되지만 **글꼴이 기기마다 달라져** Noto Sans 통일이 깨진다.
+     */
     private const val MAIN_NAME_FONT_SCALE = 14f / LABEL_SIZE_SP
-    private const val MAIN_PERCENT_VALUE_FONT_SCALE = 32f / LABEL_SIZE_SP
-    private const val MAIN_PERCENT_UNIT_FONT_SCALE = 20f / LABEL_SIZE_SP
+    private const val MAIN_PERCENT_VALUE_FONT_SCALE = 28f / LABEL_SIZE_SP
+    private const val MAIN_PERCENT_UNIT_FONT_SCALE = 16f / LABEL_SIZE_SP
 
-    /** 지도 글리프에 SemiBold가 없어 Bold로 근사한다(Regular/Bold만 제공). */
-    private val LABEL_FONT_BOLD = arrayOf("Noto Sans Bold")
+    /**
+     * 자간 — 시안이 "사용된 폰트 전체 자간 조정"으로 **-5%**를 지정했다. 단위가 em이라 글자 크기가
+     * 섞인 라벨에서도 각 줄에 비례해 걸린다.
+     */
+    private const val LABEL_LETTER_SPACING_EM = -0.05f
 
     /** 일반 라벨의 sortKey는 `-탐험률`이라 최솟값이 -100이다 — 그보다 작게 둬서 항상 먼저 놓인다. */
     private const val MAIN_LABEL_SORT_KEY = -1000f
@@ -156,6 +177,7 @@ internal object DongOverlayLayer {
                 PropertyFactory.textField(labelTextField(colors, myDongLabel)),
                 PropertyFactory.textFont(LABEL_FONT),
                 PropertyFactory.textSize(LABEL_SIZE_SP),
+                PropertyFactory.textLetterSpacing(LABEL_LETTER_SPACING_EM),
                 PropertyFactory.textColor(colors.dongLabelPrimary),
                 PropertyFactory.textJustify(Property.TEXT_JUSTIFY_CENTER),
                 // 겹쳐서 하나만 남을 때 탐험률 높은 동을 살린다 — sortKey가 낮은 라벨이 먼저 배치돼
@@ -171,10 +193,11 @@ internal object DongOverlayLayer {
         if (style.getLayer(MapConfig.LAYER_DONG_LABEL_MAIN) == null) {
             val layer = SymbolLayer(MapConfig.LAYER_DONG_LABEL_MAIN, MapConfig.SOURCE_DONG_LABEL).withProperties(
                 PropertyFactory.textField(mainLabelTextField(colors, myDongLabel)),
-                // body/m-semibold의 600을 지도에서 낼 수 없다 — 글리프에 Regular와 Bold만 있어서
-                // (SemiBold는 404) 더 굵은 쪽으로 근사한다.
-                PropertyFactory.textFont(LABEL_FONT_BOLD),
+                // 일반 라벨과 같은 Regular다 — 토큰은 body/m-semibold(600)지만 지도 글리프에 Regular와
+                // Bold만 있고(SemiBold는 404), Bold로 근사하면 숫자가 뭉개져 SDF 흐림이 더 두드러진다.
+                PropertyFactory.textFont(LABEL_FONT),
                 PropertyFactory.textSize(LABEL_SIZE_SP),
+                PropertyFactory.textLetterSpacing(LABEL_LETTER_SPACING_EM),
                 PropertyFactory.textColor(colors.dongLabelPrimary),
                 PropertyFactory.textJustify(Property.TEXT_JUSTIFY_CENTER),
                 // 메인 동 라벨은 겹쳐도 지지 않아야 한다 — 가장 먼저 자리를 잡게 sortKey를 최하로 둔다.
