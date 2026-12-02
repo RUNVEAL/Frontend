@@ -107,6 +107,35 @@ internal object DongOverlayLayer {
     private const val MAIN_LINE_HEIGHT_EM = 0.47f
     private const val LABEL_LINE_HEIGHT_EM = 0.84f
 
+    /**
+     * 꼬리표 줄에 끼우는 **보이지 않는 글자**의 배율과 글자.
+     *
+     * ## 왜 필요한가
+     * [MAIN_LINE_HEIGHT_EM]의 식에서 꼬리표 줄은 `S = 11`이라 `(S - 11)` 항이 0이다 — 행간이
+     * 메우는 11m(= 5.17dp)뿐인데 꼬리표 잉크가 8.75dp라 **간격이 음수가 되어 숫자에 겹친다.**
+     * 그 줄에도 큰 섹션을 넣어 `S`를 올려야 한다.
+     * ```
+     * 11 x 0.47 + (S - 11) - 8.75 = 2  →  S = 16.58dp  →  배율 16.58 / 11 = 1.51
+     * ```
+     *
+     * ## 왜 투명 글자인가 — 줄바꿈 세그먼트는 안 먹는다(실측 확인)
+     * 가장 먼저 떠오르는 길은 **줄바꿈 세그먼트에만 배율을 거는 것**이다. 글자가 안 보이니 꼬리표
+     * 크기를 그대로 두고 줄 높이만 올릴 수 있을 것 같지만, **안 먹는다.** 1.59를 걸고 실기에서 재 보니
+     * 아래 간격이 3.80dp였는데, 이는 배율이 **빠진** 모델(11m = 11.99 → 간격 3.24)에 맞고 들어간
+     * 모델(19.02 → 간격 10.28)과는 7dp 어긋난다. **셰이퍼가 줄을 나눌 때 줄바꿈 문자를 버려서**
+     * 어느 줄의 섹션에도 들어가지 않기 때문이다.
+     *
+     * 같은 이유로 **공백도 위험하다** — 줄 경계의 공백은 보통 함께 trim된다. 그래서 **실제 글리프가
+     * 있는 글자를 투명색으로** 넣는다. 섹션에 확실히 잡히고, 색이 투명이라 안 보인다.
+     * halo가 켜져 있으면 테두리만 남아 이 길이 막히는데, 이 레이어는 halo를 안 쓴다.
+     *
+     * 폭이 좁은 글자를 쓰고 **꼬리표 양쪽에 대칭으로** 넣는다 — 한쪽에만 넣으면 가운데 정렬이
+     * 반 칸 밀린다. 대신 겹침 판정 상자가 글자 두 개분 넓어진다.
+     */
+    private const val TAG_SPACER_FONT_SCALE = 1.51f
+    private const val TAG_SPACER_GLYPH = "l"
+    private const val TRANSPARENT = 0
+
     /** 일반 라벨의 sortKey는 `-탐험률`이라 최솟값이 -100이다 — 그보다 작게 둬서 항상 먼저 놓인다. */
     private const val MAIN_LABEL_SORT_KEY = -1000f
 
@@ -270,12 +299,21 @@ internal object DongOverlayLayer {
         if (mainDongTag == null) return emptyArray()
         return arrayOf(
             Expression.formatEntry(Expression.literal(LINE_BREAK)),
+            tagSpacerEntry(),
             Expression.formatEntry(
                 Expression.literal(mainDongTag),
                 Expression.FormatOption.formatTextColor(colors.dongLabelTertiary),
             ),
+            tagSpacerEntry(),
         )
     }
+
+    /** 꼬리표 줄의 높이만 올리는 보이지 않는 글자 — [TAG_SPACER_FONT_SCALE] 참고. */
+    private fun tagSpacerEntry(): Expression.FormatEntry = Expression.formatEntry(
+        Expression.literal(TAG_SPACER_GLYPH),
+        Expression.FormatOption.formatFontScale(TAG_SPACER_FONT_SCALE.toDouble()),
+        Expression.FormatOption.formatTextColor(TRANSPARENT),
+    )
 
     private fun mainLabelTextField(colors: MapColors, mainDongTag: String?): Expression = Expression.format(
         Expression.formatEntry(
