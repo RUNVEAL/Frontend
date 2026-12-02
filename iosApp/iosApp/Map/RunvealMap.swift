@@ -353,6 +353,8 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
                 RunvealMapConfig.layerDongFill,
                 RunvealMapConfig.layerDongLine,
                 RunvealMapConfig.layerDongLabel,
+                // 메인 라벨도 같은 임계값을 따라야 한다 — 빠뜨리면 동 경계가 사라진 줌에서
+                // 가운데 큰 라벨만 남는다.
                 RunvealMapConfig.layerDongLabelMain,
             ] {
                 style.layer(withIdentifier: id)?.minimumZoomLevel = zoom
