@@ -376,8 +376,22 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// 이 화면이 보이는 동안만 [layers]를 지도 상태에 등록하고, 사라지면 해제한다 —
-    /// Android `MapLayers(vararg MapLayerSpec)`에 해당한다.
+    /**
+     이 화면이 보이는 동안만 [layers]를 지도 상태에 등록하고, 사라지면 해제한다 —
+     Android `MapLayers(vararg MapLayerSpec)`에 해당한다.
+
+     ⚠ **아래 `runvealMapDotMarkers`와 달리 소유자를 가리지 않는다.** 마커 쪽은 "떠나는 화면이
+     다음 화면이 올린 것까지 지우는" 문제 때문에 `owner`를 받게 고쳤는데, 여기는 그대로다. 두 화면이
+     **같은 소스 id**를 쓰면(튜토리얼 TU_04·TU_05의 `sourceLiveRunNew`가 그렇다) 떠나는 쪽의 정리가
+     새 화면의 등록보다 뒤에 돌 때 **새 화면 선이 지워진다.**
+
+     지금 실제로 깨지는 자리는 없다(2026-12-02 확인) — 튜토리얼 무대 교체는 `switch`로 **즉시**
+     갈려서 `onDisappear`가 먼저 돌고, 애니메이션이 걸린 내비게이션 전환에서는 소스 id가 겹치는
+     화면 짝이 없다(추천 결과와 코스 상세가 소스를 따로 쓰는 이유가 그것이다). 그래서 `owner`를
+     받게 고치는 건 **보류**했다 — 호출부가 여럿이고 최악이 안 일어난다.
+     ⚠ **소스 id를 공유하는 화면을 새로 만들거나 전환에 애니메이션을 붙이면 이 가정이 깨진다.**
+     그때는 마커와 같은 모양으로 `owner`를 받아 **자기가 올린 id만** 치우게 해야 한다.
+     */
     func runvealMapLayers(_ state: RunvealMapState, _ layers: [String: String]) -> some View {
         onAppear {
             layers.forEach { state.setLayer(id: $0.key, geoJson: $0.value) }
