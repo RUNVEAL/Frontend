@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -90,6 +91,9 @@ fun TutorialScreen(
             accent.snapTo(0f)
             dim.animateTo(1f, tween(TutorialStyle.STAGE_FADE_MILLIS))
             shownStep = state.step
+            // 무대는 이 프레임에 바뀌지만 **지도는 두세 프레임 늦는다** — 바로 밝히면 옛 선이
+            // 비친다. 자세한 경로와 다른 선택지를 왜 안 골랐는지는 그 상수 주석에 있다.
+            repeat(TutorialStyle.STAGE_SWAP_SETTLE_FRAMES) { withFrameNanos { } }
             dim.animateTo(0f, tween(TutorialStyle.STAGE_FADE_MILLIS))
         }
         // 설명 없이 무대만 보여 주는 구간 — 가르치려는 화면이 어떻게 생겼는지 먼저 본다.
