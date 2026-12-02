@@ -138,16 +138,24 @@ struct RunvealHomeShell: View {
         !permissionState.isGranted || !permissionState.isLocationServicesEnabled
     }
 
-    /// 지도를 깔고 그 위에 올라가는 코스 흐름 — 추천(만들기·결과·상세)과 "내 코스"에서 들어가는
-    /// 코스 상세. 어느 쪽이든 동 경계·라벨을 걷어 코스에만 집중하게 한다(Android와 같은 규칙).
-    private var isCourseRecommendFlow: Bool {
-        switch navigator.currentOverlay {
-        case .courseRecommend, .courseRecommendResult, .courseDetail, .savedCourseDetail:
-            return true
-        default:
-            return false
-        }
-    }
+    /**
+     지도 위에 **다른 흐름이 올라가 있는지** — 코스 만들기·추천 결과·코스 상세·러닝 기록·러닝 결과.
+
+     그 동안 **홈 지도 UI는 하나도 보이지 않는다**(2026-12-02 사용자 지시): 가본 길(금색+글로우),
+     동·시군구·시도 경계선, 탐험률 빛, 동 이름·퍼센트 라벨. 과거 적립과 그 화면의 주인공이 같은
+     금색 계열이라 구분이 안 되고, 러닝 중 시안 범례도 `추천 코스 / 오늘 달린 길 / 새로 탐험한 길`
+     셋뿐이다.
+
+     **가본 길과 동 오버레이가 이 조건 하나를 같이 본다** — 전에는 가본 길이 홈 토글만, 동 오버레이가
+     코스 흐름만 보고 있어서 한쪽만 새는 일이 생겼다(Android도 이번에 같은 모양으로 모았다).
+
+     ⚠ **상태(`isRecordingOrPaused`)가 아니라 화면(라우트)으로 가린다.** 데이터 모델은 이미 러닝
+     상태로 둘 다 비우는데(`HomeMapDataModel.startLiveRunLoop`·`visibleOverlay`), 그 상태는 **기록
+     화면에 들어온 뒤에 켜진다** — 들어가서 아직 시작하지 않은 동안에는 과거 적립이 그대로 깔려
+     있었다(사용자가 "러닝을 시작하면 지나갔던 길이 보인다"고 한 그 장면). 라우트는 화면이 올라오는
+     순간 바뀌므로 그 틈이 없다.
+     */
+    private var isFlowOverMap: Bool { navigator.isOverlayFlowActive }
 
     /// 지도 위 흐름(코스 추천~상세, 러닝 기록, 러닝 결과)에 들어가 있을 때만 탭바를 완전히 숨긴다.
     private var showTabBar: Bool { !navigator.isOverlayFlowActive }
@@ -167,7 +175,7 @@ struct RunvealHomeShell: View {
                 state: mapState,
                 // 동·시군구·시도 경계는 홈 토글이 "동네 단위"일 때만 — 코스 추천 흐름에서는 그대로 숨긴다.
                 overlay: mapData.visibleOverlay(
-                    hideRegionOverlays: isCourseRecommendFlow || mapState.homeMapScale == .road
+                    hideRegionOverlays: isFlowOverMap || mapState.homeMapScale == .road
                 )
             )
             .ignoresSafeArea()
@@ -181,15 +189,16 @@ struct RunvealHomeShell: View {
             // **여기 한 자리에서 막는다.** 이 레이어를 올리는 건 셸뿐이고(`HomeMapDataModel`),
             // 지도 위 흐름 화면들은 셸이 사라지지 않은 채 그 위에 올라오므로 `.runvealMapLayers`의
             // 정리가 돌지 않는다 — 화면마다 따로 지우면 지도 위 화면이 하나 늘 때 또 샌다.
-            // `isOverlayFlowActive`가 그 네 화면을 전부 덮고, 나중에 느는 화면도 자동으로 덮는다.
+            // 조건은 위 오버레이와 **같은 [isFlowOverMap]** 이다(그쪽에 근거 적어 뒀다).
+            //
+            // 숨기는 방식은 **레이어를 내리는 게 아니라 소스를 비우는 것**이다
+            // (`HomeMapDataModel.visibleLayers`) — 레이어를 오가며 추가·삭제하면 스타일이 흔들린다.
             //
             // 튜토리얼은 **영향을 받지 않는다** — `TutorialScreen`은 셸의 형제이고(`RunvealRootView`)
             // 자기 지도를 쓰며, 어느 무대도 `sourceVisitedRoad`를 올리지 않는다.
             .runvealMapLayers(
                 mapState,
-                mapData.visibleLayers(
-                    hideVisitedRoad: mapState.homeMapScale == .dong || navigator.isOverlayFlowActive
-                )
+                mapData.visibleLayers(hideVisitedRoad: mapState.homeMapScale == .dong || isFlowOverMap)
             )
 
             content
