@@ -41,7 +41,8 @@ enum TutorialPlayback {
     /// 재생 중. **이때 탭은 아무 일도 하지 않는다** — 2026-12-01에 "끝 그림으로 건너뛰기"를
     /// 없앴다(재생 중 탭이 단계를 넘겨 버리는 원인이었다).
     case playing
-    /// 재생이 끝났다 — 그다음 탭이 다음 단계로 간다.
+    /// 재생이 끝났다 — **끝 그림을 잠깐 보여 준 뒤 스스로 다음 단계로 간다**
+    /// (`TutorialScreen.finishPlayback`). 그 사이의 탭은 기다리지 않고 바로 넘긴다.
     case finished
 }
 
@@ -84,6 +85,11 @@ struct TutorialScreen: View {
 
     /// 지금 단계의 재생 상태 — 탭이 무엇을 할지가 이 값으로 갈린다([advance]).
     @State private var playback: TutorialPlayback = .none
+
+    /// 단계가 갈릴 때마다 올라가는 번호 — **자동 전환이 제 단계에서만 돌게** 가린다
+    /// ([finishPlayback] 참고). 단계를 `==`로 비교하지 않는 이유는 `TutorialStep`이 Kotlin 열거형이라
+    /// Swift에서 비교 의미가 헷갈리기 때문이다(`TutorialStepKind`를 둔 것과 같은 이유).
+    @State private var playbackToken = 0
 
     /**
      **지도는 이 화면이 하나만 들고 있다.** 무대는 자기 지도를 만들지 않고 카메라와 레이어만
@@ -189,7 +195,7 @@ struct TutorialScreen: View {
                     mapState: mapState,
                     playback: playback,
                     onTap: advance,
-                    onPlaybackFinished: { playback = .finished }
+                    onPlaybackFinished: finishPlayback
                 )
             case .homeDong:
                 // TU_05 — 러닝을 마치고 돌아온 홈에서 "동네 단위" 토글을 가리킨다.
@@ -201,7 +207,7 @@ struct TutorialScreen: View {
                     playback: playback,
                     onDongOverlay: { dongOverlay = $0 },
                     onTap: advance,
-                    onPlaybackFinished: { playback = .finished }
+                    onPlaybackFinished: finishPlayback
                 )
             case .finish:
                 // TU_07 — 마무리. 지도는 0%로 돌아가고 가운데 카드가 선다.
@@ -260,6 +266,29 @@ struct TutorialScreen: View {
         }
     }
 
+    /**
+     재생이 끝났다 — **끝 그림을 잠깐 보여 주고 스스로 다음 단계로 간다**(2026-12-02 사용자 요청:
+     TU_04 → TU_05, TU_06 → TU_07은 터치 없이 넘어간다).
+
+     바로 넘기지 않는 이유: TU_04의 **다 자란 경로**와 TU_06의 **최종 탐험률**이 그 순간에 완성되는데,
+     그대로 전환하면 완성된 그림을 못 보고 지나간다([TutorialTiming.playbackFinishHold]).
+
+     **제 단계에서만 돈다** — 기다리는 사이에 사용자가 탭해서(또는 "건너뛰기") 단계가 갈리면
+     [playbackToken]이 올라가 이 태스크는 아무 일도 하지 않는다. 그 가림이 없으면 자동 전환이
+     한 단계 더 넘겨 버린다.
+
+     바뀌는 건 **끝난 뒤**뿐이다 — TU_04의 첫 탭(`awaitingTap → playing`)과 재생 중 탭 무시는 그대로다.
+     */
+    private func finishPlayback() {
+        playback = .finished
+        let token = playbackToken
+        Task {
+            try? await Task.sleep(for: TutorialTiming.playbackFinishHold)
+            guard token == playbackToken else { return }
+            advance()
+        }
+    }
+
     private func advance() {
         // 전환이 도는 동안은 아무 일도 하지 않는다([tapLock] 참고 — 연타로 단계가 둘 넘어간다).
         guard !tapLock.isTransitioning else { return }
@@ -307,6 +336,8 @@ struct TutorialScreen: View {
             // 새 단계는 **기본 화면**으로 시작한다 — 딤·말풍선·링 없이, 재생도 아직 없이.
             focusOpacity = 0
             playback = .none
+            // 앞 단계가 걸어 둔 자동 전환이 여기서 무효가 된다([finishPlayback]).
+            playbackToken += 1
             withAnimation(.easeIn(duration: TutorialTransition.stageFade)) {
                 stageOpacity = 1
             }

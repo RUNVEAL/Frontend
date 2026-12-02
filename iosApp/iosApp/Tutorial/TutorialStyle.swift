@@ -223,6 +223,19 @@ enum TutorialTiming {
      꽂는 이유는 `TutorialRunningStage`에 적어 뒀다.
      */
     static let runPreviewMeters: Double = 500
+
+    /**
+     재생이 끝난 뒤 **끝 그림을 보여 주는 시간** — 그 뒤 자동으로 다음 단계로 간다
+     (`TutorialScreen.finishPlayback`, 2026-12-02 사용자 요청).
+
+     ⚠ **임시값이다.** 기기에서 보고 정할 값이라 Android 실기 판정을 기다리는 중이고, 받으면 이
+     상수만 바꾼다. 지금 값의 근거는 단계 전환의 기본 화면 유지([TutorialTransition.plainStageHold])와
+     같은 0.8초뿐이다 — "한 박자"로 읽히는 길이로 이미 쓰고 있는 값이라 골랐다.
+
+     ⚠ TU_06은 이 시간이 **네 단계 재생 뒤**에 붙으므로 전체 길이가 그만큼 늘어난다. 단계 속도
+     ([stepInterval])를 Android가 같이 조정해 보내면 둘을 함께 맞춘다.
+     */
+    static let playbackFinishHold: Duration = .milliseconds(800)
 }
 
 /*
