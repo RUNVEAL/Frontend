@@ -408,7 +408,7 @@ internal fun HomeScreen(
             HomeMapLayer(
                 mapState = mapState,
                 locationPermissionState = locationPermissionState,
-                hideRegionOverlays = isCourseFlowOverMap,
+                courseFlowOverMap = isCourseFlowOverMap,
                 modifier = Modifier.fillMaxSize(),
             )
 
@@ -670,14 +670,18 @@ internal fun HomeScreen(
     }
 }
 
-/** Map Shell이 그리는 지도 자체. 위치 권한 요청도 여기서 끝낸다(지도는 항상 표시, 미승인 시 안내 바텀시트를 위에 띄움).
- * [hideRegionOverlays]는 코스 추천(만들기/결과) 흐름처럼 녹화 중이 아니어도 동/시군구/시도 레이어를
- * 숨겨야 하는 화면에서 true로 준다. */
+/**
+ * Map Shell이 그리는 지도 자체. 위치 권한 요청도 여기서 끝낸다(지도는 항상 표시, 미승인 시 안내
+ * 바텀시트를 위에 띄움).
+ *
+ * [courseFlowOverMap]은 이 지도 위에 코스 흐름(만들기·결과·상세)이 올라가 있는지만 알려준다 —
+ * 무엇을 걷을지는 여기서 정한다(`hideHomeOnlyLayers`).
+ */
 @Composable
 private fun HomeMapLayer(
     mapState: MapState,
     locationPermissionState: LocationPermissionState,
-    hideRegionOverlays: Boolean,
+    courseFlowOverMap: Boolean,
     modifier: Modifier = Modifier,
 ) {
     RequireLocationPermission(modifier = modifier, state = locationPermissionState) {
@@ -729,8 +733,18 @@ private fun HomeMapLayer(
                 delay(1000)
             }
         }
+        // **홈에만 있는 것**을 한 번에 걷는 조건 — 동/시군구/시도 오버레이와 "가본 길"이다.
+        //
+        // 러닝 중에는 "오늘 달린 길"이, 코스 흐름에서는 코스 선이 주인공인데 셋 다 금색 계열이라
+        // 같이 깔리면 무엇이 무엇인지 읽히지 않는다. **가본 길은 홈에서만 보인다**(2026-12-02
+        // 사용자 결정). 지도 위에 올라가는 화면이 나중에 늘어도 `isCourseFlowOverMap` 한 곳에만
+        // 더하면 여기까지 따라온다.
+        //
+        // 가본 길은 레이어를 내리지 않고 **소스를 비운다** — 레이어 추가/삭제를 오가면 그려지는
+        // 순서가 흔들려 다른 선 아래로 들어가기도 한다.
+        val hideHomeOnlyLayers = isRecordingOrPaused || courseFlowOverMap
         MapLayers(
-            MapLayerSpec(MapConfig.SOURCE_VISITED_ROAD, if (isRecordingOrPaused) emptyVisitedRoadGeoJson else visitedRoadGeoJson),
+            MapLayerSpec(MapConfig.SOURCE_VISITED_ROAD, if (hideHomeOnlyLayers) emptyVisitedRoadGeoJson else visitedRoadGeoJson),
             MapLayerSpec(MapConfig.SOURCE_LIVE_RUN_OLD, if (isRecordingOrPaused) liveRunOldGeoJson else emptyVisitedRoadGeoJson),
             MapLayerSpec(MapConfig.SOURCE_LIVE_RUN_NEW, if (isRecordingOrPaused) liveRunNewGeoJson else emptyVisitedRoadGeoJson),
         )
@@ -749,19 +763,18 @@ private fun HomeMapLayer(
         // 보여준다 — 지금 뛰고 있는 길, 또는 지금 고르고 있는 코스에만 집중하게 한다. 같은 이유로
         // 베이스 지도도 줌아웃해도 "줌인 상태" 밝기로 고정한다(keepZoomedInStyle) — 동 경계를 안
         // 띄우니 흐리게 할 이유가 없고, 어두워지면 길이 안 보여 코스를 가늠할 수 없다.
-        val hideOverlays = isRecordingOrPaused || hideRegionOverlays
         RunvealMap(
             modifier = Modifier.fillMaxSize(),
             state = mapState,
-            dongOverlay = if (hideOverlays) null else overlayBundle?.dongOverlay,
-            dongGlowPolygonParts = if (hideOverlays) emptyMap() else overlayBundle?.glowPolygonParts.orEmpty(),
+            dongOverlay = if (hideHomeOnlyLayers) null else overlayBundle?.dongOverlay,
+            dongGlowPolygonParts = if (hideHomeOnlyLayers) emptyMap() else overlayBundle?.glowPolygonParts.orEmpty(),
             dongBoundarySourceKey = overlayBundle?.boundarySourceKey.orEmpty(),
-            sigunguOverlay = if (hideOverlays) null else overlayBundle?.sigunguOverlay,
-            sidoOverlay = if (hideOverlays) null else overlayBundle?.sidoOverlay,
+            sigunguOverlay = if (hideHomeOnlyLayers) null else overlayBundle?.sigunguOverlay,
+            sidoOverlay = if (hideHomeOnlyLayers) null else overlayBundle?.sidoOverlay,
             locationPermissionGranted = locationPermissionState.isGranted,
             // 길 단위로 보는 동안도 줌아웃해도 "줌인 상태" 밝기로 둔다 — 동 경계를 안 띄우니 흐리게
-            // 할 이유가 없고, 어두워지면 길이 안 보인다(hideOverlays와 같은 이유).
-            keepZoomedInStyle = hideOverlays || mapState.overlayLevel == MapOverlayLevel.Road,
+            // 할 이유가 없고, 어두워지면 길이 안 보인다(hideHomeOnlyLayers와 같은 이유).
+            keepZoomedInStyle = hideHomeOnlyLayers || mapState.overlayLevel == MapOverlayLevel.Road,
         )
     }
 }
