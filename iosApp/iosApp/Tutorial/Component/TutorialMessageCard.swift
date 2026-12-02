@@ -41,6 +41,16 @@ struct TutorialMessageCard: View {
         .padding(RunvealSpacing.space16)
         .frame(width: RunvealLayout.sizeDialogWidth)
         // `effect/glass` — 다이얼로그도 유리 면이다(토큰 설명에 "다이얼로그"가 들어 있다).
+        //
+        // ⚠ **Android와 색이 다른 건 의도다.** Android는 2026-12-02에 이 카드를
+        // `surface/floating-aos`(neutral850 `#202020`, 불투명)로 바꿨지만 **iOS는 `effect/glass`
+        // (진짜 배경 블러)를 그대로 쓴다**(사용자 결정). 그 토큰은 **블러를 못 하는 Android가 유리
+        // 면을 대체하려고 만든 색**이라(이름의 `-aos`) iOS 디자인시스템에는 **존재하지도 않는다** —
+        // iOS `Surface`는 `default`(#272626 50%)·`raised`·`inverse`·`tag` 넷뿐이다.
+        //
+        // 즉 양쪽은 "떠 있는 면"이라는 **같은 뜻**을 각자 방식으로 구현한 것이다. 두 플랫폼 색을
+        // 나란히 보고 "iOS가 안 맞춰졌다"고 불투명 색으로 바꾸지 말 것 — 그건 블러를 버리는 일이고,
+        // 다른 유리 면(다이얼로그·GNB·지도 버튼)과도 어긋난다.
         .runvealGlass(RunvealShapes.radius24)
         .clipShape(RunvealShapes.radius24)
     }

@@ -172,8 +172,17 @@ enum TutorialStyle {
 enum TutorialTiming {
     /// 화면이 뜨고 재생을 시작하기까지.
     static let startDelay: Duration = .milliseconds(600)
-    /// 컷 하나가 머무는 시간 — 탐험률(`ExploreRate`) 네 단계용.
-    static let stepInterval: Duration = .milliseconds(800)
+    /**
+     컷 하나가 머무는 시간 — 탐험률(`ExploreRate`, TU_06) 네 단계용. **600ms**다(2026-12-02
+     Android 실기 판정, 800에서 줄임 — 사용자가 "조금 빠르게"를 요청했다).
+
+     근거: 네 단계가 **2.4초**에 끝나고, 0.6초 간격 연속 캡처에서 `4% → 17% → 52%`가 **각각 다른
+     프레임**에 잡혔다 — 숫자가 한 번씩 또렷이 멈췄다 바뀐다. 더 줄이면 읽히기 전에 지나가고,
+     800은 두 번 보는 사람이 기다린다.
+
+     TU_06 전체는 `시작 대기 0.6 + 재생 2.4 + 끝 그림 0.8` = **3.8초**다.
+     */
+    static let stepInterval: Duration = .milliseconds(600)
 
     /**
      러닝(`Running`) 경로가 자라는 연출 — **시안 8컷은 키프레임이지 재생 단위가 아니다.**
@@ -223,6 +232,21 @@ enum TutorialTiming {
      꽂는 이유는 `TutorialRunningStage`에 적어 뒀다.
      */
     static let runPreviewMeters: Double = 500
+
+    /**
+     재생이 끝난 뒤 **끝 그림을 보여 주는 시간** — 그 뒤 자동으로 다음 단계로 간다
+     (`TutorialScreen.finishPlayback`, 2026-12-02 사용자 요청).
+
+     **800ms로 확정됐다**(2026-12-02 Android 실기 판정 — 임시로 쓰던 값과 같은 값이 나왔다).
+     근거도 같다: 단계가 뜬 뒤 **설명이 붙기 전 화면을 먼저 보는 시간**([TutorialTransition.plainStageHold],
+     Android `STAGE_BARE_MILLIS`)과 **같은 성격의 시간**이라 같은 값으로 맞췄다.
+
+     뒤에 전환 300ms가 붙으므로 **실제로 머무는 건 1.1초**다. 실기에서 재생 종료 지점을 찍어 보니
+     TU_04의 다 자란 경로와 말풍선 ②가 그대로 서 있다.
+
+     TU_06은 이 시간이 **네 단계 재생 뒤**에 붙는다 — 전체 `0.6 + 2.4 + 0.8` = 3.8초다([stepInterval]).
+     */
+    static let playbackFinishHold: Duration = .milliseconds(800)
 }
 
 /*
