@@ -267,50 +267,6 @@ struct TutorialScreen: View {
     }
 
     /**
-     무대가 지도에 깔아 둔 **선 소스를 전부 비운다** — 단계 전환의 **가장 어두운 지점**에서 부른다.
-
-     **왜 여기서 비워야 하나 — 지도가 무대보다 한 프레임 늦기 때문이다.**
-     무대가 거는 레이어는 `.runvealMapLayers`의 `onAppear`/`onDisappear`에서 `RunvealMapState`로
-     들어간다. 그 콜백은 SwiftUI가 **화면을 갱신하는 중에** 부르므로, 거기서 바뀐 `@Published`는
-     **다음 갱신**에 가서야 지도에 반영된다 — 즉 `step`이 바뀐 첫 프레임은 **새 무대 + 옛 지도 선**
-     이다. 바탕이 바닥 밝기(`stageFadeFloor` 0.6)로만 어두워져 있어서 그 한 프레임이 보인다
-     (2026-12-02 사용자: "TU_04 → TU_05에서 흰 점선이 아주 잠깐 홈 위에 보인다").
-     여기서 비우면 그 변경이 **`step` 변경과 같은 묶음**으로 지도에 적용돼 옛 선이 그 프레임부터
-     없다. 새 무대의 선은 한 프레임 뒤에 올라오지만, **없는 선은 안 보이고 틀린 선은 보인다.**
-
-     ⚠ **비우기만으로는 반쪽이다.** 지연은 방향이 둘이어서, 비우기는 "옛 것이 남는 쪽"만 덮고
-     "새 것이 늦는 쪽"(TU_06 → TU_07에서 오버레이가 빈 프레임)은 **더 비게** 만든다. 그래서
-     전환이 밝히기 전에 `TutorialTransition.stageSwapSettle`만큼 **기다린다** — 둘을 같이 써서
-     "옛 선도 없고 빈 프레임도 없다"가 된다. `dongOverlay = nil`도 같은 자리에서 같은 성질이다
-     (그것만으로는 TU_06 → TU_07이 비어 보였다 — Android 실측).
-
-     **세 소스를 한꺼번에 비운다** — 어느 단계에서 어느 단계로 가든 안전하다: TU_03의 코스
-     (`sourceTutorialRoute`), TU_04의 안내선(`sourceRecordingCourseGuide`)과 금색 선
-     (`sourceLiveRunNew`), TU_05의 달린 길(같은 `sourceLiveRunNew`).
-
-     ---
-     **금색 선이 왜 TU_05에서 살아남는가**(2026-12-02에 따진 것 — 안 적어 두면 다시 찾는다).
-
-     `runvealMapLayers`의 `onDisappear`는 **소유자를 가리지 않고** 자기 id를 지운다. TU_04와 TU_05는
-     `sourceLiveRunNew`를 **공유**하므로, 떠나는 TU_04의 정리가 새 TU_05의 등록보다 **뒤에** 돌면
-     TU_05의 금색이 지워져야 한다. 기기에서는 **끝까지 남아 있다**(사용자 확인) — 그리고 TU_05의
-     `onChange(of: layers)`는 값이 그대로라 다시 올려 주지 않는다. 따라서 이 즉시 교체에서는
-     **TU_04의 `onDisappear`가 TU_05의 `onAppear`보다 먼저** 돈다는 뜻이다.
-     ⚠ `runvealMapDotMarkers` 주석의 "다음 화면이 먼저 뜨고 전환이 끝나면 이전 화면이 사라진다"는
-     **애니메이션이 걸린 화면 전환**(내비게이션 push) 이야기다. 튜토리얼 무대 교체는 `switch`로
-     즉시 갈리므로 순서가 반대다 — 두 관찰이 모순이 아니다.
-     */
-    private func clearStageLineLayers() {
-        for id in [
-            RunvealMapConfig.sourceTutorialRoute,
-            RunvealMapConfig.sourceRecordingCourseGuide,
-            RunvealMapConfig.sourceLiveRunNew,
-        ] {
-            mapState.setLayer(id: id, geoJson: IosRouteGeoJson.shared.empty)
-        }
-    }
-
-    /**
      재생이 끝났다 — **끝 그림을 잠깐 보여 주고 스스로 다음 단계로 간다**(2026-12-02 사용자 요청:
      TU_04 → TU_05, TU_06 → TU_07은 터치 없이 넘어간다).
 
@@ -379,10 +335,14 @@ struct TutorialScreen: View {
         }
         Task {
             try? await Task.sleep(for: .seconds(TutorialTransition.stageFade))
-            // 가장 어두운 지점 — 여기서 단계와 지도가 같이 갈린다. 동 오버레이와 선 레이어를
-            // **비우고**, 쓰는 단계가 뜨면서 자기 것을 다시 올린다(카메라도 무대가 뜨면서 옮긴다).
+            // 가장 어두운 지점 — 여기서 단계와 지도가 같이 갈린다. 동 오버레이는 비우고, 쓰는
+            // 단계가 뜨면서 자기 것을 다시 올린다(카메라도 무대가 뜨면서 옮긴다).
+            //
+            // **선 레이어는 여기서 비우지 않는다**(2026-12-02에 넣었다 뺐다). `.runvealMapLayers`의
+            // `onDisappear`가 떠나는 무대의 소스를 **이 갱신 안에서** 이미 치우고, 아래 대기가 그
+            // 반영을 기다려 준다 — 여기서 또 비우면 **한 갱신 더 일찍 비는** 것뿐이고, 그만큼
+            // "지도가 빈" 구간만 넓어진다. Android도 비우기를 넣지 않았고 같은 이유다.
             dongOverlay = nil
-            clearStageLineLayers()
             step = next
             // 새 단계는 **기본 화면**으로 시작한다 — 딤·말풍선·링 없이, 재생도 아직 없이.
             focusOpacity = 0
@@ -392,6 +352,15 @@ struct TutorialScreen: View {
             // **지도가 따라잡을 틈을 준 뒤에 밝힌다** — 근거는 `TutorialTransition.stageSwapSettle`.
             // 이 대기가 없으면 "UI는 바뀌었는데 지도만 한 박자 늦은" 프레임이 밝은 채로 보인다
             // (옛 선이 남거나, 새 오버레이가 아직 비어 있다).
+            //
+            // **떠나는 무대의 정리가 새 무대의 등록보다 먼저 돈다**(2026-12-02에 따진 것 — 안 적어
+            // 두면 다시 찾는다). TU_04와 TU_05는 `sourceLiveRunNew`를 **공유**하는데
+            // `.runvealMapLayers`의 `onDisappear`는 소유자를 안 가리고 지운다 — 그런데도 TU_05의
+            // 금색 선이 **끝까지 남는다**(사용자 확인). TU_05의 `onChange(of: layers)`는 값이 그대로라
+            // 되살릴 경로가 없으니, 순서가 그 반대였다면 금색은 영구히 지워졌을 것이다.
+            // ⚠ `runvealMapDotMarkers` 주석의 "다음 화면이 먼저 뜨고 전환이 끝나면 이전 화면이
+            // 사라진다"는 **애니메이션이 걸린 내비게이션 전환** 이야기다 — 무대 교체는 `switch`로
+            // 즉시 갈려 순서가 반대이고, 두 관찰은 모순이 아니다.
             try? await Task.sleep(for: TutorialTransition.stageSwapSettle)
             withAnimation(.easeIn(duration: TutorialTransition.stageFade)) {
                 stageOpacity = 1
