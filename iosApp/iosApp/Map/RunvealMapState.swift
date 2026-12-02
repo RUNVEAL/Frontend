@@ -120,14 +120,31 @@ final class RunvealMapState: ObservableObject {
     /// 같은 뜻). 추적 on/off와 별개인 상태다.
     @Published var followBottomInset: CGFloat = 0
 
+    /**
+     이 지도가 **SDK의 현위치 표시를 켤지** — 켜면 MapLibre가 `CLLocationManager`를 돌리고, 그 순간
+     **OS 권한 창이 뜬다.**
+
+     그래서 **튜토리얼 지도는 끈다**(2026-12-02 사용자: "튜토리얼 뜨고 권한 요청 떠야 한다").
+     튜토리얼은 현위치가 필요 없다 — 현위치 점을 **실제 위치가 아니라 시안 자리에** 그리고
+     (`TutorialHomeStage`, `TutorialRunningStage`), 추적·내 위치 버튼도 쓰지 않는다. Android도 같은
+     원리다(`feature/tutorial`에 권한 코드가 없고, 권한을 묻는 자리는 홈 지도 하나뿐이다).
+
+     기본값은 **true**다 — 앱 화면은 전부 현위치를 쓰고, 묻는 자리는 홈 셸의 안내 시트
+     (`requireLocationPermission`)다. 끄는 건 튜토리얼 하나이므로 그쪽만 false로 넘긴다.
+     **런타임에 바뀌지 않는다**(지도 인스턴스의 성질이라 `@Published`가 아니다).
+     */
+    let showsCurrentLocation: Bool
+
     init(
         initialCenter: LatLon = RunvealMapConfig.seoulCityHall,
-        initialZoom: Double = RunvealMapConfig.initialZoom
+        initialZoom: Double = RunvealMapConfig.initialZoom,
+        showsCurrentLocation: Bool = true
     ) {
         self.initialCenter = initialCenter
         self.initialZoom = initialZoom
         self.currentZoom = initialZoom
         self.currentCenter = initialCenter
+        self.showsCurrentLocation = showsCurrentLocation
     }
 
     /**
