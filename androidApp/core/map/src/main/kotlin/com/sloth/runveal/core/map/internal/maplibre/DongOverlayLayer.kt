@@ -75,6 +75,38 @@ internal object DongOverlayLayer {
      */
     private const val LABEL_LETTER_SPACING_EM = -0.05f
 
+    /**
+     * 줄 사이를 **space2(2dp)** 로 만드는 행간 — 레이어마다 다르다.
+     *
+     * ## 줄 간격이 정해지는 식 (실측으로 확인)
+     * MapLibre는 다음 줄 baseline까지의 거리를 **행간만으로 정하지 않는다** — 그 줄에서 가장 큰
+     * 세그먼트 배율이 더해진다(셰이퍼가 `lineHeight + (maxScale - 1) x ONE_EM`을 쌓는다).
+     * ```
+     * baseline 간격 = 기준크기 x 행간 + (줄 최대 섹션 크기 - 기준크기)
+     *               = 11m + (S - 11)
+     * 보이는 간격   = baseline 간격 - 아랫줄 잉크 높이
+     * ```
+     * density 2.63 스크린샷 네 장을 이 식과 `행간 x 최대크기` 식에 둘 다 맞춰 보면 오차 합이
+     * **2.39dp 대 4.67dp**로 갈린다 — 특히 28dp 숫자 줄에서 실측 28.90에 대해 이 식은 28.99,
+     * 다른 식은 30.52다. **"행간에 글자 크기를 곱한다"고 보면 안 된다.**
+     *
+     * ## 그래서 행간이 1보다 작다
+     * 큰 글자가 들어간 줄은 `(S - 11)`만으로 이미 간격을 벌려 놓는다. 숫자 줄은 S=28이라 그 항이
+     * 17dp인데 잉크가 20.15dp뿐이라, **행간이 메우는 몫은 5dp 남짓**이면 된다.
+     * ```
+     * 메인: 11m + (28 - 11) - 20.15 = 2  →  m = 0.468
+     * 일반: 11m + (14 - 11) - 10.27 = 2  →  m = 0.843
+     * ```
+     * 1 미만이어도 **글자가 겹치지 않는다** — 줄 상자가 아니라 간격이 2dp로 남는다. 다만 이게
+     * **하한에 가깝다**: 메인에서 m이 0.29 아래로 내려가면 간격이 음수가 되어 숫자와 꼬리표가
+     * 겹친다. "줄 사이 2dp"는 이 구조에서 겨우 닿는 값이지 여유 있게 되는 값이 아니다.
+     *
+     * **레이어마다 값이 다른 건 글자 구성이 달라서다** — 메인은 14/28/11, 일반은 11/14다.
+     * 라벨을 두 레이어로 쪼개 둔 덕에 각각 줄 수 있다. **글자 크기가 바뀌면 둘 다 다시 풀어야 한다.**
+     */
+    private const val MAIN_LINE_HEIGHT_EM = 0.47f
+    private const val LABEL_LINE_HEIGHT_EM = 0.84f
+
     /** 일반 라벨의 sortKey는 `-탐험률`이라 최솟값이 -100이다 — 그보다 작게 둬서 항상 먼저 놓인다. */
     private const val MAIN_LABEL_SORT_KEY = -1000f
 
@@ -178,6 +210,7 @@ internal object DongOverlayLayer {
                 PropertyFactory.textFont(LABEL_FONT),
                 PropertyFactory.textSize(LABEL_SIZE_SP),
                 PropertyFactory.textLetterSpacing(LABEL_LETTER_SPACING_EM),
+                PropertyFactory.textLineHeight(LABEL_LINE_HEIGHT_EM),
                 PropertyFactory.textColor(colors.dongLabelPrimary),
                 PropertyFactory.textJustify(Property.TEXT_JUSTIFY_CENTER),
                 // 겹쳐서 하나만 남을 때 탐험률 높은 동을 살린다 — sortKey가 낮은 라벨이 먼저 배치돼
@@ -198,6 +231,7 @@ internal object DongOverlayLayer {
                 PropertyFactory.textFont(LABEL_FONT),
                 PropertyFactory.textSize(LABEL_SIZE_SP),
                 PropertyFactory.textLetterSpacing(LABEL_LETTER_SPACING_EM),
+                PropertyFactory.textLineHeight(MAIN_LINE_HEIGHT_EM),
                 PropertyFactory.textColor(colors.dongLabelPrimary),
                 PropertyFactory.textJustify(Property.TEXT_JUSTIFY_CENTER),
                 // 메인 동 라벨은 겹쳐도 지지 않아야 한다 — 가장 먼저 자리를 잡게 sortKey를 최하로 둔다.
