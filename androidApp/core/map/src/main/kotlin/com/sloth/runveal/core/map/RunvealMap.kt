@@ -29,6 +29,9 @@ fun RunvealMap(
      * true로 준다. 홈은 줌아웃하면 동 경계가 주인공이라 베이스 지도를 흐리게 깔지만, 그 화면들은
      * 동 오버레이를 안 띄우므로 줌아웃해도 도로·건물이 또렷해야 한다. */
     keepZoomedInStyle: Boolean = false,
+    /** 선택된 추천 코스 아래 번짐을 깔지 — **튜토리얼만 켠다**
+     * ([com.sloth.runveal.core.map.internal.maplibre.RecommendedRouteLayer] 주석). */
+    recommendedRouteGlow: Boolean = false,
 ) {
     MapLibreMapView(
         modifier = modifier,
@@ -40,5 +43,6 @@ fun RunvealMap(
         sidoOverlay = sidoOverlay,
         locationPermissionGranted = locationPermissionGranted,
         keepZoomedInStyle = keepZoomedInStyle,
+        recommendedRouteGlow = recommendedRouteGlow,
     )
 }

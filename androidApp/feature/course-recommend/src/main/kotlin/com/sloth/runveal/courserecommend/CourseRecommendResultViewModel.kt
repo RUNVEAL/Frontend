@@ -21,6 +21,9 @@ class CourseRecommendResultViewModel : MviViewModel<CourseRecommendResultIntent,
         viewModelScope.launch {
             CourseRecommendResultHolder.state.collect { result ->
                 setState { result?.let(::toReadyState) ?: CourseRecommendResultState.Loading }
+                // 지도 선을 2색으로 가르는 건 DB를 읽어야 해서 상태를 올린 **뒤에** 따로 한다 —
+                // 코스가 먼저 금색으로 그려지고 분류가 끝나면 달려본 구간이 흰색으로 바뀐다.
+                splitRoutes()
             }
         }
     }
@@ -78,6 +81,21 @@ class CourseRecommendResultViewModel : MviViewModel<CourseRecommendResultIntent,
             // 그리고 상태를 직접 갈아 끼운다. 조건만 바꾸고 결과가 **똑같이** 오면 StateFlow가
             // 같은 값이라 보고 흘리지 않아서, 위 구독만 믿으면 로딩이 영영 안 걷힌다.
             setState { toReadyState(result) }
+        }
+    }
+
+    /** 코스마다 **한 번만** 가른다 — 카드 선택을 옮길 때마다 다시 하면 긴 코스에서 눈에 띈다. */
+    private suspend fun splitRoutes() {
+        val routes = (currentState as? CourseRecommendResultState.Ready)?.routes ?: return
+        if (routes.isEmpty()) return
+        val splits = CourseRouteSplitter.splitAll(routes.map { it.path })
+        updateReady {
+            copy(
+                routes = this.routes.mapIndexed { index, route ->
+                    val split = splits.getOrNull(index) ?: return@mapIndexed route
+                    route.copy(exploredPaths = split.exploredPaths, newPaths = split.newPaths)
+                },
+            )
         }
     }
 

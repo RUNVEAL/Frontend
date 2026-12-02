@@ -122,6 +122,9 @@ fun TutorialScreen(
             dongGlowPolygonParts = mapConfig.dongGlowPolygonParts,
             dongBoundarySourceKey = TUTORIAL_BOUNDARY_SOURCE_KEY,
             keepZoomedInStyle = mapConfig.keepZoomedInStyle,
+            // TU_03의 강조된 코스는 시안대로 번짐을 깐다 — 추천 코스·코스 상세는 2026-12-02 결정으로
+            // 글로우를 걷어냈지만, 같은 레이어를 쓰는 **튜토리얼만 그대로 둔다**.
+            recommendedRouteGlow = true,
         )
 
         CompositionLocalProvider(
