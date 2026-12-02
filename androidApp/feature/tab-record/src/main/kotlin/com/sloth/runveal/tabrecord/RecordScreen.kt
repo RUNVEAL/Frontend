@@ -79,8 +79,14 @@ fun RecordScreen(
 private val HERO_WIDTH = 480.dp
 private val HERO_HEIGHT = 136.dp
 
-/** 앱바와 요약 사이 간격 — spacing 스케일에 13이 없어 시안 값 그대로 쓴다. */
-private val SUMMARY_TOP_GAP = 13.dp
+/**
+ * 앱바와 요약 사이 간격.
+ *
+ * **기준은 앱바 "프레임" 하단이다** — 그 안의 "2026년 11월" 텍스트 상자가 아니다. 시안 D0 가이드의
+ * 첫 경계선 y=164와 `Navigation/Top App Bar/Large`의 하단이 정확히 같은 164라서 확정됐다
+ * (2026-12-02 QA). 앱바가 자기 하단 패딩 12를 따로 갖고 있으므로, 텍스트 상자에서 재면 12+12=24다.
+ */
+private val SUMMARY_TOP_GAP = RunvealTheme.spacing.space12
 
 @Composable
 private fun RecordScreen(
@@ -184,18 +190,15 @@ private fun RecordScreen(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    // **위 패딩은 0이다 — 시안의 12는 이미지가 들고 있다.**
+                    // 위 12 / 아래 24 — **시안 프레임 기준 그대로 준다**(D0: 요약 프레임 하단 258 →
+                    // 곡선 프레임 상단 270 = 12, 곡선 프레임 하단 320 → `Record_Timeline` 344 = 24).
                     //
-                    // 에셋(1362x304)의 **위쪽 182px(60%)이 투명**이고 곡선은 아래쪽에 붙어 있다
-                    // (보이는 곡선은 862x100, y 182~281). 가로를 꽉 채우면 360dp 화면에서 이미지
-                    // 높이가 80dp가 되고 그 **위 투명만 48dp**다. 거기에 12를 더하면 60dp가 되어
-                    // 여백이 중복된다 — 그래서 0으로 둔다.
-                    //
-                    // 48이 시안의 12보다 여전히 크지만 코드로 더 줄일 수는 없다(패딩은 음수를 못
-                    // 받는다). 더 좁히려면 **에셋에서 투명 테두리를 잘라 다시 받아야 한다.**
-                    // 에셋이 교체되면 `182 / 304 x 이미지 높이`로 다시 계산할 것.
-                    //
-                    // 아래는 그대로 24다 — 아래 투명은 22px(7%) = 약 6dp뿐이라 중복이라 할 정도가 아니다.
+                    // **전에는 위를 0으로 뒀다.** 옛 에셋(1362x304)이 위쪽 61.5%가 투명이라 그것만으로
+                    // 56dp가 생겼고, 거기에 12를 더하면 여백이 두 번 들어갔기 때문이다. 2026-12-02에
+                    // 에셋이 **1080x150으로 교체되면서 시안 프레임(360x50)과 같아졌다** — 화면 폭을
+                    // 채우면 높이가 정확히 50dp이고 위 투명은 10dp 남짓이라, 이제 프레임 기준 12를
+                    // 그대로 줘도 겹치지 않는다.
+                    .padding(top = RunvealTheme.spacing.space12)
                     .padding(bottom = RunvealTheme.spacing.space24)
                     .aspectRatio(curvePainter.intrinsicSize.width / curvePainter.intrinsicSize.height),
             )

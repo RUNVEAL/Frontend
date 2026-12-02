@@ -33,8 +33,7 @@ fun MonthlyRunningSummary(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        // 9dp에 맞는 spacing 토큰이 없어 그대로 하드코딩.
-        verticalArrangement = Arrangement.spacedBy(9.dp),
+        verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space8),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
