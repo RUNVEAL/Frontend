@@ -222,10 +222,10 @@ class DongOverlayQuery internal constructor(
  * 직접 쓴다). 그래서 **여기 두고 Swift가 읽어 간다**(`TabHomeStrings`).
  */
 object IosDongLabelText {
-    /** 현위치를 못 받아 **탐험률 1위 동**으로 떨어졌을 때. */
+    /** **탐험률 1위 동**일 때 — 현위치 동이 동시에 1위여도 이쪽이다. */
     const val MY_DONG = "내 동네"
 
-    /** **지금 서 있는 동**일 때. */
+    /** 1위가 **아닌** 동에 큰 라벨이 붙었을 때(기록이 없으면 늘 이쪽이다). */
     const val CURRENT_LOCATION = "현위치"
 }
 
@@ -480,9 +480,16 @@ object IosDongOverlayBuilder {
          */
         val currentCode = CurrentDongHolder.state.value?.code
         val mainCode = currentCode ?: topCode
-        // 꼬리표 문구는 **어느 기준으로 뽑힌 동인지**에 따라 갈린다 — 현위치를 받았으면 "현위치",
-        // 1위 동으로 떨어졌으면 "내 동네"다(홈 패널도 같은 두 문구를 쓴다).
-        val mainTag = if (currentCode != null) IosDongLabelText.CURRENT_LOCATION else IosDongLabelText.MY_DONG
+        // 꼬리표 문구의 기준은 **어떻게 뽑혔는지가 아니라 그 동이 탐험률 1위인지**다
+        // (2026-12-03 사용자: "현위치의 행정동이 탐험률 1위면 그것도 그냥 내 동네로 표기").
+        // 그래서 현위치 동이 동시에 1위 동이면 **"내 동네"**이고, "현위치"는 큰 라벨이 1위가 아닌
+        // 동에 붙었을 때만 나온다(기록이 없어 `topCode`가 null인 경우가 그 대표다).
+        //
+        // **홈 패널(`HomeMapOverlayScreen`)과 같은 규칙**이다 — 패널도 1위 동에 "내 동네"를 붙인다.
+        // 기준을 "뽑힌 방식"으로 두면 같은 동을 지도는 "현위치", 패널은 "내 동네"로 불렀다.
+        val mainTag =
+            if (mainCode != null && mainCode == topCode) IosDongLabelText.MY_DONG
+            else IosDongLabelText.CURRENT_LOCATION
         val features = partsByCode.mapNotNull { (code, parts) ->
             val name = namesByCode[code] ?: return@mapNotNull null
             val anchor = labelAnchor(parts) ?: return@mapNotNull null
