@@ -102,6 +102,19 @@ fun TutorialScreen(
     }
     val onTap = { viewModel.onIntent(TutorialIntent.Tapped) }
 
+    // 재생이 끝나면 **탭 없이** 다음 단계로 간다(2026-12-04 — TU_04→TU_05, TU_06→TU_07).
+    // 재생이 있는 단계만 [TutorialPlayback.Finished]에 닿으므로 단계별 플래그가 따로 필요 없다.
+    //
+    // 넘기는 건 탭과 **같은 길**을 쓴다 — 단계 진행 규칙이 ViewModel 한 곳에만 있게 두려고
+    // [TutorialIntent.Tapped]를 그대로 쏜다. 기다리는 동안 사용자가 먼저 탭하면 `step`이 바뀌어
+    // 이 효과가 취소되므로 두 번 넘어가지 않는다.
+    LaunchedEffect(state.step, state.playback) {
+        if (state.playback != TutorialPlayback.Finished) return@LaunchedEffect
+        // 끝난 그림을 마지막으로 보여 주는 한 박자 — 이유는 그 상수 주석에 있다.
+        delay(TutorialStyle.PLAYBACK_END_HOLD_MILLIS)
+        viewModel.onIntent(TutorialIntent.Tapped)
+    }
+
     CollectEffect(viewModel.effect) { effect ->
         when (effect) {
             TutorialEffect.NavigateToHome -> onFinished()
