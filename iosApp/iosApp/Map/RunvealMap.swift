@@ -412,6 +412,14 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
                 geoJson: layers[RunvealMapConfig.sourceCourseDetailRoute],
                 colors: colors
             )
+            // 튜토리얼만 글로우를 유지한다 — 그 근거는 `RunvealMapConfig.sourceTutorialRoute`에 있다.
+            RecommendedRouteLayer.apply(
+                style: style,
+                sourceId: RunvealMapConfig.sourceTutorialRoute,
+                geoJson: layers[RunvealMapConfig.sourceTutorialRoute],
+                colors: colors,
+                showsGlow: true
+            )
             CourseGuideLayer.apply(
                 style: style,
                 sourceId: RunvealMapConfig.sourceRecordingCourseGuide,

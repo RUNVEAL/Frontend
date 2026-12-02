@@ -42,6 +42,20 @@ enum RunvealMapConfig {
     static var sourceCourseDetailRoute: String { config.SOURCE_COURSE_DETAIL_ROUTE }
     static var sourceRecordingCourseGuide: String { config.SOURCE_RECORDING_COURSE_GUIDE }
 
+    /**
+     튜토리얼 TU_03이 코스 A·B·C를 올리는 소스 — **iOS에만 있다**(공용 `MapConfig`에는 없다).
+
+     추천 결과 화면과 같은 레이어 묶음(`RecommendedRouteLayer`)을 쓰지만 **글로우만 다르다**:
+     추천·상세는 2026-12-02에 글로우를 뺐고 튜토리얼은 **그대로 두라는 사용자 결정**이다. 같은
+     소스 ID에 화면별 설정을 걸면 규칙이 두 군데로 갈라지므로 소스를 갈랐다 — 글로우를 쓰는 소스가
+     어느 것인지는 `RunvealMap.applyLineLayers`의 호출 한 자리에서 읽힌다.
+
+     공용에 올리지 않은 이유: 이 소스를 쓰는 건 iOS 튜토리얼 화면뿐이고, Android는 자기 쪽에서
+     같은 결과를 다른 구조로 낼 수 있다(보이는 결과만 같으면 된다).
+     */
+    static let sourceTutorialRoute = "tutorial-course-route"
+
+
     static var layerVisitedRoadLine: String { config.LAYER_VISITED_ROAD_LINE }
 
     static var sourceDongFill: String { config.SOURCE_DONG_FILL }

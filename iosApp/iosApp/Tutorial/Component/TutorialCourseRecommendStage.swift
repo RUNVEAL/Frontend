@@ -150,8 +150,12 @@ struct TutorialCourseRecommendStage: View {
         let routes = courses.enumerated().map { index, course in
             IosRecommendedRoute(id: course.id, points: course.points, selected: index == 0)
         }
+        // **튜토리얼 전용 소스**다 — 추천 결과 화면과 레이어 구조는 같지만 글로우를 유지한다
+        // (근거는 `RunvealMapConfig.sourceTutorialRoute`). 2색 분할도 타지 않는다: 적립 분류를
+        // 부르지 않으니 `explored`가 전부 false여서 선택된 코스 A가 **전부 금색**으로 그려진다 —
+        // 지금까지의 그림 그대로다.
         return [
-            RunvealMapConfig.sourceRecommendedRoute: IosRouteGeoJson.shared.recommendedRoutes(routes: routes)
+            RunvealMapConfig.sourceTutorialRoute: IosRouteGeoJson.shared.recommendedRoutes(routes: routes)
         ]
     }
 
