@@ -79,9 +79,21 @@ internal fun HomeMapOverlayScreen(
     //
     // 길 단위로 보는 동안은 동 라벨 자체가 안 보여서 쓰이지 않는다.
     val mainDongCode = state.dongCode ?: topExploredDongCode
-    DisposableEffect(mainDongCode) {
+    // 꼬리표 글자는 **그 동을 무엇으로 뽑았는지**가 정한다 — 패널이 "내 동네"(탐험률 1위)와
+    // "현위치"를 이미 구분해 부르므로, 지도도 같은 규칙으로 불러야 같은 동을 두 곳이 같은
+    // 이름으로 가리킨다. 그래서 문구도 **패널이 쓰는 그 string resource를 그대로** 쓴다.
+    val mainDongTag = when {
+        state.dongCode != null -> stringResource(R.string.home_zoomed_in_tag_current_location)
+        mainDongCode != null -> stringResource(R.string.home_zoomed_in_tag_my_dong)
+        else -> null
+    }
+    DisposableEffect(mainDongCode, mainDongTag) {
         mapState.mainDongCode = mainDongCode
-        onDispose { mapState.mainDongCode = null }
+        mapState.mainDongTag = mainDongTag
+        onDispose {
+            mapState.mainDongCode = null
+            mapState.mainDongTag = null
+        }
     }
 
     // 토글이 지도 보기 단위를 정한다 — 줌은 더 이상 관여하지 않는다. 이 화면을 벗어나면 null로

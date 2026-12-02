@@ -83,6 +83,15 @@ class MapState(
      */
     var mainDongCode: String? by mutableStateOf(null)
 
+    /**
+     * 메인 동 라벨에 붙일 꼬리표 — null이면 안 붙는다.
+     *
+     * **문구를 지도가 고르지 않는다.** 그 동을 무엇으로 뽑았는지는 화면만 알기 때문이다(현위치로
+     * 뽑았으면 "현위치", 현위치를 못 받아 탐험률 1위로 떨어졌으면 "내 동네"). 홈 패널이 쓰는 것과
+     * **같은 string resource**를 그대로 넘겨, 같은 동을 두 곳이 같은 이름으로 부르게 한다.
+     */
+    var mainDongTag: String? by mutableStateOf(null)
+
     /** 지도 위에 그릴 핀. 하위 화면(예: 출발/도착 선택)이 쓰고 지운다. */
     var pin: MapPin? by mutableStateOf(null)
 

@@ -86,14 +86,10 @@ internal object DongOverlayLayer {
         colors: MapColors,
         mainDongCode: String?,
         /**
-         * 탐험률이 가장 높은 동 라벨에 붙일 꼬리표("내 동네"). 문구는 string resource라 Composable만
-         * 읽을 수 있어서 부르는 쪽이 넣는다.
-         *
-         * 어느 동에 붙는지는 레이어가 정하지 않는다 — GeoJSON의 `isTopDong`이 이미 가려 놓는다
-         * ([DongGeoJsonBuilder], 공용 `DongExploreRate.topDongCode` 기준). 기록이 없으면 그 값이
-         * 전부 false라 아무 동에도 안 붙는다.
+         * 메인 동 라벨에 붙일 꼬리표("현위치"·"내 동네"). null이면 안 붙는다. 문구는 string
+         * resource라 Composable만 읽을 수 있어서 부르는 쪽이 넣는다([MapState.mainDongTag]).
          */
-        myDongLabel: String,
+        mainDongTag: String?,
         /** null이면 줌이 가시성을 정한다(홈 밖 화면) — [MapOverlayLevel] 참고. */
         overlayLevel: MapOverlayLevel? = null,
         /** 동네 단위에서 지금 보여줄 행정 단계 — 읍·면·동일 때만 이 레이어가 보인다. */
@@ -102,8 +98,8 @@ internal object DongOverlayLayer {
         ensureSource(style, MapConfig.SOURCE_DONG_FILL, overlay?.fillGeoJson)
         ensureSource(style, MapConfig.SOURCE_DONG_LINE, overlay?.lineGeoJson)
         ensureSource(style, MapConfig.SOURCE_DONG_LABEL, overlay?.labelGeoJson)
-        ensureLayers(style, colors, myDongLabel)
-        applyMainDong(style, mainDongCode)
+        ensureLayers(style, colors)
+        applyMainDong(style, mainDongCode, mainDongTag, colors)
         updateZoomRange(style, overlayLevel, regionTier)
     }
 
@@ -134,12 +130,16 @@ internal object DongOverlayLayer {
      *
      * 메인이 없으면(null) 일반 레이어가 전부 그리고 메인 레이어는 아무것도 그리지 않는다.
      */
-    private fun applyMainDong(style: Style, mainDongCode: String?) {
+    private fun applyMainDong(style: Style, mainDongCode: String?, mainDongTag: String?, colors: MapColors) {
         val isMain = mainDongCode?.let { Expression.eq(Expression.get("adm_cd2"), Expression.literal(it)) }
         style.getLayerAs<SymbolLayer>(MapConfig.LAYER_DONG_LABEL)
             ?.setFilter(isMain?.let { Expression.not(it) } ?: Expression.literal(true))
-        style.getLayerAs<SymbolLayer>(MapConfig.LAYER_DONG_LABEL_MAIN)
-            ?.setFilter(isMain ?: Expression.literal(false))
+        style.getLayerAs<SymbolLayer>(MapConfig.LAYER_DONG_LABEL_MAIN)?.let { layer ->
+            layer.setFilter(isMain ?: Expression.literal(false))
+            // 꼬리표 문구는 레이어를 만든 뒤에도 바뀐다(현위치를 받으면 "내 동네" → "현위치").
+            // 레이어는 한 번만 만들어지므로 textField를 여기서 매번 갈아 끼운다.
+            layer.setProperties(PropertyFactory.textField(mainLabelTextField(colors, mainDongTag)))
+        }
     }
 
     private fun ensureSource(style: Style, sourceId: String, geoJson: String?) {
@@ -151,7 +151,7 @@ internal object DongOverlayLayer {
         source.setGeoJson(geoJson ?: EMPTY_FEATURE_COLLECTION_JSON)
     }
 
-    private fun ensureLayers(style: Style, colors: MapColors, myDongLabel: String) {
+    private fun ensureLayers(style: Style, colors: MapColors) {
         val baseStyle = RunvealDong.style(0)
         if (style.getLayer(MapConfig.LAYER_DONG_FILL) == null) {
             val layer = FillLayer(MapConfig.LAYER_DONG_FILL, MapConfig.SOURCE_DONG_FILL).withProperties(
@@ -174,7 +174,7 @@ internal object DongOverlayLayer {
         }
         if (style.getLayer(MapConfig.LAYER_DONG_LABEL) == null) {
             val layer = SymbolLayer(MapConfig.LAYER_DONG_LABEL, MapConfig.SOURCE_DONG_LABEL).withProperties(
-                PropertyFactory.textField(labelTextField(colors, myDongLabel)),
+                PropertyFactory.textField(labelTextField(colors)),
                 PropertyFactory.textFont(LABEL_FONT),
                 PropertyFactory.textSize(LABEL_SIZE_SP),
                 PropertyFactory.textLetterSpacing(LABEL_LETTER_SPACING_EM),
@@ -192,7 +192,7 @@ internal object DongOverlayLayer {
         }
         if (style.getLayer(MapConfig.LAYER_DONG_LABEL_MAIN) == null) {
             val layer = SymbolLayer(MapConfig.LAYER_DONG_LABEL_MAIN, MapConfig.SOURCE_DONG_LABEL).withProperties(
-                PropertyFactory.textField(mainLabelTextField(colors, myDongLabel)),
+                PropertyFactory.textField(mainLabelTextField(colors, mainDongTag = null)),
                 // 일반 라벨과 같은 Regular다 — 토큰은 body/m-semibold(600)지만 지도 글리프에 Regular와
                 // Bold만 있고(SemiBold는 404), Bold로 근사하면 숫자가 뭉개져 SDF 흐림이 더 두드러진다.
                 PropertyFactory.textFont(LABEL_FONT),
@@ -220,30 +220,30 @@ internal object DongOverlayLayer {
      * 기준 [LABEL_SIZE_SP](11)에 각 토큰 크기를 나눈 배율을 세그먼트마다 준다.
      */
     /**
-     * 탐험률이 가장 높은 동에만 붙는 "내 동네" 줄.
+     * 메인 동 라벨에만 붙는 꼬리표 줄("현위치"·"내 동네"). 없으면 빈 배열이라 줄 자체가 안 생긴다.
+     *
+     * **일반 라벨에는 안 붙는다.** 예전엔 GeoJSON의 `isTopDong`으로 탐험률 1위 동을 가려 어느
+     * 라벨에든 붙였는데, 메인 동을 현위치로 뽑게 되면서 **큰 라벨과 꼬리표가 다른 동에 갈 수**
+     * 있게 됐다. 둘은 항상 같은 동이어야 하므로 꼬리표를 메인 레이어 전용으로 옮겼다.
      *
      * 글자 크기는 **스케일 1.0**이라 레이어 기본 크기 [LABEL_SIZE_SP](11)이 그대로 쓰인다 —
      * `caption/s-regular`의 크기(11)와 같다. **글꼴은 맞출 수 없다** — 지도 라벨은 스타일 글리프
      * 서버에서 오는 Noto Sans만 쓸 수 있어 Pretendard가 없다.
      *
-     * 퍼센트와의 간격도 토큰(space2)으로 줄 수 없다 — 여러 줄 라벨의 줄 간격은 MapLibre의
-     * `text-line-height`(em 단위, **모든 줄에 같이** 걸린다)가 정한다. 기본값 1.2를 그대로 두면
-     * 11sp 줄에서 보이는 간격이 약 2~3dp라 space2에 가깝다. 건드리면 동 이름↔퍼센트 간격까지
-     * 바뀌므로 그대로 둔다.
-     *
      * 줌 단계로 퍼센트가 숨으면 이 줄도 같은 레이어라 함께 숨는다.
      */
-    private fun myDongEntry(colors: MapColors, myDongLabel: String): Expression.FormatEntry =
-        Expression.formatEntry(
-            Expression.switchCase(
-                Expression.get("isTopDong"),
-                Expression.literal(LINE_BREAK + myDongLabel),
-                Expression.literal(""),
+    private fun myDongEntries(colors: MapColors, mainDongTag: String?): Array<Expression.FormatEntry> {
+        if (mainDongTag == null) return emptyArray()
+        return arrayOf(
+            Expression.formatEntry(Expression.literal(LINE_BREAK)),
+            Expression.formatEntry(
+                Expression.literal(mainDongTag),
+                Expression.FormatOption.formatTextColor(colors.dongLabelTertiary),
             ),
-            Expression.FormatOption.formatTextColor(colors.dongLabelTertiary),
         )
+    }
 
-    private fun mainLabelTextField(colors: MapColors, myDongLabel: String): Expression = Expression.format(
+    private fun mainLabelTextField(colors: MapColors, mainDongTag: String?): Expression = Expression.format(
         Expression.formatEntry(
             Expression.get("name"),
             Expression.FormatOption.formatFontScale(MAIN_NAME_FONT_SCALE.toDouble()),
@@ -260,10 +260,10 @@ internal object DongOverlayLayer {
             Expression.FormatOption.formatFontScale(MAIN_PERCENT_UNIT_FONT_SCALE.toDouble()),
             Expression.FormatOption.formatTextColor(colors.dongLabelSecondary),
         ),
-        myDongEntry(colors, myDongLabel),
+        *myDongEntries(colors, mainDongTag),
     )
 
-    private fun labelTextField(colors: MapColors, myDongLabel: String): Expression = Expression.format(
+    private fun labelTextField(colors: MapColors): Expression = Expression.format(
         Expression.formatEntry(Expression.get("name"), Expression.FormatOption.formatTextColor(colors.dongLabelSecondary)),
         Expression.formatEntry(Expression.literal("\n")),
         Expression.formatEntry(
@@ -275,6 +275,5 @@ internal object DongOverlayLayer {
             Expression.literal("%"),
             Expression.FormatOption.formatTextColor(colors.dongLabelSecondary),
         ),
-        myDongEntry(colors, myDongLabel),
     )
 }

@@ -101,6 +101,9 @@ fun TutorialHomeStage(
 ) {
     val mapState = LocalMapState.current
     mapState.mainDongCode = mainDongCode
+    // 튜토리얼은 현위치를 안 탄다 — 가짜 데이터의 "내 동네"를 그대로 가리키므로 꼬리표도 그 문구다
+    // (실제 홈은 현위치로 뽑혔는지에 따라 "현위치"가 되기도 한다 — [MapState.mainDongTag] 주석).
+    mapState.mainDongTag = mainDongCode?.let { stringResource(R.string.tutorial_tag_my_dong) }
     // 공유 지도에 이 단계의 모습을 선언한다. 카메라는 **어두운 동안** 꽂는다 — 애니메이션으로
     // 옮기면 300ms짜리 이동이 밝아진 뒤까지 이어져 지도가 혼자 날아가는 게 보인다.
     TutorialMapSetup(
