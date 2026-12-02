@@ -106,7 +106,12 @@ struct TutorialScreen: View {
      */
     @StateObject private var mapState = RunvealMapState(
         initialCenter: LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
-        initialZoom: TutorialCamera.roadZoom
+        initialZoom: TutorialCamera.roadZoom,
+        // **현위치 표시를 끈다 — 켜면 그 순간 OS 권한 창이 뜬다.** 튜토리얼이 권한보다 먼저 와야
+        // 한다는 게 사용자 결정이고(2026-12-02), 튜토리얼은 현위치가 필요 없다(점을 시안 자리에
+        // 직접 그린다). 권한은 튜토리얼을 끝낸 뒤 홈에서 묻는다(`RunvealHomeShell`의
+        // `requireLocationPermission`) — Android와 같은 자리다.
+        showsCurrentLocation: false
     )
 
     /// 지금 지도에 깔 동 경계·빛 — TU_06·TU_07만 올린다. 단계가 갈릴 때(가장 어두운 지점) 비운다.
