@@ -313,8 +313,16 @@ internal fun MapLibreMapView(
         style?.let { RecommendedRouteLayer.apply(it, MapConfig.SOURCE_COURSE_DETAIL_ROUTE, courseDetailRouteGeoJson, mapColors) }
     }
     val courseGuideGeoJson = state.layers[MapConfig.SOURCE_RECORDING_COURSE_GUIDE]
-    LaunchedEffect(style, courseGuideGeoJson, mapColors) {
-        style?.let { CourseGuideLayer.apply(it, MapConfig.SOURCE_RECORDING_COURSE_GUIDE, courseGuideGeoJson, mapColors) }
+    LaunchedEffect(style, courseGuideGeoJson, mapColors, density) {
+        style?.let {
+            CourseGuideLayer.apply(
+                it,
+                MapConfig.SOURCE_RECORDING_COURSE_GUIDE,
+                courseGuideGeoJson,
+                mapColors,
+                density.density,
+            )
+        }
     }
     // 탐험률이 가장 높은 동 라벨에 붙는 꼬리표. 디자인시스템 string resource를 그대로 쓴다 —
     // 홈 요약 카드가 쓰는 "내 동네"와 같은 말이라 따로 만들지 않았다.
