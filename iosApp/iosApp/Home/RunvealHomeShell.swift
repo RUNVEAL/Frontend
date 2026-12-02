@@ -172,7 +172,25 @@ struct RunvealHomeShell: View {
             )
             .ignoresSafeArea()
             // 누적 "가본 길"은 반대로 "길 단위"일 때만 — 둘 중 하나만 보이는 게 토글의 뜻이다.
-            .runvealMapLayers(mapState, mapData.visibleLayers(hideVisitedRoad: mapState.homeMapScale == .dong))
+            //
+            // **지도 위 흐름에서는 아예 숨긴다**(2026-12-02 사용자 요청): 코스 만들기·추천 결과·코스
+            // 상세·러닝 중. 과거 적립과 그 화면의 주인공(추천 코스 금색, "오늘 달린 길")이 **같은
+            // 금색 계열**이라 구분이 안 되고, 러닝 중 시안 범례도 `추천 코스 / 오늘 달린 길 /
+            // 새로 탐험한 길` 셋뿐이다(과거 적립 자리가 없다).
+            //
+            // **여기 한 자리에서 막는다.** 이 레이어를 올리는 건 셸뿐이고(`HomeMapDataModel`),
+            // 지도 위 흐름 화면들은 셸이 사라지지 않은 채 그 위에 올라오므로 `.runvealMapLayers`의
+            // 정리가 돌지 않는다 — 화면마다 따로 지우면 지도 위 화면이 하나 늘 때 또 샌다.
+            // `isOverlayFlowActive`가 그 네 화면을 전부 덮고, 나중에 느는 화면도 자동으로 덮는다.
+            //
+            // 튜토리얼은 **영향을 받지 않는다** — `TutorialScreen`은 셸의 형제이고(`RunvealRootView`)
+            // 자기 지도를 쓰며, 어느 무대도 `sourceVisitedRoad`를 올리지 않는다.
+            .runvealMapLayers(
+                mapState,
+                mapData.visibleLayers(
+                    hideVisitedRoad: mapState.homeMapScale == .dong || navigator.isOverlayFlowActive
+                )
+            )
 
             content
 
