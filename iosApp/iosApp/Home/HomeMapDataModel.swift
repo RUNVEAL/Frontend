@@ -153,12 +153,13 @@ final class HomeMapDataModel: ObservableObject {
      동에 머문다.** 패닝으로는 바뀌지 않는다(가운데 동이 아니라 현위치 동이다).
 
      같은 코드가 다시 오면 아무 일도 하지 않는다 — 다시 만드는 건 전국 경계를 다시 훑는 일이다.
+     **nil이 오는 것도 변화로 받는다**(현위치를 잃는 경우) — 걸러내면 큰 라벨이 떠난 동에 남는다.
      */
     private func observeCurrentDong() {
         currentDongSubscription = RunvealFlowWatchers.shared.watchCurrentDong { [weak self] dong in
             guard let self else { return }
             let code = dong?.code
-            guard code != nil, code != self.labelDongCode else { return }
+            guard code != self.labelDongCode else { return }
             self.labelDongCode = code
             // 지금 묶음이 반영하고 있던 기록을 그대로 넘긴다 — 다른 값을 넣으면
             // [observeTrackResult]가 묶음을 "낡은 것"으로 보고 또 한 번 다시 만든다.
