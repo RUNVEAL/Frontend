@@ -199,15 +199,25 @@ enum CourseGuideLayer {
     /// 진행 방향 화살표로 올려 둘 이미지 이름 — 스타일에 한 번 등록하고 심볼 레이어가 이름으로 집는다.
     private static let arrowImageName = "runveal-course-guide-arrow"
 
-    /**
-     ⚠ **화살표 크기·간격은 임시값이다**(2026-12-02). 기기에서 보고 정할 값이라 Android 실기 판정을
-     기다리는 중이고, 받으면 이 두 상수만 바꾼다.
-
-     지금 값의 근거는 "선을 가리지 않는 선에서"뿐이다 — 안내선이 두께 3이라 화살표를 14로 두면
-     선보다 네 배 남짓 크고, 간격 56은 그 네 배다(화살표가 서로 붙어 띠로 보이지 않는 정도).
-     */
+    /// 화살표 한 변(pt) — Android 실기 판정값 14dp와 같다(2026-12-02 `490985c`).
     private static let arrowSize: CGFloat = 14
+
+    /**
+     화살표 간격(pt) — Android 실기 판정값 **56dp**다(2026-12-02).
+
+     근거: 러닝 중 줌에서 화면을 가로지르는 코스 한 줄에 **8~9개**가 들어온다. 더 촘촘하면 안내선
+     점선 대시와 뒤섞여 지저분하고, 두 배로 띄우면 짧은 구간에 화살표가 하나도 안 걸린다.
+     */
     private static let arrowSpacing: Double = 56
+
+    /**
+     화살표 획 두께 — **viewBox(24) 기준 2.5**다. `chevron` 아이콘의 원래 값 1.5를 쓰지 않는다.
+
+     시안의 1.5는 아이콘을 24로 볼 때의 값이라, 14로 줄이면 실제 획이 `1.5 x 14/24 ≈ 0.9pt`가 되어
+     **실처럼 얇아진다.** Android가 실기에서 2.5로 올려 정했고(2026-12-02) 같은 값을 쓴다 — 14에서
+     약 1.5pt가 된다.
+     */
+    private static let arrowStrokeWidth: CGFloat = 2.5
 
     static func apply(style: MLNStyle, sourceId: String, geoJson: String?, colors: RunvealMapColors) {
         MapSourceSupport.upsertShapeSource(style: style, sourceId: sourceId, geoJson: geoJson) { source in
@@ -245,8 +255,21 @@ enum CourseGuideLayer {
      경로를 그 순서로 넘기고(`RecordingScreen.courseGuideLayers`), 튜토리얼 TU_04는 **뒤집은
      코스**를 넘기므로 화살표도 그쪽이 달리는 방향을 가리킨다 — 둘 다 의도대로다.
 
-     `iconRotationAlignment`는 **주지 않는다**. 스타일 스펙 기본값 `auto`가 선 배치에서는 `map`으로
-     풀려 선 방향을 따르므로, 열거형을 하나 더 넘기지 않아도 같은 결과다.
+     `iconRotationAlignment`는 **주지 않는다**. 스타일 스펙이 기본값 `auto`를 "`symbol-placement`가
+     `line`이면 `map`과 같다"로 정의하므로 Android가 명시한 `map`과 **같은 그림**이고, 열거형을 하나
+     더 넘기지 않아도 된다(이 저장소에 MapLibre 열거형을 쓴 선례가 없어 추측을 줄이는 쪽을 택했다 —
+     아래 ⚠).
+
+     ## ⚠ 단위 — iOS에는 보정이 **없어도** 된다
+
+     Android는 `addImage`로 넣는 비트맵만 **물리 픽셀 그대로**여서 14를 넘기면 14px(≈5dp)짜리 점이
+     되고, 그래서 비트맵에만 density를 곱했다(2026-12-02). iOS는 `UIImage`가 **`scale`을 들고 다니고**
+     MapLibre가 그 값을 이미지의 pixelRatio로 쓴다 — 그래서 scale 3 기기에서 42px 비트맵에
+     `scale = 3`이 붙어 있으면 지도는 **14pt**로 그린다. [arrowImage]가 `UIGraphicsImageRendererFormat`
+     의 `scale`을 화면 배율로 **명시**하는 것이 그 전제다(기본값도 화면 배율이지만, 이 값이 틀리면
+     화살표 크기가 배율만큼 어긋나므로 기대지 않고 적어 둔다).
+
+     `symbolSpacing`은 양쪽 다 보정이 없다 — 스타일 스펙의 길이 단위가 이미 밀도 독립이다.
 
      아이콘은 공용 `chevron`(`design/icons/chevron.svg`)이고 **오른쪽을 가리킨다**
      (`M9 4.5L16.5 12L9 19.5`) — 진행 방향이 화면에서 오른쪽일 때 그대로 맞는 모양이라 회전 보정이
@@ -268,6 +291,8 @@ enum CourseGuideLayer {
         layer.symbolPlacement = NSExpression(forConstantValue: NSValue(mlnSymbolPlacement: .line))
         layer.symbolSpacing = NSExpression(forConstantValue: arrowSpacing)
         layer.iconAllowsOverlap = NSExpression(forConstantValue: true)
+        // 다른 심볼(장소 이름 등)이 이 자리를 차지했다고 화살표를 빼지 않는다 — Android도 같이 켰다.
+        layer.iconIgnoresPlacement = NSExpression(forConstantValue: true)
         style.insertLayer(layer, above: lineLayer)
     }
 
@@ -284,6 +309,9 @@ enum CourseGuideLayer {
      */
     private static func arrowImage(color: UIColor) -> UIImage {
         let format = UIGraphicsImageRendererFormat.default()
+        // **배율을 명시한다.** `UIImage.scale`이 곧 MapLibre가 쓰는 pixelRatio라, 이 값이 맞으면
+        // 아래 `arrowSize`가 **pt로** 해석된다(단위 함정 설명은 [addArrowLayer] 참고).
+        format.scale = UIScreen.main.scale
         let canvas = CGSize(width: arrowSize, height: arrowSize)
         let renderer = UIGraphicsImageRenderer(size: canvas, format: format)
         guard let spec = RunvealIcons.chevron.layers.first,
@@ -303,7 +331,7 @@ enum CourseGuideLayer {
             let cgContext = context.cgContext
             cgContext.addPath(centered.cgPath)
             cgContext.setStrokeColor(color.cgColor)
-            cgContext.setLineWidth(spec.strokeWidth * scale)
+            cgContext.setLineWidth(arrowStrokeWidth * scale)
             cgContext.setLineJoin(.round)
             cgContext.setLineCap(.round)
             cgContext.strokePath()
