@@ -7,6 +7,7 @@ import com.sloth.runveal.dong.DongPolygonPart
 import com.sloth.runveal.dong.Polylabel
 import com.sloth.runveal.dong.region.RegionHierarchy
 import com.sloth.runveal.map.LatLon
+import com.sloth.runveal.network.dong.CurrentDongHolder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -428,6 +429,22 @@ object IosDongOverlayBuilder {
         // 지도와 패널이 같은 동을 가리킨다. `percents`는 0%인 동을 담지 않으므로 **기록이 없으면
         // null**이고, 그때는 어느 동에도 세 번째 줄이 붙지 않는다.
         val topCode = DongExploreRate.topDongCode(percents)
+        /*
+         **큰 라벨이 붙는 동 — 지금 서 있는 동**이다(2026-12-02 사용자: "행정동 크게는 지도 끄는
+         거랑 별개로 현위치 또는 내 동네만 적용되게").
+
+         - 지도를 끌어도 **따라오지 않는다** — 가운데 동이 아니라 현위치 동이다. 그래서 라벨을
+           필터로 가를 필요가 없고, 이 판단이 GeoJSON에 구워진 채로 맞다.
+         - 현위치를 못 받으면(권한 없음·서비스 지역 밖·조회 실패) **탐험률 1위 동으로 떨어진다.**
+           둘 다 없으면 메인 라벨이 없다(`mainCode`가 null이면 어느 동도 `main`이 아니다).
+         - 홀더를 직접 읽는다 — `CurrentDongHolder`는 홈 지도 오버레이가 한 번 채워 두는 전역
+           상태이고(`IosCurrentDong.fetch`), 그걸 Swift로 끌어와 다시 넘기면 배선만 길어진다.
+           ⚠ 그래서 **현위치 동이 정해지거나 바뀔 때 오버레이를 다시 만들어야** 한다 — 스플래시가
+           만들 때는 아직 비어 있다(`HomeMapDataModel`이 그 구독을 들고 있다).
+         - 튜토리얼은 현위치를 조회하지 않으므로 홀더가 비어 **1위 동(성수1가1동)** 으로 떨어진다 —
+           지금까지의 그림이 그대로다.
+         */
+        val mainCode = CurrentDongHolder.state.value?.code ?: topCode
         val features = partsByCode.mapNotNull { (code, parts) ->
             val name = namesByCode[code] ?: return@mapNotNull null
             val anchor = labelAnchor(parts) ?: return@mapNotNull null
@@ -463,7 +480,7 @@ object IosDongOverlayBuilder {
                 // 동이 "메인 라벨"로 커진다(시안: 이름 14 / 숫자 32 / `%` 20 / 꼬리표 11). 홈 지도는
                 // 켜지 않으므로 **지금 보이는 모양이 그대로다** — 일반 라벨 크기를 양쪽이 맞출지는
                 // 아직 안 정해진 사안이라 여기서 바꾸지 않는다.
-                val main = mainLabelEnabled && code == topCode
+                val main = mainLabelEnabled && mainCode != null && code == mainCode
                 put("scaleName", if (main) MAIN_LABEL_NAME_SIZE / BASE_LABEL_SIZE else 1.0)
                 put("scaleNum", if (main) MAIN_LABEL_NUM_SIZE / BASE_LABEL_SIZE else 1.0)
                 put("scaleUnit", if (main) MAIN_LABEL_UNIT_SIZE / BASE_LABEL_SIZE else 1.0)
