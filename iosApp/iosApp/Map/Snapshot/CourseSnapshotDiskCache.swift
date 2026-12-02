@@ -28,7 +28,20 @@ enum CourseSnapshotDiskCache {
         pixelRatio: CGFloat
     ) -> String {
         let version = SnapshotConfig.shared.STYLE_VERSION
-        return "\(request.cacheKeyBase())_\(version)r\(iosRenderVersion)_\(widthPx)x\(heightPx)@\(pixelRatio).png"
+        return "\(request.cacheKeyBase())_\(version)r\(iosRenderVersion)"
+            + sizeSuffix(widthPx: widthPx, heightPx: heightPx, pixelRatio: pixelRatio)
+    }
+
+    /**
+     파일 이름 뒤에 붙는 **크기 조각** — `_{가로}x{세로}@{배율}.png`.
+
+     [fileName]이 쓰고 [deleteStaleVersions]가 "같은 크기인지" 가릴 때 쓴다. **이름에서 파싱하지
+     않고 같은 함수로 조립한다** — 앞쪽 `cacheKeyBase`에 `result_card`처럼 `_`와 `r`이 들어가서,
+     이름을 토막 내 뒤에서 세는 방식은 조각이 어긋난다(Android가 그렇게 짰다가 고쳤다. 양쪽을 같은
+     모양으로 맞춘다).
+     */
+    private static func sizeSuffix(widthPx: Int, heightPx: Int, pixelRatio: CGFloat) -> String {
+        "_\(widthPx)x\(heightPx)@\(pixelRatio).png"
     }
 
     static func existingFile(
@@ -44,8 +57,9 @@ enum CourseSnapshotDiskCache {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
-    /// 임시 파일에 쓴 뒤 옮겨서 원자적으로 저장하고, 같은 소유자·variant의 이전 버전(크기·배율·
-    /// STYLE_VERSION이 달랐던) 파일은 지운다.
+    /// 임시 파일에 쓴 뒤 옮겨서 원자적으로 저장하고, 같은 소유자·variant·**같은 크기**로 구워 둔
+    /// 이전 버전(`STYLE_VERSION`·렌더 판이 달랐던) 파일은 지운다 — 크기가 다른 그림은 **남긴다**
+    /// ([deleteStaleVersions] 참고).
     static func write(
         request: SnapshotRequest,
         image: UIImage,
@@ -69,7 +83,12 @@ enum CourseSnapshotDiskCache {
             try? FileManager.default.removeItem(at: temp)
             return nil
         }
-        deleteStaleVersions(root: root, cacheKeyBase: request.cacheKeyBase(), keepFileName: name)
+        deleteStaleVersions(
+            root: root,
+            cacheKeyBase: request.cacheKeyBase(),
+            sizeSuffix: sizeSuffix(widthPx: widthPx, heightPx: heightPx, pixelRatio: pixelRatio),
+            keepFileName: name
+        )
         return target
     }
 
@@ -99,12 +118,31 @@ enum CourseSnapshotDiskCache {
         }
     }
 
-    private static func deleteStaleVersions(root: URL, cacheKeyBase: String, keepFileName: String) {
+    /**
+     같은 소유자·variant의 **같은 크기**로 구워 둔 옛 버전만 지운다.
+
+     ⚠ **크기가 다른 건 "이전 버전"이 아니라 동시에 필요한 다른 그림이다.** 내 코스 탭은 같은
+     코스를 **큰 카드(160pt 높이)와 목록 줄(72pt)** 로 함께 보여 준다 — 둘은 `cacheKeyBase`가 같고
+     크기만 다르다. 전에는 접두어(`{base}_`)만 보고 방금 쓴 한 장 빼고 전부 지워서, **두 장이 서로를
+     지웠다**(2026-12-02 Android에서 먼저 드러났다).
+     그래서 [sizeSuffix]까지 같은 파일만 "옛 버전"으로 본다.
+
+     **iOS에서는 그게 무한 로딩이 아니라 "매 진입마다 다시 굽기"로 나타났다** — 실패·부재일 때
+     어두운 칸(`bg.map`)을 그려서 눈에 안 띄었을 뿐, 캐시가 사실상 한 장만 유지하고 있었다. Android는
+     같은 자리에서 placeholder가 로딩 모션을 끄지 못해 **영구 스피너**로 보였다. **증상만 보고 다른
+     데를 뒤지지 말 것** — 뿌리는 이 한 줄이다.
+     */
+    private static func deleteStaleVersions(
+        root: URL,
+        cacheKeyBase: String,
+        sizeSuffix: String,
+        keepFileName: String
+    ) {
         let prefix = "\(cacheKeyBase)_"
         let entries = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         for entry in entries {
             let name = entry.lastPathComponent
-            if name.hasPrefix(prefix), name != keepFileName {
+            if name.hasPrefix(prefix), name.hasSuffix(sizeSuffix), name != keepFileName {
                 try? FileManager.default.removeItem(at: entry)
             }
         }
