@@ -277,8 +277,12 @@ struct TutorialScreen: View {
      (2026-12-02 사용자: "TU_04 → TU_05에서 흰 점선이 아주 잠깐 홈 위에 보인다").
      여기서 비우면 그 변경이 **`step` 변경과 같은 묶음**으로 지도에 적용돼 옛 선이 그 프레임부터
      없다. 새 무대의 선은 한 프레임 뒤에 올라오지만, **없는 선은 안 보이고 틀린 선은 보인다.**
-     `dongOverlay = nil`이 같은 자리에서 같은 이유로 이미 그렇게 하고 있다(TU_06 → TU_07만 증상이
-     없던 이유다).
+
+     ⚠ **비우기만으로는 반쪽이다.** 지연은 방향이 둘이어서, 비우기는 "옛 것이 남는 쪽"만 덮고
+     "새 것이 늦는 쪽"(TU_06 → TU_07에서 오버레이가 빈 프레임)은 **더 비게** 만든다. 그래서
+     전환이 밝히기 전에 `TutorialTransition.stageSwapSettle`만큼 **기다린다** — 둘을 같이 써서
+     "옛 선도 없고 빈 프레임도 없다"가 된다. `dongOverlay = nil`도 같은 자리에서 같은 성질이다
+     (그것만으로는 TU_06 → TU_07이 비어 보였다 — Android 실측).
 
      **세 소스를 한꺼번에 비운다** — 어느 단계에서 어느 단계로 가든 안전하다: TU_03의 코스
      (`sourceTutorialRoute`), TU_04의 안내선(`sourceRecordingCourseGuide`)과 금색 선
@@ -385,6 +389,10 @@ struct TutorialScreen: View {
             playback = .none
             // 앞 단계가 걸어 둔 자동 전환이 여기서 무효가 된다([finishPlayback]).
             playbackToken += 1
+            // **지도가 따라잡을 틈을 준 뒤에 밝힌다** — 근거는 `TutorialTransition.stageSwapSettle`.
+            // 이 대기가 없으면 "UI는 바뀌었는데 지도만 한 박자 늦은" 프레임이 밝은 채로 보인다
+            // (옛 선이 남거나, 새 오버레이가 아직 비어 있다).
+            try? await Task.sleep(for: TutorialTransition.stageSwapSettle)
             withAnimation(.easeIn(duration: TutorialTransition.stageFade)) {
                 stageOpacity = 1
             }
