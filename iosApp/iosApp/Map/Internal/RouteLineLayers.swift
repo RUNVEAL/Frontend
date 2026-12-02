@@ -196,6 +196,19 @@ enum CourseGuideLayer {
     /// `lineWidth`의 배수 단위 — [대시, 간격]. 일반 점선보다 살짝 긴 대시, 간격은 촘촘하게.
     private static let dashPattern: [Double] = [1.4, 0.5]
 
+    /// 진행 방향 화살표로 올려 둘 이미지 이름 — 스타일에 한 번 등록하고 심볼 레이어가 이름으로 집는다.
+    private static let arrowImageName = "runveal-course-guide-arrow"
+
+    /**
+     ⚠ **화살표 크기·간격은 임시값이다**(2026-12-02). 기기에서 보고 정할 값이라 Android 실기 판정을
+     기다리는 중이고, 받으면 이 두 상수만 바꾼다.
+
+     지금 값의 근거는 "선을 가리지 않는 선에서"뿐이다 — 안내선이 두께 3이라 화살표를 14로 두면
+     선보다 네 배 남짓 크고, 간격 56은 그 네 배다(화살표가 서로 붙어 띠로 보이지 않는 정도).
+     */
+    private static let arrowSize: CGFloat = 14
+    private static let arrowSpacing: Double = 56
+
     static func apply(style: MLNStyle, sourceId: String, geoJson: String?, colors: RunvealMapColors) {
         MapSourceSupport.upsertShapeSource(style: style, sourceId: sourceId, geoJson: geoJson) { source in
             let layerId = "\(sourceId)-line"
@@ -213,6 +226,87 @@ enum CourseGuideLayer {
             } else {
                 style.addLayer(layer)
             }
+
+            // 화살표 이미지는 심볼 레이어보다 **먼저** 올라가야 한다(레이어가 이름으로 집는다).
+            // 여기서 굽는 건 소스를 만들 때 한 번이다 — `apply`는 지도가 갱신될 때마다 불리므로
+            // 거기서 구우면 러닝 중에 매 프레임 래스터를 다시 만든다.
+            style.setImage(arrowImage(color: colors.courseGuide), forName: arrowImageName)
+            addArrowLayer(style: style, source: source, sourceId: sourceId, above: layer)
+        }
+    }
+
+    /**
+     안내선 위에 **진행 방향 화살표를 반복해서** 깐다 — 겹치는 구간에서 "이번엔 어느 쪽"인지가
+     선만으로는 안 보여서다(2026-12-02 사용자 요청).
+
+     **방향은 좌표 순서에서 나온다.** `symbolPlacement = .line`이면 MapLibre가 선을 따라 심볼을
+     놓고 **좌표가 나아가는 쪽**으로 돌려 주는데, 안내선 GeoJSON이 `courseGuide(path:)`에 들어온
+     순서를 그대로 쓰므로(`IosRouteGeoJson.lines`) **출발 → 도착 순서**다. 러닝 중 화면은 코스
+     경로를 그 순서로 넘기고(`RecordingScreen.courseGuideLayers`), 튜토리얼 TU_04는 **뒤집은
+     코스**를 넘기므로 화살표도 그쪽이 달리는 방향을 가리킨다 — 둘 다 의도대로다.
+
+     `iconRotationAlignment`는 **주지 않는다**. 스타일 스펙 기본값 `auto`가 선 배치에서는 `map`으로
+     풀려 선 방향을 따르므로, 열거형을 하나 더 넘기지 않아도 같은 결과다.
+
+     아이콘은 공용 `chevron`(`design/icons/chevron.svg`)이고 **오른쪽을 가리킨다**
+     (`M9 4.5L16.5 12L9 19.5`) — 진행 방향이 화면에서 오른쪽일 때 그대로 맞는 모양이라 회전 보정이
+     없다.
+
+     `iconAllowsOverlap`을 켜 둔다 — **겹치는 구간에서 두 방향 화살표가 다 보여야** 하는 게 이
+     기능의 목적이다. 지저분해 보이면 그때 끈다(그 판정도 Android 실기에 올라가 있다).
+     */
+    private static func addArrowLayer(
+        style: MLNStyle,
+        source: MLNShapeSource,
+        sourceId: String,
+        above lineLayer: MLNStyleLayer
+    ) {
+        let layerId = "\(sourceId)-arrow"
+        guard style.layer(withIdentifier: layerId) == nil else { return }
+        let layer = MLNSymbolStyleLayer(identifier: layerId, source: source)
+        layer.iconImageName = NSExpression(forConstantValue: arrowImageName)
+        layer.symbolPlacement = NSExpression(forConstantValue: NSValue(mlnSymbolPlacement: .line))
+        layer.symbolSpacing = NSExpression(forConstantValue: arrowSpacing)
+        layer.iconAllowsOverlap = NSExpression(forConstantValue: true)
+        style.insertLayer(layer, above: lineLayer)
+    }
+
+    /**
+     `chevron` 아이콘을 [arrowSize] 크기의 이미지로 굽는다 — 심볼 레이어는 이름으로 등록된 이미지만
+     쓸 수 있어서(벡터를 바로 못 넘긴다) 한 번 래스터로 만든다.
+
+     **도형을 이미지 가운데로 옮긴다.** chevron은 24 캔버스 안에서 `x 9~16.5`에 치우쳐 있어서, 그대로
+     구우면 심볼 앵커(이미지 중심)가 도형 밖에 잡혀 화살표가 선에서 비켜 앉는다. 경로의 실제
+     외곽(`boundingRect`)을 재서 가운데로 옮긴다 — 아이콘이 바뀌어도 따라간다.
+
+     ⚠ `RunvealIcon`을 쓰지 않는다 — 그건 SwiftUI 뷰이고 여기서 필요한 건 `UIImage`다.
+     `RunvealIconSpec.viewBox`(24)를 쓰는 건 `RunvealIcon`과 같다(chevron은 그 값이 맞다).
+     */
+    private static func arrowImage(color: UIColor) -> UIImage {
+        let format = UIGraphicsImageRendererFormat.default()
+        let canvas = CGSize(width: arrowSize, height: arrowSize)
+        let renderer = UIGraphicsImageRenderer(size: canvas, format: format)
+        guard let spec = RunvealIcons.chevron.layers.first,
+              case .path(let d) = spec.geometry else {
+            return renderer.image { _ in }
+        }
+        let scale = arrowSize / RunvealIconSpec.viewBox
+        let scaled = RunvealSvgPath.path(from: d).applying(CGAffineTransform(scaleX: scale, y: scale))
+        let bounds = scaled.boundingRect
+        let centered = scaled.applying(
+            CGAffineTransform(
+                translationX: (canvas.width - bounds.width) / 2 - bounds.minX,
+                y: (canvas.height - bounds.height) / 2 - bounds.minY
+            )
+        )
+        return renderer.image { context in
+            let cgContext = context.cgContext
+            cgContext.addPath(centered.cgPath)
+            cgContext.setStrokeColor(color.cgColor)
+            cgContext.setLineWidth(spec.strokeWidth * scale)
+            cgContext.setLineJoin(.round)
+            cgContext.setLineCap(.round)
+            cgContext.strokePath()
         }
     }
 }
