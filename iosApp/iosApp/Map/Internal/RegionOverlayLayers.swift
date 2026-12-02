@@ -45,6 +45,21 @@ enum DongOverlayLayer {
      */
     private static let labelLetterSpacing: Double = -0.05
 
+    /// 메인 라벨의 겹침 정렬값 — 작을수록 먼저 자리를 잡는다. 일반 라벨은 `-percent`(0~-100)라
+    /// 이 값이면 **어떤 일반 라벨보다도 앞선다**(Android도 같은 뜻으로 -1000을 쓴다).
+    private static let mainLabelSortKey: Double = -1000
+
+    /// 두 라벨 레이어가 **같이 쓰는** 설정 — 다른 건 필터와 정렬값뿐이다.
+    private static func applyLabelStyle(_ layer: MLNSymbolStyleLayer, colors: RunvealMapColors) {
+        layer.text = MapExpressions.dongLabelText(colors: colors)
+        layer.textFontNames = NSExpression(forConstantValue: labelFontNames)
+        layer.textFontSize = NSExpression(forConstantValue: labelSize)
+        layer.textColor = NSExpression(forConstantValue: colors.dongLabelPrimary)
+        layer.textLineHeight = NSExpression(forConstantValue: labelLineHeight)
+        layer.textLetterSpacing = NSExpression(forConstantValue: labelLetterSpacing)
+        layer.minimumZoomLevel = Float(RunvealMapConfig.sigunguSwitchZoom)
+    }
+
     static func apply(style: MLNStyle, overlay: DongOverlayGeoJson?, colors: RunvealMapColors) {
         MapSourceSupport.upsertShapeSource(
             style: style,
@@ -78,17 +93,36 @@ enum DongOverlayLayer {
             sourceId: RunvealMapConfig.sourceDongLabel,
             geoJson: overlay?.labelGeoJson
         ) { source in
-            let layer = MLNSymbolStyleLayer(identifier: RunvealMapConfig.layerDongLabel, source: source)
-            layer.text = MapExpressions.dongLabelText(colors: colors)
-            layer.textFontNames = NSExpression(forConstantValue: labelFontNames)
-            layer.textFontSize = NSExpression(forConstantValue: labelSize)
-            layer.textColor = NSExpression(forConstantValue: colors.dongLabelPrimary)
-            layer.textLineHeight = NSExpression(forConstantValue: labelLineHeight)
-            layer.textLetterSpacing = NSExpression(forConstantValue: labelLetterSpacing)
+            // **라벨 레이어가 둘이다 — 같은 소스, 서로의 여집합인 필터.**
+            //
+            // 메인 라벨은 **겹침 우선순위가 다르고**(아래 정렬값), 줄 간격도 따로 받아야 한다 —
+            // MapLibre는 `text-line-height`를 **레이어당 하나**만 받으므로 한 레이어에 섞여 있으면
+            // 둘에 같은 값이 걸린다. 레이어를 가르면 레이어별로 줄 수 있다.
+            // (Android도 같은 모양이다: 소스 하나 + `LAYER_DONG_LABEL`/`LAYER_DONG_LABEL_MAIN` 둘 +
+            //  배타 필터, 메인을 위에 얹는다.)
+            //
+            // 필터 기준은 GeoJSON 속성 `isMain`이고 **판단은 Kotlin에서** 한다
+            // (`IosDongOverlay.buildDongLabelGeoJson`). 여집합이라 **같은 피처가 두 번 그려지지 않는다.**
+            //
+            // 글자 크기는 **속성 배수**(`scaleName`/`scaleNum`/`scaleUnit`)로 둔다 — 레이어 상수로
+            // 옮기면 시안 수치가 Kotlin·Swift 두 곳에 생긴다.
+            let normal = MLNSymbolStyleLayer(identifier: RunvealMapConfig.layerDongLabel, source: source)
+            applyLabelStyle(normal, colors: colors)
+            normal.predicate = NSPredicate(format: "isMain == %@", NSNumber(value: false))
             // 겹쳐서 하나만 남을 때 탐험률 높은 동을 살린다.
-            layer.symbolSortKey = MapExpressions.labelSortKeyByPercent
-            layer.minimumZoomLevel = Float(RunvealMapConfig.sigunguSwitchZoom)
-            style.addLayer(layer)
+            normal.symbolSortKey = MapExpressions.labelSortKeyByPercent
+            style.addLayer(normal)
+
+            // **메인은 일반 위에 얹는다.** MapLibre의 겹침 판정은 심볼 레이어 전체에 걸쳐 도는데
+            // `symbolSortKey`는 **레이어 안에서만** 비교된다 — 레이어끼리의 우선순위는 **배치 순서**가
+            // 정한다. 위에 얹고 큰 음수 정렬값을 줘서 **메인이 먼저 자리를 잡고 겹쳐도 지지 않게** 한다.
+            // `symbolZOrder`는 주지 않는다 — 그건 **레이어 안의** 그리는 순서이고, 메인 레이어에는
+            // 피처가 하나뿐이라 의미가 없다.
+            let main = MLNSymbolStyleLayer(identifier: RunvealMapConfig.layerDongLabelMain, source: source)
+            applyLabelStyle(main, colors: colors)
+            main.predicate = NSPredicate(format: "isMain == %@", NSNumber(value: true))
+            main.symbolSortKey = NSExpression(forConstantValue: mainLabelSortKey)
+            style.insertLayer(main, above: normal)
         }
     }
 }

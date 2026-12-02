@@ -353,6 +353,7 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
                 RunvealMapConfig.layerDongFill,
                 RunvealMapConfig.layerDongLine,
                 RunvealMapConfig.layerDongLabel,
+                RunvealMapConfig.layerDongLabelMain,
             ] {
                 style.layer(withIdentifier: id)?.minimumZoomLevel = zoom
             }

@@ -64,6 +64,8 @@ enum RunvealMapConfig {
     static var layerDongFill: String { config.LAYER_DONG_FILL }
     static var layerDongLine: String { config.LAYER_DONG_LINE }
     static var layerDongLabel: String { config.LAYER_DONG_LABEL }
+    /// 메인 동 라벨(현위치 동)만 그리는 레이어 — 일반 라벨 레이어와 **배타 필터**로 갈린다.
+    static var layerDongLabelMain: String { config.LAYER_DONG_LABEL_MAIN }
 
     static var sourceSigunguLine: String { config.SOURCE_SIGUNGU_LINE }
     static var sourceSigunguLabel: String { config.SOURCE_SIGUNGU_LABEL }

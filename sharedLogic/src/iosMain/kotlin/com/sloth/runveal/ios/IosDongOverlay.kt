@@ -508,6 +508,10 @@ object IosDongOverlayBuilder {
                 // - **일반** 이름 11 / 숫자 14 / `%` 11 — 이름과 `%`가 기준 크기라 배수 1.0이다
                 // 글꼴은 **넷 다 Regular**다(시안 명시) — 메인을 굵게 하지 않는다.
                 val main = mainLabelEnabled && mainCode != null && code == mainCode
+                // **라벨 레이어를 가르는 기준.** 메인과 일반은 레이어가 둘이고 서로의 여집합으로
+                // 필터한다(Swift `DongOverlayLayer`). 코드 비교를 Swift로 넘기지 않고 **여기서
+                // 판단해** 속성 하나로 보낸다 — 조건 판단은 이 파일, 그리기는 Swift라는 분담이다.
+                put("isMain", main)
                 put("scaleName", if (main) MAIN_LABEL_NAME_SIZE / BASE_LABEL_SIZE else 1.0)
                 put(
                     "scaleNum",
