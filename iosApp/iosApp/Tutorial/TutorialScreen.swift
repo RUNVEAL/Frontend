@@ -337,6 +337,11 @@ struct TutorialScreen: View {
             try? await Task.sleep(for: .seconds(TutorialTransition.stageFade))
             // 가장 어두운 지점 — 여기서 단계와 지도가 같이 갈린다. 동 오버레이는 비우고, 쓰는
             // 단계가 뜨면서 자기 것을 다시 올린다(카메라도 무대가 뜨면서 옮긴다).
+            //
+            // **선 레이어는 여기서 비우지 않는다**(2026-12-02에 넣었다 뺐다). `.runvealMapLayers`의
+            // `onDisappear`가 떠나는 무대의 소스를 **이 갱신 안에서** 이미 치우고, 아래 대기가 그
+            // 반영을 기다려 준다 — 여기서 또 비우면 **한 갱신 더 일찍 비는** 것뿐이고, 그만큼
+            // "지도가 빈" 구간만 넓어진다. Android도 비우기를 넣지 않았고 같은 이유다.
             dongOverlay = nil
             step = next
             // 새 단계는 **기본 화면**으로 시작한다 — 딤·말풍선·링 없이, 재생도 아직 없이.
@@ -344,6 +349,19 @@ struct TutorialScreen: View {
             playback = .none
             // 앞 단계가 걸어 둔 자동 전환이 여기서 무효가 된다([finishPlayback]).
             playbackToken += 1
+            // **지도가 따라잡을 틈을 준 뒤에 밝힌다** — 근거는 `TutorialTransition.stageSwapSettle`.
+            // 이 대기가 없으면 "UI는 바뀌었는데 지도만 한 박자 늦은" 프레임이 밝은 채로 보인다
+            // (옛 선이 남거나, 새 오버레이가 아직 비어 있다).
+            //
+            // **떠나는 무대의 정리가 새 무대의 등록보다 먼저 돈다**(2026-12-02에 따진 것 — 안 적어
+            // 두면 다시 찾는다). TU_04와 TU_05는 `sourceLiveRunNew`를 **공유**하는데
+            // `.runvealMapLayers`의 `onDisappear`는 소유자를 안 가리고 지운다 — 그런데도 TU_05의
+            // 금색 선이 **끝까지 남는다**(사용자 확인). TU_05의 `onChange(of: layers)`는 값이 그대로라
+            // 되살릴 경로가 없으니, 순서가 그 반대였다면 금색은 영구히 지워졌을 것이다.
+            // ⚠ `runvealMapDotMarkers` 주석의 "다음 화면이 먼저 뜨고 전환이 끝나면 이전 화면이
+            // 사라진다"는 **애니메이션이 걸린 내비게이션 전환** 이야기다 — 무대 교체는 `switch`로
+            // 즉시 갈려 순서가 반대이고, 두 관찰은 모순이 아니다.
+            try? await Task.sleep(for: TutorialTransition.stageSwapSettle)
             withAnimation(.easeIn(duration: TutorialTransition.stageFade)) {
                 stageOpacity = 1
             }
