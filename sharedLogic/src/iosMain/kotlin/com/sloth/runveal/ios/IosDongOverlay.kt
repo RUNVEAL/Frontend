@@ -230,10 +230,30 @@ private const val MY_DONG_LABEL = "내 동네"
  */
 private const val BASE_LABEL_SIZE = 11.0
 
-/** 메인 라벨(시안 TU_05·TU_06의 가운데 큰 라벨) 섹션 크기 — 이름 / 숫자 / `%`. */
+/** 메인 라벨(현위치 동의 큰 라벨) 섹션 크기 — 이름 / 숫자 / `%`. 꼬리표는 기준 크기 11 그대로다. */
 private const val MAIN_LABEL_NAME_SIZE = 14.0
-private const val MAIN_LABEL_NUM_SIZE = 32.0
-private const val MAIN_LABEL_UNIT_SIZE = 20.0
+
+/**
+ * 숫자 **28** · `%` **16** — 시안의 32 / 18보다 **작다**(2026-12-03 사용자 확정:
+ * "숫자 텍스트 28px, 퍼센트 텍스트 16px").
+ *
+ * 시안 크기로 그리면 큰 숫자가 흐려진다. 원인은 **SDF 글리프 확대**다 — 지도 글꼴은
+ * **24px em**으로 구워져 있고 글리프 PBF에 **em 크기를 담는 필드가 아예 없어서**(`id`/`bitmap`/
+ * `width`/`height`/`left`/`top`/`advance`뿐) 엔진이 24를 가정한다. 32dp는 원본의 3.51배,
+ * 28dp는 3.07배 확대이고, 32일 때 전이 폭이 **지도 2.92px vs 패널 1.57px**로 번졌다
+ * (Android 글리프 디코딩 실측).
+ *
+ * **글리프를 더 큰 em으로 다시 굽는 길은 접었다** — 한글까지 넣으면 22~30MB고, 한글을 빼서
+ * 기기 글꼴로 넘기면 1MB 미만이지만 **지도 위 한글이 기기·플랫폼마다 달라진다.**
+ */
+private const val MAIN_LABEL_NUM_SIZE = 28.0
+private const val MAIN_LABEL_UNIT_SIZE = 16.0
+
+/**
+ * 일반 라벨의 **숫자** 크기 — 시안 "Noto Sans ver."(2026-12-02 확정). 이름과 `%`는 기준 크기
+ * ([BASE_LABEL_SIZE] 11)와 같아 배수가 1.0이고, **숫자만 14로 키운다.**
+ */
+private const val NORMAL_LABEL_NUM_SIZE = 14.0
 
 object IosDongOverlayBuilder {
 
@@ -285,7 +305,14 @@ object IosDongOverlayBuilder {
         return DongOverlayGeoJsonBundle(
             dongFillGeoJson = buildFillGeoJson(dongBoundaryGeoJson, dongPercents),
             dongLineGeoJson = buildLineGeoJson(dongParts, dongPercents),
-            dongLabelGeoJson = buildDongLabelGeoJson(dongParts, dongNames, dongPercents),
+            // **홈 지도도 메인 라벨을 켠다** — 시안 홈 화면에 가운데 동이 큰 라벨로 그려져 있다
+            // (2026-12-02 확정). 튜토리얼 전용이던 자리를 홈까지 넓힌 것이다.
+            dongLabelGeoJson = buildDongLabelGeoJson(
+                dongParts,
+                dongNames,
+                dongPercents,
+                mainLabelEnabled = true,
+            ),
             sigunguLineGeoJson = sigungu.lineGeoJson,
             sigunguLabelGeoJson = sigungu.labelGeoJson,
             sidoLineGeoJson = sido.lineGeoJson,
@@ -476,13 +503,16 @@ object IosDongOverlayBuilder {
                 // **섹션별 글자 크기 배수.** 레이어 기본 크기([BASE_LABEL_SIZE])에 곱해진다 —
                 // Android 라벨 레이어도 기본이 11이라 같은 배수가 양쪽에서 같은 결과를 낸다.
                 //
-                // 평소에는 전부 1.0이고, **튜토리얼처럼 [mainLabelEnabled]를 켠 자리에서만** 최고
-                // 동이 "메인 라벨"로 커진다(시안: 이름 14 / 숫자 32 / `%` 20 / 꼬리표 11). 홈 지도는
-                // 켜지 않으므로 **지금 보이는 모양이 그대로다** — 일반 라벨 크기를 양쪽이 맞출지는
-                // 아직 안 정해진 사안이라 여기서 바꾸지 않는다.
+                // 시안 "Noto Sans ver."(2026-12-02 확정) + 크기 조정(2026-12-03):
+                // - **메인** 이름 14 / 숫자 28 / `%` 16 / 꼬리표 11
+                // - **일반** 이름 11 / 숫자 14 / `%` 11 — 이름과 `%`가 기준 크기라 배수 1.0이다
+                // 글꼴은 **넷 다 Regular**다(시안 명시) — 메인을 굵게 하지 않는다.
                 val main = mainLabelEnabled && mainCode != null && code == mainCode
                 put("scaleName", if (main) MAIN_LABEL_NAME_SIZE / BASE_LABEL_SIZE else 1.0)
-                put("scaleNum", if (main) MAIN_LABEL_NUM_SIZE / BASE_LABEL_SIZE else 1.0)
+                put(
+                    "scaleNum",
+                    if (main) MAIN_LABEL_NUM_SIZE / BASE_LABEL_SIZE else NORMAL_LABEL_NUM_SIZE / BASE_LABEL_SIZE,
+                )
                 put("scaleUnit", if (main) MAIN_LABEL_UNIT_SIZE / BASE_LABEL_SIZE else 1.0)
             }
         }

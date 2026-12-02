@@ -34,6 +34,17 @@ enum DongOverlayLayer {
      */
     private static let labelLineHeight: Double = 1.06
 
+    /**
+     자간 — **-5%**다(시안 "Noto Sans ver."에 "사용된 폰트 전체 자간 조정"으로 명시, 2026-12-02 확정).
+
+     단위가 **em**이라 섹션마다 글자 크기가 달라도(11~28) 각자 비율로 걸린다 — 고정 pt가 아니어서
+     28pt 숫자와 11pt 꼬리표에 같은 값을 줘도 어긋나지 않는다. 레이어 속성이므로 **라벨 전체**에 걸린다.
+
+     적용 범위는 **동 라벨뿐**이다 — 시군구·시도 라벨은 `RegionOverlayLayerSupport`가 그려서
+     이 값을 쓰지 않는다.
+     */
+    private static let labelLetterSpacing: Double = -0.05
+
     static func apply(style: MLNStyle, overlay: DongOverlayGeoJson?, colors: RunvealMapColors) {
         MapSourceSupport.upsertShapeSource(
             style: style,
@@ -73,6 +84,7 @@ enum DongOverlayLayer {
             layer.textFontSize = NSExpression(forConstantValue: labelSize)
             layer.textColor = NSExpression(forConstantValue: colors.dongLabelPrimary)
             layer.textLineHeight = NSExpression(forConstantValue: labelLineHeight)
+            layer.textLetterSpacing = NSExpression(forConstantValue: labelLetterSpacing)
             // 겹쳐서 하나만 남을 때 탐험률 높은 동을 살린다.
             layer.symbolSortKey = MapExpressions.labelSortKeyByPercent
             layer.minimumZoomLevel = Float(RunvealMapConfig.sigunguSwitchZoom)
