@@ -88,7 +88,7 @@ internal fun MapLibreMapView(
             dongLabelTertiary = colors.text.tertiary.toArgb(),
             sigunguLabel = colors.text.secondary.toArgb(),
             // 텍스트 토큰에 없는 단계다 — 왜 팔레트를 직접 쓰는지는 [MapColors.poiLabel] 주석.
-            poiLabel = RunvealPalette.neutral500.toArgb(),
+            poiLabel = RunvealPalette.neutral600.toArgb(),
             poiLabelHalo = colors.bg.map.toArgb(),
             recommendedRouteAlt = colors.map.routeAlt.toArgb(),
             recommendedRouteSelectedGlow = colors.map.roadNewHalo.toArgb(),
