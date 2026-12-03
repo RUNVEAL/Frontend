@@ -36,14 +36,20 @@ enum DongOverlayLayer {
 
     /**
      자간 — **-5%**다(시안 "Noto Sans ver."에 "사용된 폰트 전체 자간 조정"으로 명시, 2026-12-02 확정).
+     숫자는 **공용 상수**(`MapConfig.MAP_LABEL_LETTER_SPACING_EM`)에서 읽는다 — 장소 이름 레이어도
+     같은 값을 쓰는데 양쪽 플랫폼이 각자 적으면 조용히 갈려서다.
+
+     ⚠ **Android 동 라벨만 -0.10이다**(`DongOverlayLayer.LABEL_LETTER_SPACING_EM_AOS`, 2026-12-03
+     사용자가 "안드로이드만"이라고 지정). **iOS 동 라벨은 이 상수(-0.05) 그대로**다 — 같아 보이는
+     값을 일부러 가른 자리이니 "왜 안 합쳤나"로 되돌리지 말 것.
 
      단위가 **em**이라 섹션마다 글자 크기가 달라도(11~28) 각자 비율로 걸린다 — 고정 pt가 아니어서
      28pt 숫자와 11pt 꼬리표에 같은 값을 줘도 어긋나지 않는다. 레이어 속성이므로 **라벨 전체**에 걸린다.
 
-     적용 범위는 **동 라벨뿐**이다 — 시군구·시도 라벨은 `RegionOverlayLayerSupport`가 그려서
-     이 값을 쓰지 않는다.
+     적용 범위는 **동 라벨 둘과 장소 이름**이다 — 시군구·시도 라벨은 `RegionOverlayLayerSupport`가
+     그려서 이 값을 쓰지 않는다(= 엔진 기본값 0).
      */
-    private static let labelLetterSpacing: Double = -0.05
+    private static let labelLetterSpacing: Double = RunvealMapConfig.mapLabelLetterSpacingEm
 
     /// 메인 라벨의 겹침 정렬값 — 작을수록 먼저 자리를 잡는다. 일반 라벨은 `-percent`(0~-100)라
     /// 이 값이면 **어떤 일반 라벨보다도 앞선다**(Android도 같은 뜻으로 -1000을 쓴다).
