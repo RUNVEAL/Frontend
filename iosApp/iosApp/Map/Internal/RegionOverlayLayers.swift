@@ -18,44 +18,56 @@ enum DongOverlayLayer {
     private static let labelSize: Double = 11
 
     /**
-     동 라벨 줄 간격(em 배수) — **MapLibre 기본값은 1.2**이고 그걸 낮춘 값이다.
+     동 라벨 줄 간격(em 배수) — **레이어마다 다르다**(메인 1.09 / 일반 1.16, Android 실기 확정값).
 
-     동 라벨만 여러 줄이다(이름 / 퍼센트 / "내 동네"). 시안은 **줄 사이 보이는 간격 2**인데, 이 속성은
-     "보이는 간격"이 아니라 **베이스라인 간 거리**를 `labelSize`의 배수로 정한다. 기본 1.2면 13.2pt가
-     되고, 글자가 차지하는 높이를 빼면 보이는 간격이 **이름↔퍼센트 약 4.1 / 퍼센트↔"내 동네" 약 3.5**다.
+     이 속성은 "보이는 간격"이 아니라 **베이스라인 간 거리**이고, **그 줄에서 가장 큰 섹션 크기**에
+     곱해진다(레이어 기준 크기 11이 아니다 — 2026-12-03 Android 픽셀 실측으로 확인). 그래서 줄마다
+     벌어지는 양이 다르고, **한 배수로 두 간격을 같게 만들 수 없다.**
 
-     한글은 em 상자를 거의 꽉 채우고(위 ~0.88em·아래 ~0.12em) 숫자는 대문자 높이(~0.71em)까지만
-     올라와 **줄마다 글자 높이가 달라서**, 속성 하나로 두 간격을 똑같이 2로 만들 수는 없다. 1.06이
-     둘을 2에 가장 가깝게 놓는다(약 2.5 / 2.0).
+     ⚠ **1 미만으로 내리지 말 것.** 0.47에서 **줄이 실제로 무너졌다**(꼬리표가 숫자 위로 포개졌다,
+     Android 실기). "계산상 간격이 양수면 안 겹친다"는 추정이 틀렸다 — **하한은 1**이다.
 
-     ⚠ 위 숫자는 **추정이다.** 지도 글꼴(`Noto Sans Regular`)은 저장소에 없고 스타일 서버가 주는
-     SDF 글리프라 로컬에서 지표를 못 재서, 일반적인 한글·라틴 비율로 계산했다. **기기에서 확인한 뒤
-     조정해야 한다.** 줄여도 손해는 없다 — 라벨 상자가 작아져 겹침으로 사라지는 라벨이 줄어든다.
+     사양은 "줄 사이 2dp"가 아니라 **"숫자 줄의 위아래가 비슷해 보이게"**다 — 2dp는 구조적으로
+     불가능하다(28pt 줄의 머리 여백만으로 그보다 크다).
      */
-    private static let labelLineHeight: Double = 1.06
+    private static let mainLabelLineHeight: Double = 1.09
+
+    /// 일반 라벨(이름 11 / 숫자 14) 줄 간격 — 메인과 글자 크기 구성이 달라 값도 다르다
+    /// ([mainLabelLineHeight] 참고).
+    private static let normalLabelLineHeight: Double = 1.16
 
     /**
      자간 — **-5%**다(시안 "Noto Sans ver."에 "사용된 폰트 전체 자간 조정"으로 명시, 2026-12-02 확정).
+     숫자는 **공용 상수**(`MapConfig.MAP_LABEL_LETTER_SPACING_EM`)에서 읽는다 — 장소 이름 레이어도
+     같은 값을 쓰는데 양쪽 플랫폼이 각자 적으면 조용히 갈려서다.
+
+     ⚠ **Android 동 라벨만 -0.10이다**(`DongOverlayLayer.LABEL_LETTER_SPACING_EM_AOS`, 2026-12-03
+     사용자가 "안드로이드만"이라고 지정). **iOS 동 라벨은 이 상수(-0.05) 그대로**다 — 같아 보이는
+     값을 일부러 가른 자리이니 "왜 안 합쳤나"로 되돌리지 말 것.
 
      단위가 **em**이라 섹션마다 글자 크기가 달라도(11~28) 각자 비율로 걸린다 — 고정 pt가 아니어서
      28pt 숫자와 11pt 꼬리표에 같은 값을 줘도 어긋나지 않는다. 레이어 속성이므로 **라벨 전체**에 걸린다.
 
-     적용 범위는 **동 라벨뿐**이다 — 시군구·시도 라벨은 `RegionOverlayLayerSupport`가 그려서
-     이 값을 쓰지 않는다.
+     적용 범위는 **동 라벨 둘과 장소 이름**이다 — 시군구·시도 라벨은 `RegionOverlayLayerSupport`가
+     그려서 이 값을 쓰지 않는다(= 엔진 기본값 0).
      */
-    private static let labelLetterSpacing: Double = -0.05
+    private static let labelLetterSpacing: Double = RunvealMapConfig.mapLabelLetterSpacingEm
 
     /// 메인 라벨의 겹침 정렬값 — 작을수록 먼저 자리를 잡는다. 일반 라벨은 `-percent`(0~-100)라
     /// 이 값이면 **어떤 일반 라벨보다도 앞선다**(Android도 같은 뜻으로 -1000을 쓴다).
     private static let mainLabelSortKey: Double = -1000
 
-    /// 두 라벨 레이어가 **같이 쓰는** 설정 — 다른 건 필터와 정렬값뿐이다.
-    private static func applyLabelStyle(_ layer: MLNSymbolStyleLayer, colors: RunvealMapColors) {
+    /// 두 라벨 레이어가 **같이 쓰는** 설정 — 다른 건 줄 간격·필터·정렬값뿐이다.
+    private static func applyLabelStyle(
+        _ layer: MLNSymbolStyleLayer,
+        colors: RunvealMapColors,
+        lineHeight: Double
+    ) {
         layer.text = MapExpressions.dongLabelText(colors: colors)
         layer.textFontNames = NSExpression(forConstantValue: labelFontNames)
         layer.textFontSize = NSExpression(forConstantValue: labelSize)
         layer.textColor = NSExpression(forConstantValue: colors.dongLabelPrimary)
-        layer.textLineHeight = NSExpression(forConstantValue: labelLineHeight)
+        layer.textLineHeight = NSExpression(forConstantValue: lineHeight)
         layer.textLetterSpacing = NSExpression(forConstantValue: labelLetterSpacing)
         layer.minimumZoomLevel = Float(RunvealMapConfig.sigunguSwitchZoom)
     }
@@ -107,7 +119,7 @@ enum DongOverlayLayer {
             // 글자 크기는 **속성 배수**(`scaleName`/`scaleNum`/`scaleUnit`)로 둔다 — 레이어 상수로
             // 옮기면 시안 수치가 Kotlin·Swift 두 곳에 생긴다.
             let normal = MLNSymbolStyleLayer(identifier: RunvealMapConfig.layerDongLabel, source: source)
-            applyLabelStyle(normal, colors: colors)
+            applyLabelStyle(normal, colors: colors, lineHeight: normalLabelLineHeight)
             normal.predicate = NSPredicate(format: "isMain == %@", NSNumber(value: false))
             // 겹쳐서 하나만 남을 때 탐험률 높은 동을 살린다.
             normal.symbolSortKey = MapExpressions.labelSortKeyByPercent
@@ -119,7 +131,7 @@ enum DongOverlayLayer {
             // `symbolZOrder`는 주지 않는다 — 그건 **레이어 안의** 그리는 순서이고, 메인 레이어에는
             // 피처가 하나뿐이라 의미가 없다.
             let main = MLNSymbolStyleLayer(identifier: RunvealMapConfig.layerDongLabelMain, source: source)
-            applyLabelStyle(main, colors: colors)
+            applyLabelStyle(main, colors: colors, lineHeight: mainLabelLineHeight)
             main.predicate = NSPredicate(format: "isMain == %@", NSNumber(value: true))
             main.symbolSortKey = NSExpression(forConstantValue: mainLabelSortKey)
             style.insertLayer(main, above: normal)

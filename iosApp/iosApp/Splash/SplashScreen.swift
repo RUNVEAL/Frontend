@@ -1,8 +1,111 @@
+import Lottie
 import SharedLogic
 import SwiftUI
 
 enum SplashStrings {
     static let tagline = "달릴수록 채워지는\n우리 동네 지도"
+}
+
+/**
+ 스플래시 화면의 **치수** — 시안 `L0-1 스플래시`(Figma `node-id=3111-76573`, 360x800 기준)를
+ **비율로** 옮긴 값들이다.
+
+ 시안은 좌표가 고정(로티 `y=244`, 태그라인 `top=446`)인데 **그대로 쓸 수 없다** — iOS 기기는
+ 폭 375~440 · 높이 667~956로 360x800이 하나도 없다(배포 타깃 iOS 18.2 · 세로 고정). 고정 pt로
+ 두면 짧은 기기에서 아래가 답답하고 긴 기기에서 위가 빈다. 그래서 **세 값만 남기고 나머지는
+ 거기서 계산**한다(같은 규칙을 Android도 쓴다 — 2026-12-03 합의).
+ */
+private enum SplashLayout {
+    /// 로티 높이 ÷ 폭 — 캔버스 360x220이고 **폭을 화면 폭으로 꽉 채운다**(시안이 좌우 여백을
+    /// 주지 않는다). 그래서 **넓은 기기에서는 로고도 커진다** — "가로 꽉 채움"이 그런 뜻이고
+    /// 양쪽 플랫폼이 같은 성질이다(2026-12-03 확정).
+    static let motionAspect: CGFloat = 220.0 / 360.0
+
+    /**
+     태그라인 **글자 윗변**이 로티 높이의 몇 배 위치에 오는가 — `(451.43 - 244) / 220 = 0.9429`다
+     (Android가 글꼴 지표로 실측한 값, 2026-12-03 확정. 양쪽이 공유하는 **유일한 숫자**다).
+
+     ⚠ **기준이 박스가 아니라 글자다.** 박스 기준(`202/220 = 0.918`)으로 두고 각 플랫폼이 글꼴
+     보정을 더하면 **양쪽이 다시 갈린다** — 박스 위 여백이 서로 다르기 때문이다(iOS 3.75 /
+     Android 5.43: iOS는 행간을 입히지 않아 `ascent top → 잉크 top`만 있고, Android는 행간 여백
+     1.68이 더해진다). 그래서 **비율은 글자 윗변으로 두고 보정만 플랫폼별로** 뺀다
+     ([taglineBoxCorrection]).
+
+     ⚠ **비율이어야 한다. 고정 pt로 두면 넓은 기기에서 글자가 로고를 덮는다.** 로고 글자는 캔버스
+     안 `y=152~172`(= 높이의 69~78%)라 **로티와 함께 커지는데** 간격만 고정이면 그만큼 잡아먹힌다 —
+     440 폭(로티 269)에서 고정 202는 글자 아랫변(210)보다 위로 올라간다. 비율이면 그 기기에서
+     간격이 43.2로 **비례해 커진다.**
+     */
+    static let taglineTopRatio: CGFloat = 0.9429
+
+    /**
+     [taglineTopRatio]가 가리키는 **글자 윗변**에서 **박스 top**으로 되돌리는 보정(pt).
+
+     iOS `Text`는 행간을 입히지 않아(`runvealTextStyle`이 font+tracking만 준다) 박스 위 여백이
+     **ascent top → 잉크 top 3.75**뿐이다. Android는 같은 자리가 5.43이다(행간 여백 1.68 포함) —
+     **숫자가 다른 게 정상**이고, 그래야 두 플랫폼의 글자가 같은 높이에 온다.
+
+     검산: 360폭에서 간격은 `220 × (0.9429 − 1) − 3.75 = −16.31`이고, 박스 top은 203.69(절대
+     447.69)다. 글자 윗변은 그 아래 3.75 = **451.44** — Android와 같은 자리다(시안 계산 451.43).
+     */
+    static let taglineBoxCorrection: CGFloat = 3.75
+
+    /**
+     덩어리(로티 윗변~태그라인 아랫변)를 세로 중앙에서 **위로** 올리는 양.
+
+     시안에서 덩어리는 `244~510`(태그라인 2줄 64 기준)이라 중심이 **377**이고, 화면 중앙 400보다
+     **23 위**다. 높이가 667~956으로 달라져도 "약간 위" 느낌을 유지하는 기준이라 **이 값만 고정**으로
+     둔다(비율로 바꾸면 긴 기기에서 과하게 올라간다).
+     */
+    static let upwardBias: CGFloat = 23
+}
+
+/**
+ 스플래시 로고 자리의 모션(`runveal_splash.json`) — 전에 있던 정지 이미지(`RunvealImages.splash`)를
+ 대신한다(2026-12-03 사용자가 올린 모션).
+
+ **한 번만 재생하고 마지막 프레임에 머문다**(`.playOnce`). 준비가 모션보다 오래 걸려도 완성된
+ 로고가 그대로 떠 있고, 반복으로 두면 **두 바퀴째가 잘려** 되감기는 모양이 된다.
+
+ **모션이 끝나기 전에는 넘어가지 않는다** — 2026-12-03 사용자 지시로 **뒤집힌 규칙**이다
+ ("혹시라도 앱 준비가 스플래시 모션보다 빨리 끝나면 모션 끝나면 넘어가게 해주라"). 그 전에는
+ "준비 끝나면 바로"여서 모션이 중간에 잘렸다. 지금 넘어가는 시점은
+ `max(앱 준비 완료, 모션 1회 재생 완료)`다.
+
+ 끝난 시점은 **Lottie 완료 콜백으로 받는다**([onFinished]) — 길이를 재서 그만큼 기다리는 방법도
+ 됐지만, 재생이 **첫 렌더 뒤에** 시작돼 타이머보다 한두 프레임 늦어서 **끝 프레임이 잘릴 수**
+ 있었다. 콜백은 그 틈이 없다. 대신 콜백이 영영 안 올 경우(에셋 누락·재생 실패)를
+ [SplashScreen.motionFinishTimeout]이 받는다 — Android와 같은 구조다.
+
+ **크기는 화면 폭 × [SplashLayout.motionAspect]** — 시안이 100%(360x220 원본, 확대 없음)로
+ 확정했다(2026-12-03).
+
+ ## 한때 1.722배로 확대했다 — 그 기록
+ 프레임을 210x140으로 두던 때는 로고가 **42% 작아 보였다.** 모션의 **실제 그려지는 범위가
+ 캔버스의 48.6% x 51.1%**(175.1x112.5 / 360x220)뿐이라서다 — 그림 둘레에 여백이 구워져 있고
+ 모든 프레임이 같다(Android가 JSON을 디코딩해 실측). 그래서 `1.722 = 171 / 99.3`(옛 PNG의 글자
+ 폭 ÷ 그때 보이던 폭)으로 `scaleEffect`를 걸었다. 폭 기준은 **R + 워드마크(170.2)**이고 베이스
+ 라인의 빛 꼬리는 제외한 값이다 — 전체 bbox(175.1)로 재면 1.675가 나온다.
+
+ **지금은 확대가 필요 없다** — 시안이 좌우 여백 없이 폭을 꽉 채우는 쪽으로 확정했고, 확대는
+ 애초에 "16pt 여백 때문에 360을 못 쓴다"를 우회하던 수단이었다. 수치를 남겨 두는 건 **크기
+ 얘기가 다시 나올 때 다시 재지 않으려고**다.
+ */
+private struct SplashMotion: View {
+    /// 폭은 부모가 준 만큼 다 쓰고, 높이만 받는다([SplashLayout.motionAspect]로 계산한 값).
+    let height: CGFloat
+
+    /// 1회 재생이 끝났을 때 한 번 불린다 — 중간에 끊겼을 때도 부른다(스플래시를 떠날 수 있어야
+    /// 하므로 "완주했는가"로 가르지 않는다).
+    let onFinished: () -> Void
+
+    var body: some View {
+        LottieView(animation: .named(RunvealBundleAsset.splashMotion.resource))
+            .playing(loopMode: .playOnce)
+            .animationDidFinish { _ in onFinished() }
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+    }
 }
 
 /// 스플래시 — Android `SplashGraph` + `SplashScreen`에 해당한다.
@@ -28,6 +131,22 @@ struct SplashScreen: View {
      */
     private static let minimumVisibleDuration: Duration = .milliseconds(800)
 
+    /**
+     모션 재생이 끝나기를 기다려 주는 **안전망** 상한.
+
+     ⚠ **모션 길이가 아니다**(지금 에셋은 2.05초다). 재생 완료를 **콜백으로 받는데**
+     ([motionFinished]) 에셋이 번들에서 빠지거나 Lottie가 실패하면 그 콜백이 **영영 안 온다** —
+     그때 스플래시에 갇히지 않으려고 둔 값이다. 에셋 길이가 늘어도 이 값은 안 건드린다(늘어난
+     길이가 이 상한을 넘으면 그때 올린다). Android도 같은 뜻으로 5초를 둔다.
+     */
+    private static let motionFinishTimeout: Duration = .seconds(5)
+
+    /// 재생 완료를 되묻는 간격 — `overlayWarmUpPollInterval`과 같은 이유로 촘촘할 필요가 없다.
+    private static let motionFinishPollInterval: Duration = .milliseconds(50)
+
+    /// 모션 1회 재생이 끝났는가 — [SplashMotion]이 Lottie 완료 콜백으로 켜 준다.
+    @State private var motionFinished = false
+
     /// 동 오버레이 사전 생성을 기다려 주는 상한. 넘기면 그냥 홈으로 보내고, 다 만들어지는 대로
     /// 홀더를 통해 지도에 얹힌다 — 동이 늦게 뜨는 건 참을 만하지만 스플래시에 오래 잡아 두는 건 아니다.
     private static let overlayWarmUpTimeout: Duration = .seconds(8)
@@ -40,18 +159,32 @@ struct SplashScreen: View {
     @State private var overlayWarmUpFinished = false
 
     var body: some View {
-        VStack(spacing: RunvealSpacing.space16) {
-            RunvealImages.splash
-                .resizable()
-                .scaledToFit()
-                .frame(width: 210, height: 140)
-            Text(SplashStrings.tagline)
-                .runvealTextStyle(RunvealTheme.typography.heading2)
-                .foregroundStyle(RunvealTheme.colors.text.secondary)
-                .multilineTextAlignment(.center)
+        // **화면 폭·높이를 직접 받아** 치수를 계산한다 — 로티가 폭을 꽉 채우고 덩어리 위치가
+        // 화면 중앙 기준이라, 둘 다 있어야 [SplashLayout]의 비율을 적용할 수 있다.
+        //
+        // `ignoresSafeArea`는 **시안 기준을 맞추려고** 둔다 — 시안의 800은 상태바를 포함한 화면
+        // 전체 높이다. 안전영역 안에서 중앙을 잡으면 노치가 큰 기기에서 덩어리가 위로 밀린다.
+        GeometryReader { proxy in
+            let motionHeight = proxy.size.width * SplashLayout.motionAspect
+            VStack(
+                // **음수 간격** — 태그라인이 로티 영역을 파고든다. 박스 top을 글자 기준 비율에서
+                // 되돌려 계산한다: `박스 top = 높이 × 0.9429 − 3.75`이므로 간격은 그 값에서
+                // 로티 높이를 뺀 만큼이다([SplashLayout.taglineTopRatio]·[SplashLayout.taglineBoxCorrection]).
+                spacing: motionHeight * (SplashLayout.taglineTopRatio - 1) - SplashLayout.taglineBoxCorrection
+            ) {
+                SplashMotion(height: motionHeight) { motionFinished = true }
+                Text(SplashStrings.tagline)
+                    .runvealTextStyle(RunvealTheme.typography.heading2)
+                    .foregroundStyle(RunvealTheme.colors.text.secondary)
+                    .multilineTextAlignment(.center)
+                    // 폭은 **주지 않는다** — 시안의 170은 실측 폭일 뿐이고, 문구에 줄바꿈이 박혀
+                    // 있어 줄 수가 고정이다. 좁은 기기와 큰 글꼴 설정을 위해 여백만 남긴다.
+                    .padding(.horizontal, RunvealLayout.marginScreen)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .offset(y: -SplashLayout.upwardBias)
         }
-        .padding(.horizontal, RunvealLayout.marginScreen)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
         .background {
             ZStack {
                 RunvealTheme.colors.bg.canvas
@@ -102,12 +235,34 @@ struct SplashScreen: View {
             // 오버레이가 준비될 때까지(상한까지) 기다렸다 넘어간다.
             await waitForOverlayWarmUp()
         }
+        // **모션 1회가 끝나야 넘어간다**(2026-12-03). 준비가 더 오래 걸렸으면 이미 끝나 있어
+        // 즉시 통과한다 — 그래서 `max(준비, 모션)`이 된다.
+        await waitForMotionFinish()
         await Self.fillMinimumVisible(since: startedAt)
 
         onFinished(destination)
     }
 
-    /// [minimumVisibleDuration]에서 **이미 지난 만큼을 빼고** 남은 시간만 채운다 — 오버레이를
+    /**
+     모션 1회 재생이 끝나기를 [motionFinishTimeout]까지만 기다린다.
+
+     `waitForOverlayWarmUp()`과 같은 **되묻기** 방식이다 — 그쪽 주석에 적힌 이유(완료를 태스크로
+     감싸 레이스를 걸면 상한이 무의미해진다)가 여기도 그대로 적용된다.
+     */
+    @MainActor
+    private func waitForMotionFinish() async {
+        let deadline = ContinuousClock.now.advanced(by: Self.motionFinishTimeout)
+        while !motionFinished && ContinuousClock.now < deadline {
+            do {
+                try await Task.sleep(for: Self.motionFinishPollInterval)
+            } catch {
+                // 화면이 사라져 `.task`가 취소된 것 — 더 기다릴 이유가 없다.
+                return
+            }
+        }
+    }
+
+    /// [minimumVisibleDuration]에서 **이미 지난 만큼을 빼고** 남은 시간만 채운다 — 모션·오버레이를
     /// 기다리며 그 시간이 이미 흘렀으면 더 잡아 두지 않는다.
     private static func fillMinimumVisible(since startedAt: ContinuousClock.Instant) async {
         let remaining = startedAt.advanced(by: minimumVisibleDuration) - ContinuousClock.now

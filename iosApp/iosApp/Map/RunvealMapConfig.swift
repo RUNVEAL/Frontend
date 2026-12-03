@@ -90,6 +90,9 @@ enum RunvealMapConfig {
     static var placeLabelSpecs: [PlaceLabelSpec] { config.PLACE_LABEL_SPECS }
     /// 위 레이어들에 주는 상수 sortKey — 우리 동 라벨(음수)보다 커서 충돌 때 밀린다.
     static var placeLabelSortKey: Double { config.PLACE_LABEL_SORT_KEY }
+    /// 지도 라벨 자간(em) — **장소 이름과 동 라벨이 같이 읽는다.** 양쪽 플랫폼이 각자 숫자를
+    /// 적으면 조용히 갈리는 값이라 공용으로 둔 것이다(상수 KDoc에 네 자리 표가 있다).
+    static var mapLabelLetterSpacingEm: Double { config.MAP_LABEL_LETTER_SPACING_EM }
     static var layerBaseLandusePark: String { config.LAYER_BASE_LANDUSE_PARK }
     static var layerBaseLandcoverWood: String { config.LAYER_BASE_LANDCOVER_WOOD }
     static var layerBaseLandcoverGrass: String { config.LAYER_BASE_LANDCOVER_GRASS }
