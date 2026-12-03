@@ -1,8 +1,37 @@
+import Lottie
 import SharedLogic
 import SwiftUI
 
 enum SplashStrings {
     static let tagline = "달릴수록 채워지는\n우리 동네 지도"
+}
+
+/**
+ 스플래시 로고 자리의 모션(`runveal_splash.json`) — 전에 있던 정지 이미지(`RunvealImages.splash`)를
+ 대신한다(2026-12-03 사용자가 올린 모션). 아래 태그라인과 그 간격은 그대로다 — 모션은 **로고 자리만**
+ 바꾼다.
+
+ **끝날 때까지 기다리지 않는다**(사용자: "모션은 앱 준비 끝나면 바로 넘어가게 해줘"). 그래서
+ `RunvealLoading`과 같은 **반복 재생**으로 두고, 스플래시를 넘어가는 시점은 [SplashScreen]의
+ 준비 로직이 혼자 정한다 — 모션 길이를 보는 코드가 **어디에도 없다.** 한 바퀴가 2.05초인데
+ 최소 노출은 800ms라, 홈으로 바로 가는 경우 **모션이 중간에 잘린 채 화면이 바뀐다**(의도된 동작).
+
+ **프레임은 210x140** — Android와 같은 값이다. 모션 캔버스는 360x220(비율 1.636)이고 Lottie는
+ 비율을 지켜 맞추므로(aspect fit) 실제로 그려지는 건 **210x128.3**이고 위아래로 5.8pt가 빈다.
+ Android도 같은 프레임에 fitCenter라 **양쪽이 같은 그림**이다. 전에 쓰던 PNG는 630x420(비율 1.5)에
+ 글자 둘레 여백이 구워져 있어 **보이는 로고는 171pt 폭**이었다 — 모션이 더 커 보일 수 있는데, 그건
+ 에셋이 가진 여백 차이이고 프레임을 바꿔서 맞출 일이 아니다(바꾸면 Android와 갈린다).
+ */
+private struct SplashMotion: View {
+    /// Android와 같은 프레임 — 위 주석의 비율 계산 참고.
+    private static let width: CGFloat = 210
+    private static let height: CGFloat = 140
+
+    var body: some View {
+        LottieView(animation: .named(RunvealBundleAsset.splashMotion.resource))
+            .playing(loopMode: .loop)
+            .frame(width: Self.width, height: Self.height)
+    }
 }
 
 /// 스플래시 — Android `SplashGraph` + `SplashScreen`에 해당한다.
@@ -41,10 +70,7 @@ struct SplashScreen: View {
 
     var body: some View {
         VStack(spacing: RunvealSpacing.space16) {
-            RunvealImages.splash
-                .resizable()
-                .scaledToFit()
-                .frame(width: 210, height: 140)
+            SplashMotion()
             Text(SplashStrings.tagline)
                 .runvealTextStyle(RunvealTheme.typography.heading2)
                 .foregroundStyle(RunvealTheme.colors.text.secondary)
