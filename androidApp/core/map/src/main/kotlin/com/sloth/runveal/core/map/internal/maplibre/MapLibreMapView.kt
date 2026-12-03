@@ -33,6 +33,7 @@ import com.sloth.runveal.core.map.MapState
 import com.sloth.runveal.core.map.SidoOverlayGeoJson
 import com.sloth.runveal.core.map.SigunguOverlayGeoJson
 import com.sloth.runveal.core.map.internal.glow.DongGlowProvider
+import com.sloth.runveal.designsystem.RunvealPalette
 import com.sloth.runveal.designsystem.component.map.RunvealMapMarker
 import com.sloth.runveal.designsystem.component.map.RunvealMapMarkerStyle
 import com.sloth.runveal.designsystem.theme.RunvealTheme
@@ -86,7 +87,8 @@ internal fun MapLibreMapView(
             dongLabelSecondary = colors.text.secondary.toArgb(),
             dongLabelTertiary = colors.text.tertiary.toArgb(),
             sigunguLabel = colors.text.secondary.toArgb(),
-            poiLabel = colors.text.tertiary.toArgb(),
+            // 텍스트 토큰에 없는 단계다 — 왜 팔레트를 직접 쓰는지는 [MapColors.poiLabel] 주석.
+            poiLabel = RunvealPalette.neutral600.toArgb(),
             poiLabelHalo = colors.bg.map.toArgb(),
             recommendedRouteAlt = colors.map.routeAlt.toArgb(),
             recommendedRouteSelectedGlow = colors.map.roadNewHalo.toArgb(),

@@ -185,61 +185,239 @@ object MapConfig {
     /** 새로 추가하는 이름 레이어의 상수 sortKey — [PLACE_LABEL_SPECS] 참고. */
     const val PLACE_LABEL_SORT_KEY: Double = 1000.0
 
+    /** [PlaceLabelSpec.minZoom]에 주는 "줌 제한 없음" — 0이면 레이어에 하한이 안 걸린다. */
+    private const val ALL_ZOOM: Double = 0.0
+
     /**
-     * 줌 단계별로 띄울 장소 이름([PlaceLabelSpec]). 단계 구분은 사용자 사양 그대로다 —
-     * 13부터 "넓게 봐도 위치를 잡는 최소한의 기준점", 15부터 "출발·도착지를 고를 때 쓰는
-     * 기준점", 16부터 "코스가 어디를 지나는지 읽을 때 쓰는 정보".
+     * 지도 위 라벨의 자간(em) — 시안이 "사용된 폰트 전체 자간 조정"으로 지정한 **-5%**다.
+     * 단위가 em이라 글자 크기가 섞인 라벨에서도 각 줄에 비례해 걸린다.
      *
-     * **값은 추측이 아니라 실제 타일을 디코딩해서 골랐다** — 서울 z14 타일 4장(시청·강남·잠실·
-     * 여의도)과 북한산 타일 1장의 `poi.subclass`/`class` 분포를 보고 정했다. 베이스 스타일
-     * (OpenFreeMap dark)에는 심볼 레이어가 `water_name`·`highway_name_*`·`place_*`뿐이어서
-     * **역·공원·산·강·도로명 전부 레이어를 직접 만들어야 한다**(타일에는 데이터가 있다).
+     * 자간은 공용 spec이 아니라 **플랫폼 레이어 코드에서 거는 값**이라, 양쪽이 각자 숫자를 적으면
+     * 조용히 갈린다. 그래서 상수를 여기 둔다.
      *
-     * 사양 중 **빠진 것 둘** — 타일에 데이터가 없다:
-     *  - **아파트 단지명**: `poi`에 apartment/residential 계열 `class`·`subclass`가 없고,
-     *    `building` 레이어에는 이름 필드 자체가 없다(`colour`/`render_height`만). `landuse`의
-     *    `residential`도 이름이 없다.
-     *  - **지하철 출입구 번호**: `poi`에 `subclass = "subway_entrance"`가 있긴 하지만(타일 4장에
-     *    240개) **이름이 있는 건 2개뿐**이다("독립문역 5번출구"처럼 번호가 `name`에 섞여 들어온다).
-     *    99%가 이름이 없어서 라벨로 띄울 게 없다.
+     * **쓰는 곳 — 안드로이드 동 라벨만 빠져 있다.**
+     * ```
+     * 장소 이름 (Android·iOS)   이 상수 (-0.05)
+     * 동 라벨 (iOS)             이 상수 (-0.05)
+     * 동 라벨 (Android)         -0.10  ← DongOverlayLayer.LABEL_LETTER_SPACING_EM_AOS
+     * ```
+     * 마지막 줄은 2026-12-03 사용자가 "동라벨 자간 -10퍼로 안드로이드만"이라고 해서 갈린 값이다.
+     * 한때 넷이 전부 이 상수였으니 **"같아 보이는데 왜 안 합쳤지"가 아니라 일부러 가른 것**이다.
      *
-     * `rank`는 쓰지 않는다 — 같은 `class` 안에서 범위가 들쭉날쭉해(`grocery` 4~794,
-     * `hospital` 1~391) "대형"을 가르지 못한다. 타일 안 정렬 순서지 중요도가 아니다. 그래서
-     * 대형마트·종합병원은 `subclass`로 가른다(`supermarket`/`department_store`/`mall`,
-     * `hospital`만 — `clinic` 제외).
+     * **시군구·시도 라벨에는 아직 안 걸려 있다**(= 엔진 기본값 0). 사용자가 장소 이름을 물어본
+     * 자리에 답한 값이라 거기까지 넓히지 않았다. "왜 얘만 다르냐"는 이 때문이다.
+     */
+    const val MAP_LABEL_LETTER_SPACING_EM: Double = -0.05
+
+    /**
+     * 띄울 장소 이름([PlaceLabelSpec]). **줌 구분이 없다 — 전부 모든 줌에서 띄운다**
+     * (2026-12-03 사용자 지시: "장소 이름(POI)를 그냥 줌 관계 없이 다 띄워줘").
+     *
+     * 분류는 사용자가 준 다섯 묶음 그대로다 — 이동 / 러닝 중 찾는 것 / 운동·여가 / 생활 편의 /
+     * 문화·기타. [PlaceLabelSpec.minZoom]은 필드를 남겨 두고 값만 0으로 뒀다(줌 단계를 되살릴 때
+     * 구조를 다시 만들지 않아도 되게).
+     *
+     * ## 레이어 수 = spec 수
+     * 양쪽 플랫폼 모두 spec 하나당 **심볼 레이어 하나**를 만들고, 레이어마다 매 프레임 충돌 판정이
+     * 돈다. 그래서 **항목별로 쪼개지 않고 묶음으로 넣는다** — 같은 `sourceLayer`·`field`·크기면
+     * `values`에 몰아넣는다. 항목 50개를 spec 50개로 풀면 레이어가 50개가 된다.
+     *
+     * ## `class`로 가르고, 꼭 필요할 때만 `subclass`
+     * `class` 하나가 우리가 원하는 항목들과 그대로 겹치는 경우가 대부분이다(`railway` =
+     * 지하철+기차역, `lodging` = 호텔+모텔+게스트하우스, `grocery` = 마트+백화점+시장). `class`로
+     * 가르면 **`subclass`가 비어 있는 피처도 잡힌다** — 실측에서 `pitch`는 61개 중 9개가,
+     * `place_of_worship`은 5개 중 4개가 `subclass` 없이 이름만 갖고 있었다.
+     *
+     * `subclass`가 필요한 건 **`class`가 원치 않는 것까지 끌고 오는 둘뿐**이라 한 레이어로 묶었다:
+     * `shop`(편의점·쇼핑몰만 — 옷·화장품·문구까지 2,000개가 딸려 온다), `office`(관공서만 — 회사·
+     * 로펌·보험까지 240개가 딸려 온다).
+     *
+     * ## 값은 추측이 아니라 타일 디코딩 결과다
+     * z14 타일 6장(서울시청·강남·잠실·여의도·북한산·아산)의 `poi` 19,104개를 `class`/`subclass`별로
+     * 세어서 골랐다. **이름이 있는 것만 라벨이 된다**(필터에 `has(name)`이 있다).
+     *
+     * ### 사용자 목록 중 띄울 수 없는 것 — 억지로 넣지 않았다
+     * **타일에 분류 자체가 없다**: 케이블카, 벤치, 캠핑장, 동물원, 묘지, 등대, 교도소.
+     *
+     * **분류는 있는데 이름이 없다**(라벨로 띄울 글자가 없다):
+     * ```
+     * 쓰레기통  waste_basket      0 / 49
+     * 출입구    subway_entrance   2 / 242   ("독립문역 5번출구"처럼 섞여 들어온 2개뿐)
+     * 식수대    drinking_water    4 / 42
+     * 화장실    toilets          12 / 117
+     * 수영장    swimming_pool     0 / 4     (`swimming` 1개만 이름이 있다)
+     * ```
+     * 뒤 넷은 **그래도 넣어 뒀다** — 수가 적어 레이어를 늘리지 않고 기존 묶음에 얹히고, 이름이 붙은
+     * 몇 개는 실제로 쓸모가 있어서다. `waste_basket`·`recycling`은 0개라 뺐다.
+     *
+     * **거의 없는 것**: 항구는 `ferry_terminal` 4개(이름 2개)가 전부다. `harbour`/`port` 분류가 없다.
+     *
+     * ### 뺀 것 — 음식점과 미용실
+     * 2026-12-03 사용자: "음식점 헤어샵은 빼줄래?" **이 둘이 전체의 63%였다**(음식점 5,823 +
+     * 미용실 3,415). 둘 다 `class`에 같은 이름 `subclass` 하나만 들어 있어서 — `restaurant`에는
+     * `restaurant`만, `hairdresser`에는 `hairdresser`만 — **값 두 개를 빼는 것으로 끝났다.**
+     * 패스트푸드·술집·베이커리·카페는 전부 **별도 `class`**(`fast_food`/`bar`/`beer`/`bakery`/
+     * `cafe`)라 같이 빠지지 않는다. `subclass`로 가를 일이 없었으니 빈 `subclass` 손실도 없다.
+     *
+     * ## 대가 — 축소하면 화면이 글자로 덮인다
+     * 타일 한 장(z14)에 들어가는 **이름 있는** 라벨 수다(음식점·미용실을 뺀 뒤).
+     * ```
+     *            뺀 뒤    (뺀 전)
+     * 서울시청    2,613    5,489
+     * 강남        1,131    5,126
+     * 잠실          681    1,723
+     * 여의도        638    1,931
+     * 아산          371      403   ← 8%만 줄었다. 지방은 애초에 음식점·미용실 데이터가 적다
+     * 북한산         35       35
+     * ```
+     * **지역 편차가 크게 남는다** — 서울 도심은 여전히 아산의 7배다. 더 줄여야 하면 다음 후보는
+     * 편의점(672)·버스정류장(822)·카페(780)인데, 전부 사용자가 명시로 넣으라고 한 항목이라
+     * **보고 판단할 몫이다.** 줌 단계를 되살리려면 `minZoom`에 값을 다시 넣으면 된다.
+     *
+     * **동 라벨과의 충돌은 미검증이다.** [PLACE_LABEL_SORT_KEY]와 레이어 순서로 우리 라벨이
+     * 이기게 해 뒀지만(자세한 건 `PlaceLabelLayers` 주석), 하한이 0이 되면서 시도·시군구 뷰에서도
+     * POI가 깔린다 — **축소 상태를 기기에서 꼭 봐야 한다.**
      *
      * 이름은 `name`을 그대로 쓴다. 국내 POI는 `name`이 한국어라 맞게 나오고(실측), `name:ko`는
      * 보유율이 15%뿐이라 오히려 비어 보인다. **기본 이름이 한국어가 아닌 POI는 영어로 나온다** —
      * 식으로 조립해 보정하지 않는다(SDK 버전마다 함수 이름이 달라 깨지기 쉽다).
+     *
+     * `rank`는 쓰지 않는다 — 같은 `class` 안에서 범위가 들쭉날쭉해(`grocery` 4~794,
+     * `hospital` 1~391) "대형"을 가르지 못한다. 타일 안 정렬 순서지 중요도가 아니다.
      */
     val PLACE_LABEL_SPECS: List<PlaceLabelSpec> = listOf(
-        // ── 1단계: 줌 13~ (동 단위 화면부터). 동 이름·탐험률이 주인공인 구간이라 **정말 최소한**만.
+        // -- 이동 -- 지하철·기차역, 버스터미널·정류장, 출입구, 주차장, 주유소, 전기차 충전소, 항구.
+        // 길을 잡는 기준점이라 한 단계 크게 띄운다.
         PlaceLabelSpec(
-            layerId = "runveal-label-transit",
-            minZoom = 13.0,
+            layerId = "runveal-poi-transit",
+            minZoom = ALL_ZOOM,
             sourceLayer = "poi",
-            field = "subclass",
-            // 지하철역(`subway`)과 기차역(`station`). 버스 정류장은 2·3단계에도 넣지 않는다 —
-            // 타일 4장에 713개라 화면이 글자로 덮인다.
-            values = listOf("station", "subway"),
+            field = "class",
+            values = listOf(
+                "railway", // 지하철(subway) + 기차역(station)
+                "bus", // 정류장(bus_stop 822개) + 터미널(bus_station)
+                "parking", // 395개 중 이름은 41개 — 이름 있는 것만 뜬다
+                "fuel", // 주유소 + 전기차 충전소(charging_station)
+                "ferry_terminal", // 항구에 해당하는 유일한 분류
+                "entrance", "gate", // 출입구 — 이름이 거의 없어 실제로는 몇 개 안 뜬다
+            ),
             textSizeSp = 10.0,
             alongLine = false,
         ),
+        // -- 러닝 중 찾는 것 -- 화장실, 식수대, 쉼터, 카페, 약국, 병원, 마트.
+        // 편의점은 `shop` subclass라 아래 subclass 묶음에 있다.
+        PlaceLabelSpec(
+            layerId = "runveal-poi-running",
+            minZoom = ALL_ZOOM,
+            sourceLayer = "poi",
+            field = "class",
+            values = listOf(
+                "toilets", "drinking_water", "shelter",
+                "cafe",
+                "pharmacy",
+                "hospital", "doctors", "dentist", // 종합병원 + 의원 + 치과
+                "grocery", // 마트(supermarket) + 백화점 + 시장(marketplace)
+            ),
+            textSizeSp = 9.0,
+            alongLine = false,
+        ),
+        // -- 운동·여가 -- 운동장·경기장, 수영장, 골프장, 놀이터, 공원, 관광명소.
+        PlaceLabelSpec(
+            layerId = "runveal-poi-sports",
+            minZoom = ALL_ZOOM,
+            sourceLayer = "poi",
+            field = "class",
+            values = listOf(
+                "stadium", "sports_centre", "pitch", // pitch는 축구장·테니스장 등 — subclass가 빈 것도 있다
+                "swimming", "swimming_pool", "ice_rink",
+                "golf",
+                "playground", "dog_park",
+                "park", "garden", // 동네 공원 — `park` 소스 레이어의 국립공원과 별개다(아래)
+                "attraction", "theme_park", "aquarium", // 관광명소 + 전망대(viewpoint)
+            ),
+            textSizeSp = 9.0,
+            alongLine = false,
+        ),
+        // -- 생활 편의 -- 은행·ATM, 우체국, 도서관, 학교·대학, 시청·관공서, 경찰서, 소방서,
+        // 세탁소, 패스트푸드, 술집, 베이커리, 숙박.
+        PlaceLabelSpec(
+            layerId = "runveal-poi-daily",
+            minZoom = ALL_ZOOM,
+            sourceLayer = "poi",
+            field = "class",
+            values = listOf(
+                "bank", "atm",
+                "post", // 우체국(post_office) — 우체통(post_box)은 이름이 없어 안 뜬다
+                "library", // 도서관 + 서점(books) — 가르려면 subclass가 필요한데 서점도 기준점이라 둔다
+                "school", "college", // 학교 + 유치원 / 대학 + 전문대
+                "town_hall", // 시청·주민센터(townhall) + 주민회관 + 법원
+                "police", "fire_station",
+                "laundry",
+                // 음식점(`restaurant`)과 미용실(`hairdresser`)은 **일부러 뺐다** — 위 KDoc의 "뺀 것" 참고.
+                "fast_food", "bakery",
+                "bar", "beer", // 술집(bar·nightclub) + 펍
+                "lodging", // 호텔·모텔·게스트하우스·호스텔
+            ),
+            textSizeSp = 9.0,
+            alongLine = false,
+        ),
+        // -- 문화·기타 -- 미술관, 공연장, 성·유적, 기념물, 종교시설, 안내소, 동물병원.
+        PlaceLabelSpec(
+            layerId = "runveal-poi-culture",
+            minZoom = ALL_ZOOM,
+            sourceLayer = "poi",
+            field = "class",
+            values = listOf(
+                "art_gallery", "museum", // 갤러리·아트센터·작품 + 박물관
+                "theatre", "cinema",
+                "castle", "monument", // 성·유적(ruins) + 기념물
+                "place_of_worship", // 교회·사찰·향교 — subclass가 빈 것도 있어 class로 가른다
+                "information", // 관광안내소 + 이정표(guidepost 193개) + 안내판
+                "veterinary",
+            ),
+            textSizeSp = 9.0,
+            alongLine = false,
+        ),
+        // -- `subclass`로만 가를 수 있는 것 -- `class`로 가르면 원치 않는 게 딸려 온다.
+        PlaceLabelSpec(
+            layerId = "runveal-poi-subclass",
+            minZoom = ALL_ZOOM,
+            sourceLayer = "poi",
+            field = "subclass",
+            values = listOf(
+                // 편의점·쇼핑몰. `class = shop`으로 가르면 옷·화장품·문구·안경까지 2,000개가 온다.
+                "convenience", "mall",
+                // 관공서. `class = office`로 가르면 회사·로펌·보험·부동산까지 240개가 온다.
+                "government",
+            ),
+            textSizeSp = 9.0,
+            alongLine = false,
+        ),
+        // -- poi 말고 다른 소스 레이어 -- 공원·유적·강·하천·산·도로명. 사용자 목록 밖이지만 이미
+        // 있던 기능이라 유지하고, 줌 하한만 함께 없앤다.
         PlaceLabelSpec(
             layerId = "runveal-label-park",
-            minZoom = 13.0,
+            minZoom = ALL_ZOOM,
             sourceLayer = "park",
             field = "class",
-            // "큰 공원"을 가를 수 있는 건 국립공원뿐이다 — 도심 대형공원(여의도공원 등)은
-            // `poi.class = park`에만 있고 거기엔 동네 쌈지공원까지 섞여 있어(타일 4장 183개)
-            // 크기로 가를 필드가 없다.
+            // 국립공원. 도심 대형공원은 `poi.class = park`에만 있다(위 운동·여가 묶음).
             values = listOf("national_park"),
             textSizeSp = 10.0,
             alongLine = false,
         ),
         PlaceLabelSpec(
+            layerId = "runveal-label-historic",
+            minZoom = ALL_ZOOM,
+            sourceLayer = "park",
+            field = "class",
+            // `park` 레이어의 유적(보신각·경교장 등) — 국립공원과 같은 레이어에 섞여 있다.
+            values = listOf("historic"),
+            textSizeSp = 9.0,
+            alongLine = false,
+        ),
+        PlaceLabelSpec(
             layerId = "runveal-label-river",
-            minZoom = 13.0,
+            minZoom = ALL_ZOOM,
             sourceLayer = "waterway",
             field = "class",
             values = listOf("river"),
@@ -247,40 +425,27 @@ object MapConfig {
             alongLine = true,
         ),
         PlaceLabelSpec(
+            layerId = "runveal-label-stream",
+            minZoom = ALL_ZOOM,
+            sourceLayer = "waterway",
+            field = "class",
+            // 작은 하천. `drain`·`ditch`는 이름이 거의 없어 뺀다.
+            values = listOf("stream", "canal"),
+            textSizeSp = 9.0,
+            alongLine = true,
+        ),
+        PlaceLabelSpec(
             layerId = "runveal-label-peak",
-            minZoom = 13.0,
+            minZoom = ALL_ZOOM,
             sourceLayer = "mountain_peak",
             field = "class",
             values = listOf("peak"),
             textSizeSp = 10.0,
             alongLine = false,
         ),
-        // ── 2단계: 줌 15~ (출발·도착지를 고를 때 쓰는 기준점).
-        PlaceLabelSpec(
-            layerId = "runveal-label-civic",
-            minZoom = 15.0,
-            sourceLayer = "poi",
-            field = "subclass",
-            values = listOf(
-                // 학교·대학 — 유치원(`kindergarten`)은 기준점이 못 되어 뺀다.
-                "school", "university", "college",
-                // 버스터미널 — 정류장(`bus_stop`)과 다른 값이다.
-                "bus_station",
-                // 구청·주민센터 같은 관공서.
-                "government", "townhall", "community_centre",
-                // 도서관 — `books`는 서점이라 뺀다.
-                "library",
-                // 대형마트.
-                "supermarket", "department_store", "mall",
-                // 종합병원 — `clinic`(동네 의원)은 뺀다.
-                "hospital",
-            ),
-            textSizeSp = 9.0,
-            alongLine = false,
-        ),
         PlaceLabelSpec(
             layerId = "runveal-label-road",
-            minZoom = 15.0,
+            minZoom = ALL_ZOOM,
             sourceLayer = "transportation_name",
             field = "class",
             // "큰길"만. 스타일의 `highway_name_other`를 다시 켜면 `minor`·`service`·`path`까지
@@ -289,50 +454,6 @@ object MapConfig {
             textSizeSp = 9.0,
             alongLine = true,
         ),
-        // ── 3단계: 줌 16~ (코스가 어디를 지나는지 읽는 구간).
-        PlaceLabelSpec(
-            layerId = "runveal-label-leisure",
-            minZoom = 16.0,
-            sourceLayer = "poi",
-            field = "subclass",
-            values = listOf(
-                // 운동장·경기장.
-                "stadium", "sports_centre", "pitch",
-                // 수영장.
-                "swimming_pool", "swimming",
-                // 관광명소.
-                "attraction", "viewpoint", "theme_park", "aquarium",
-                // 미술관·공연장 — `art`·`artwork`는 작품 하나라 뺀다.
-                "gallery", "arts_centre", "museum", "theatre", "cinema",
-                // 성·유적.
-                "castle", "ruins", "monument",
-                // 종교시설 — "큰"을 가를 필드가 없어 전부 넣는다(타일 4장에 94개로 많지 않다).
-                "christian", "buddhist", "confucian",
-            ),
-            textSizeSp = 9.0,
-            alongLine = false,
-        ),
-        PlaceLabelSpec(
-            layerId = "runveal-label-historic",
-            minZoom = 16.0,
-            sourceLayer = "park",
-            field = "class",
-            // `park` 레이어의 유적(보신각·경교장 등) — 1단계 국립공원과 같은 레이어에 섞여 있다.
-            values = listOf("historic"),
-            textSizeSp = 9.0,
-            alongLine = false,
-        ),
-        PlaceLabelSpec(
-            layerId = "runveal-label-stream",
-            minZoom = 16.0,
-            sourceLayer = "waterway",
-            field = "class",
-            // 작은 하천. `drain`·`ditch`는 이름이 거의 없어 뺀다(타일 4장에 5개 전부 무명).
-            values = listOf("stream", "canal"),
-            textSizeSp = 9.0,
-            alongLine = true,
-        ),
-        // ── 4단계(줌 17~, 지하철 출입구 번호)는 데이터가 없어 넣지 못했다 — 위 KDoc 참고.
     )
 
     /** 기본 스타일의 vector 소스 ID. [LAYER_BASE_LANDCOVER_GRASS]처럼 새 레이어를 추가할 때 필요하다. */
