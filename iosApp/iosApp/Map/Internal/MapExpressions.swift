@@ -122,7 +122,13 @@ enum MapExpressions {
                 section("labelName", scaleKey: "scaleName", color: colors.dongLabelPrimary),
                 section("labelNum", scaleKey: "scaleNum", color: colors.dongLabelPrimary),
                 section("labelUnit", scaleKey: "scaleUnit", color: colors.dongLabelPrimary),
+                // **꼬리표 양쪽의 투명 글자** — 그 줄의 최대 섹션 크기를 올려 줄 간격을 벌린다.
+                // 같은 속성(`labelPad`)으로 섹션을 둘 만들어 **좌우 대칭**을 지킨다(한쪽만 넣으면
+                // 가운데 정렬이 그만큼 틀어진다). 색이 투명이고 동 라벨에는 halo가 없어 자국이
+                // 남지 않는다 — 근거는 Kotlin `TAG_PAD_SCALE` KDoc.
+                section("labelPad", scaleKey: "scalePad", color: .clear),
                 section("labelTag", scale: 1, color: colors.dongLabelTertiary),
+                section("labelPad", scaleKey: "scalePad", color: .clear),
             ]
         )
     }

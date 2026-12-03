@@ -262,6 +262,23 @@ private const val MAIN_LABEL_UNIT_SIZE = 16.0
  */
 private const val NORMAL_LABEL_NUM_SIZE = 14.0
 
+/**
+ * 꼬리표 줄에 **보이지 않게 끼우는 글자의 배수** — 기준 크기 11에 곱해 16.5pt가 된다.
+ *
+ * **왜 이런 게 필요한가**: 줄 간격은 `textLineHeight × 그 줄에서 가장 큰 섹션 크기`로 벌어진다.
+ * 꼬리표 줄은 11pt뿐이어서 32·28pt 숫자 줄 아래에 붙으면 **유독 좁다.** 간격을 늘리는 다른 수단은
+ * 전부 막혔다:
+ * - **줄바꿈 세그먼트에 배율을 거는 길은 안 먹는다** — 셰이퍼가 줄을 나눌 때 줄바꿈 문자를 버려서
+ *   어느 줄의 최대 크기에도 안 들어간다(Android 실측 판정: 배율을 걸어도 간격이 "배율 빠진 모델"
+ *   값으로 나왔다). **공백 문자도 trim 위험이 같다.**
+ * - **행간을 1 미만으로 내리는 길도 막혔다** — 0.47에서 줄이 무너져 꼬리표가 숫자 위로 포개졌다.
+ *
+ * 그래서 **폭이 좁은 글자(`l`)를 투명하게** 꼬리표 **양쪽에 대칭으로** 넣어 그 줄의 최대 크기만
+ * 올린다. 대칭이어야 가운데 정렬이 틀어지지 않는다. 동 라벨 레이어에는 halo가 없어서(테두리를
+ * 주지 않는다) **투명 글자가 자국을 남기지 않는다** — halo를 넣게 되면 이 수단부터 깨진다.
+ */
+private const val TAG_PAD_SCALE = 1.5
+
 object IosDongOverlayBuilder {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -511,15 +528,21 @@ object IosDongOverlayBuilder {
                 // 틀린 서술이었다). 줄바꿈까지 여기 넣어 둬서 Swift는 문자열을 만지지 않는다.
                 put("labelName", name + "\n")
                 put("labelNum", percent.toString())
-                put("labelUnit", "%")
+                // **줄바꿈이 여기 붙어 있다** — 꼬리표 줄 왼쪽에 투명 글자가 먼저 와야 해서,
+                // 줄바꿈을 꼬리표 섹션에서 `%` 끝으로 옮겼다. 셰이퍼가 줄바꿈 문자를 버리므로
+                // 어느 섹션이 들고 있든 결과는 같다(Android 실측).
+                put("labelUnit", if (main) "%" + "\n" else "%")
                 // 세 번째 줄 — **색이 본문과 달라서**(`text/tertiary`) 같은 문자열에 못 섞는다.
                 // Swift가 이 속성을 **별도 섹션**으로 받아 색만 다르게 그린다
-                // (`MapExpressions.dongLabelText`). 줄바꿈까지 여기 넣어 둬서 Swift는 문자열을
-                // 만지지 않는다 — 메인 라벨이 아니면 **빈 문자열**이라 섹션에 글자가 없다.
+                // (`MapExpressions.dongLabelText`). 메인 라벨이 아니면 **빈 문자열**이라 섹션에
+                // 글자가 없다 — 줄바꿈은 위 `labelUnit`이 들고 있다.
                 //
                 // 문구는 **[IosDongLabelText]** 한 곳에 있다 — 홈 패널 꼬리표도 그걸 읽어서,
                 // 지도와 패널이 같은 동을 같은 이름으로 부른다.
-                put("labelTag", if (main) "\n" + mainTag else "")
+                put("labelTag", if (main) mainTag else "")
+                // 꼬리표 줄 간격을 벌리는 **투명 글자** — 양쪽에 같은 값이 들어간다
+                // (Swift가 이 속성으로 섹션을 둘 만든다, [TAG_PAD_SCALE] 참고).
+                put("labelPad", if (main) "l" else "")
                 // **섹션별 글자 크기 배수.** 레이어 기본 크기([BASE_LABEL_SIZE])에 곱해진다 —
                 // Android 라벨 레이어도 기본이 11이라 같은 배수가 양쪽에서 같은 결과를 낸다.
                 //
@@ -538,6 +561,7 @@ object IosDongOverlayBuilder {
                     if (main) MAIN_LABEL_NUM_SIZE / BASE_LABEL_SIZE else NORMAL_LABEL_NUM_SIZE / BASE_LABEL_SIZE,
                 )
                 put("scaleUnit", if (main) MAIN_LABEL_UNIT_SIZE / BASE_LABEL_SIZE else 1.0)
+                put("scalePad", if (main) TAG_PAD_SCALE else 1.0)
             }
         }
         return featureCollection(features)
