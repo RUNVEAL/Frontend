@@ -24,6 +24,24 @@ enum RunvealBundleAsset {
     static let koreaSigunguGeoJson = Name("korea_sigungu", "geojson")
     /// 경계 GeoJSON 전국 시도 — Android `dong/korea_sido.geojson`.
     static let koreaSidoGeoJson = Name("korea_sido", "geojson")
+    /// 튜토리얼 전용 행정동 경계 — 성수동 주변 12개 동만 잘라 둔 것. Android
+    /// `core/map/assets/dong/tutorial_dong.geojson`.
+    ///
+    /// **튜토리얼은 서버를 한 번도 타지 않는다.** 첫 실행 직후에 뜨는 화면이라 경계를 서버에서
+    /// 받게 두면 네트워크가 나쁠 때 **말풍선만 뜬 검은 사각형**이 된다. 그래서 경계도 탐험률도
+    /// 이 파일 하나로 만든다 — 행정동 코드가 서버 스냅샷과 일부 달라도 상관없다(대조하지 않는다).
+    ///
+    /// 번들이 평평해서 `dong/` 접두어가 없다.
+    static let tutorialDongGeoJson = Name("tutorial_dong", "geojson")
+    /// 튜토리얼 TU_03·TU_04가 지도에 깔아 두는 추천 코스 A·B·C — 셋 다 닫힌 `LineString`이다.
+    /// Android `core/map/assets/dong/tutorial_course.geojson`.
+    ///
+    /// **코스 A는 2026-12-01에 새 선으로 바뀌었다** — 324점, 5,115m, 점 간격 평균 16m다.
+    /// 전에는 OpenFreeMap z14 타일의 `transportation` 레이어에서 달릴 수 있는 class만 뽑아 만든
+    /// 루프였는데, 점 간격이 평균 38m라 지도를 크게 보면 선이 도로를 벗어나는 게 보였다 —
+    /// 사용자가 도로에 스냅된 GPX를 받아 왔다. B·C는 그대로다(5,203m / 5,219m) — 선택되지 않는
+    /// 배경 선이라 사용자가 감수하기로 했다.
+    static let tutorialCourseGeoJson = Name("tutorial_course", "geojson")
     /// 시도 → 시군구 → 행정동 계층 — Android `dong/korea_region_hierarchy.json`.
     static let koreaRegionHierarchy = Name("korea_region_hierarchy", "json")
     /// 공용 로딩 모션 — Android `res/raw/runveal_loading_common.json`.

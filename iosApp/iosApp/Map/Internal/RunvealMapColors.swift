@@ -13,10 +13,19 @@ struct RunvealMapColors {
     /// 그 이름 글자 테두리 — 도로 위에 겹쳐도 읽히게 배경색으로 두른다.
     let poiLabelHalo: UIColor
     let dongLabelSecondary: UIColor
+    /// 동 라벨 세 번째 줄("내 동네"). 이름·퍼센트보다 두 단계 연하다.
+    ///
+    /// 값은 `poiLabel`과 같은 `text/tertiary`지만 **이름을 따로 둔다** — 장소 이름 색을 조정할 때
+    /// 꼬리표가 따라 움직이면 안 된다. Android도 같은 이름(`dongLabelTertiary`)으로 넣었다.
+    let dongLabelTertiary: UIColor
     let sigunguLabel: UIColor
     let recommendedRouteAlt: UIColor
     let recommendedRouteSelectedGlow: UIColor
     let recommendedRouteSelected: UIColor
+    /// 선택된 코스 중 **이미 달려본 구간**(흰색). 값은 `liveRunOld`와 같은 `map/road-today`지만
+    /// **이름을 따로 둔다** — 러닝 중 화면 색을 조정할 때 코스 화면이 따라 움직이면 안 된다
+    /// (`dongLabelTertiary`와 같은 이유).
+    let recommendedRouteExplored: UIColor
     let courseGuide: UIColor
     /// 러닝 중 실시간 선 — 이미 가본 구간(흰색, glow 없음).
     let liveRunOld: UIColor
@@ -36,10 +45,12 @@ struct RunvealMapColors {
         poiLabel = UIColor(colors.text.tertiary)
         poiLabelHalo = UIColor(colors.bg.map)
         dongLabelSecondary = UIColor(colors.text.secondary)
+        dongLabelTertiary = UIColor(colors.text.tertiary)
         sigunguLabel = UIColor(colors.text.secondary)
         recommendedRouteAlt = UIColor(colors.map.routeAlt)
         recommendedRouteSelectedGlow = UIColor(colors.map.roadNewHalo)
         recommendedRouteSelected = UIColor(colors.map.roadNew)
+        recommendedRouteExplored = UIColor(colors.map.roadToday)
         courseGuide = UIColor(colors.text.primary)
         liveRunOld = UIColor(colors.map.roadToday)
         liveRunNew = UIColor(colors.map.roadNew)

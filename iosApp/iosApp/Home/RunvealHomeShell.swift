@@ -4,9 +4,61 @@ import SwiftUI
 /// 홈 화면 — Map Shell. 지도([RunvealMap])는 여기서 하나만 그리고, 탭 화면과 지도 위 흐름(홈 지도,
 /// 코스 추천, 러닝 기록/결과)은 전부 이 아래에서 조립한다. 탭바 노출 규칙도 여기 한 곳에만 둔다.
 /// Android `HomeScreen`에 해당한다.
+/**
+ 떠 있는 탭바가 차지하는 자리 — **탭바 위에 무언가를 띄우는 화면이 전부 여기서 값을 받는다.**
+
+ 탭바는 세이프에어리어 **안쪽** 맨 아래에 서고, 자기 컨테이너에 위아래 [verticalMargin]씩을 두고
+ 있다(`RunvealHomeShell.bottomBar`). 그래서 세이프에어리어 아래 끝을 0으로 보면 **보이는 위
+ 모서리가 `sizeTabBar + verticalMargin` = 64**에 있다.
+
+ 화면들이 손으로 더하다 **셋이 제각각이 됐다**(토스트 `+8`, 목록 `+24`, 지도 액션 줄 `+32`) — 같은
+ "탭바 위" 뜻인데 실제 간격은 0·16·24였고, 토스트는 간격이 0이라 탭바에 붙어 보였다(2026-12-01
+ 사용자 지적). 이제 **원하는 빈 간격을 그대로 적는다**: [contentBottomPadding].
+ */
+enum RunvealTabBarLayout {
+    /// 탭바 컨테이너의 위아래 여백 — 셸이 실제로 주는 값과 **같은 상수를 쓴다**(따로 적으면 어긋난다).
+    static let verticalMargin: CGFloat = RunvealSpacing.space8
+
+
+    /**
+     탭바의 **보이는 위 모서리**에서 [gap]만큼 빈 간격을 두는 하단 패딩.
+
+     세이프에어리어 기준이라 기기별 홈 인디케이터 높이는 따로 더하지 않는다 — 탭바도 콘텐츠도
+     같은 세이프에어리어 안에 있다.
+     */
+    static func contentBottomPadding(gap: CGFloat) -> CGFloat {
+        RunvealLayout.sizeTabBar + verticalMargin + gap
+    }
+}
+
 struct RunvealHomeShell: View {
+    /**
+     MY 탭의 "튜토리얼 다시 보기" — **앱 최상위 라우트를 튜토리얼로 갈아 끼운다.**
+
+     셸이 자기 안에서 처리할 수 없어서 **인자로 받는다.** 앱 최상위 내비게이터
+     (`RunvealAppNavigator`)를 환경에 흘리면 한 줄로 끝나지만, 그러면 "누가 어느 층을 갈아 끼울 수
+     있는가"가 코드에서 안 보인다 — 이 저장소는 각 층이 자기 내비게이터만 들고 **명시적으로
+     내려 주는** 쪽을 택해 왔다(`MyScreen.onTermsItemClick`·`TutorialScreen.onFinished`가 그 모양).
+     MY가 루트를 통째로 바꾼다는 사실이 인자로 드러나는 게 이 경우엔 특히 낫다.
+
+     ⚠ **튜토리얼이 끝나면 홈 셸이 새로 만들어진다.** 루트가 `.home`으로 다시 갈리면서 이 뷰가
+     새 인스턴스가 되고, 그러면 `MLNMapView`도 새로 서서 첫 전체 렌더 비용(Android 실측 480~940ms)
+     이 한 번 든다 — "튜토리얼 다시 보기 뒤 홈이 잠깐 빈다"의 원인이 이것이다. 드물게 누르는
+     메뉴라 감수한다(2026-12-01 결정). 동 오버레이는 홀더에 캐시돼 있어 다시 만들지 않는다.
+     끝낸 뒤 MY 탭으로 돌려보내는 선택지는 **양쪽을 같게 두려고 지금 하지 않는다.**
+     */
+    let onReplayTutorial: () -> Void
+
     /// 홈 하단 패널이 탭바를 바깥에서 6만큼 감싼다(너비 = 탭바 + 좌우 6).
     private static let panelInnerInset: CGFloat = 6
+
+    /// 하단 패널 상자의 좌우 여백 — **화면 마진(16)의 예외로, 시안이 10을 정해 뒀다.**
+    ///
+    /// 패널이 탭바를 좌우 [panelInnerInset](6)씩 감싸는 구조라, **10이어야 그 안의 탭바가 다른
+    /// 탭의 단독 탭바와 같은 16에 선다**(10 + 6 = 16). 임의로 고른 값이 아니라 그 역산값이다 —
+    /// 16으로 되돌리면 배너가 떴다 사라질 때 탭바가 좌우로 6씩 움직인다.
+    /// Android `HOME_PANEL_SIDE_MARGIN`과 같은 값이다.
+    private static let panelSideMargin: CGFloat = RunvealLayout.marginScreen - panelInnerInset
 
     /// 토스트가 떠 있는 시간 — 디자인시스템 토스트 주석의 "3초"를 그대로 따른다.
 
@@ -24,9 +76,6 @@ struct RunvealHomeShell: View {
 
     /// 서버에서 동 이름을 못 받았는지 — 조회는 홈 지도 오버레이가 하고 그 결과만 올려 준다.
     @State private var isDongLoadFailed = false
-
-    /// 줌아웃 요약 카드가 그릴 값 — 같은 이유로 오버레이가 올려 준다.
-    @State private var dongSummary: DongSummary?
 
     /// 앱을 열고 지도를 한 번만 맞췄는지.
     @State private var didInitialFocus = false
@@ -89,16 +138,24 @@ struct RunvealHomeShell: View {
         !permissionState.isGranted || !permissionState.isLocationServicesEnabled
     }
 
-    /// 지도를 깔고 그 위에 올라가는 코스 흐름 — 추천(만들기·결과·상세)과 "내 코스"에서 들어가는
-    /// 코스 상세. 어느 쪽이든 동 경계·라벨을 걷어 코스에만 집중하게 한다(Android와 같은 규칙).
-    private var isCourseRecommendFlow: Bool {
-        switch navigator.currentOverlay {
-        case .courseRecommend, .courseRecommendResult, .courseDetail, .savedCourseDetail:
-            return true
-        default:
-            return false
-        }
-    }
+    /**
+     지도 위에 **다른 흐름이 올라가 있는지** — 코스 만들기·추천 결과·코스 상세·러닝 기록·러닝 결과.
+
+     그 동안 **홈 지도 UI는 하나도 보이지 않는다**(2026-12-02 사용자 지시): 가본 길(금색+글로우),
+     동·시군구·시도 경계선, 탐험률 빛, 동 이름·퍼센트 라벨. 과거 적립과 그 화면의 주인공이 같은
+     금색 계열이라 구분이 안 되고, 러닝 중 시안 범례도 `추천 코스 / 오늘 달린 길 / 새로 탐험한 길`
+     셋뿐이다.
+
+     **가본 길과 동 오버레이가 이 조건 하나를 같이 본다** — 전에는 가본 길이 홈 토글만, 동 오버레이가
+     코스 흐름만 보고 있어서 한쪽만 새는 일이 생겼다(Android도 이번에 같은 모양으로 모았다).
+
+     ⚠ **상태(`isRecordingOrPaused`)가 아니라 화면(라우트)으로 가린다.** 데이터 모델은 이미 러닝
+     상태로 둘 다 비우는데(`HomeMapDataModel.startLiveRunLoop`·`visibleOverlay`), 그 상태는 **기록
+     화면에 들어온 뒤에 켜진다** — 들어가서 아직 시작하지 않은 동안에는 과거 적립이 그대로 깔려
+     있었다(사용자가 "러닝을 시작하면 지나갔던 길이 보인다"고 한 그 장면). 라우트는 화면이 올라오는
+     순간 바뀌므로 그 틈이 없다.
+     */
+    private var isFlowOverMap: Bool { navigator.isOverlayFlowActive }
 
     /// 지도 위 흐름(코스 추천~상세, 러닝 기록, 러닝 결과)에 들어가 있을 때만 탭바를 완전히 숨긴다.
     private var showTabBar: Bool { !navigator.isOverlayFlowActive }
@@ -116,10 +173,33 @@ struct RunvealHomeShell: View {
         ZStack {
             RunvealMap(
                 state: mapState,
-                overlay: mapData.visibleOverlay(hideRegionOverlays: isCourseRecommendFlow)
+                // 동·시군구·시도 경계는 홈 토글이 "동네 단위"일 때만 — 코스 추천 흐름에서는 그대로 숨긴다.
+                overlay: mapData.visibleOverlay(
+                    hideRegionOverlays: isFlowOverMap || mapState.homeMapScale == .road
+                )
             )
             .ignoresSafeArea()
-            .runvealMapLayers(mapState, mapData.layers)
+            // 누적 "가본 길"은 반대로 "길 단위"일 때만 — 둘 중 하나만 보이는 게 토글의 뜻이다.
+            //
+            // **지도 위 흐름에서는 아예 숨긴다**(2026-12-02 사용자 요청): 코스 만들기·추천 결과·코스
+            // 상세·러닝 중. 과거 적립과 그 화면의 주인공(추천 코스 금색, "오늘 달린 길")이 **같은
+            // 금색 계열**이라 구분이 안 되고, 러닝 중 시안 범례도 `추천 코스 / 오늘 달린 길 /
+            // 새로 탐험한 길` 셋뿐이다(과거 적립 자리가 없다).
+            //
+            // **여기 한 자리에서 막는다.** 이 레이어를 올리는 건 셸뿐이고(`HomeMapDataModel`),
+            // 지도 위 흐름 화면들은 셸이 사라지지 않은 채 그 위에 올라오므로 `.runvealMapLayers`의
+            // 정리가 돌지 않는다 — 화면마다 따로 지우면 지도 위 화면이 하나 늘 때 또 샌다.
+            // 조건은 위 오버레이와 **같은 [isFlowOverMap]** 이다(그쪽에 근거 적어 뒀다).
+            //
+            // 숨기는 방식은 **레이어를 내리는 게 아니라 소스를 비우는 것**이다
+            // (`HomeMapDataModel.visibleLayers`) — 레이어를 오가며 추가·삭제하면 스타일이 흔들린다.
+            //
+            // 튜토리얼은 **영향을 받지 않는다** — `TutorialScreen`은 셸의 형제이고(`RunvealRootView`)
+            // 자기 지도를 쓰며, 어느 무대도 `sourceVisitedRoad`를 올리지 않는다.
+            .runvealMapLayers(
+                mapState,
+                mapData.visibleLayers(hideVisitedRoad: mapState.homeMapScale == .dong || isFlowOverMap)
+            )
 
             content
 
@@ -192,7 +272,6 @@ struct RunvealHomeShell: View {
                 onCreateCourseClick: { navigator.push(.courseRecommend) },
                 onRunStartClick: { requireLocationForRun { navigator.push(.recording) } },
                 onDongLoadFailedChange: { isDongLoadFailed = $0 },
-                onSummaryChange: { dongSummary = $0 },
                 retryToken: serverDataRetryToken
             )
         case .course:
@@ -213,7 +292,8 @@ struct RunvealHomeShell: View {
         case .my:
             MyScreen(
                 permissionState: permissionState,
-                onTermsItemClick: { item in navigator.push(.termsDetail(item: item)) }
+                onTermsItemClick: { item in navigator.push(.termsDetail(item: item)) },
+                onReplayTutorial: onReplayTutorial
             )
         }
     }
@@ -267,7 +347,13 @@ struct RunvealHomeShell: View {
                 onDiscarded: { navigator.popToTab() }
             )
         case .result:
-            ResultScreen(onClose: { navigator.popToTab() })
+            // **상세를 결과 위에 쌓는다**(같은 오버레이 경로). 그래서 상세의 뒤로가기(`pop()`)가
+            // 결과로 돌아오고, 결과의 X(`popToTab()`)가 흐름 전체를 닫는다 — 결과에만 있는
+            // "이미지 저장"에 다시 닿을 수 있어야 해서 결과를 치우지 않는다.
+            ResultScreen(
+                onClose: { navigator.popToTab() },
+                onDetailClick: { navigator.push(.recordDetail(trackId: $0)) }
+            )
         case .recordDetail(let trackId):
             RecordDetailScreen(trackId: trackId, onBack: { navigator.pop() })
         case .termsDetail(let item):
@@ -277,36 +363,34 @@ struct RunvealHomeShell: View {
 
     // MARK: - 하단 패널/탭바
 
+    /// 하단 패널 — **줌과 무관하게 줌인 모양 하나로 통일했다**(v2).
+    ///
+    /// 예전에는 줌아웃일 때 요약 카드가 들어간 패널 전체를 띄웠지만, 이제 그 분기는 없다. 남는 건
+    /// 위치 배너가 있느냐뿐이다 — 있으면 배너를 탭바 위에 얹고, 없으면 탭바만 홀로 띄운다.
     @ViewBuilder
     private var bottomBar: some View {
         let banner = locationOffBanner
-        let isZoomedIn = mapState.isZoomedIn
 
-        if navigator.selectedTab == .home && !isZoomedIn {
-            // 홈 탭 · 줌아웃: 패널 전체(배너? + 요약 카드 + 탭바).
-            RunvealHomeBottomPanel(
-                banner: banner,
-                summary: AnyView(summaryCard),
-                onMyLocationClick: { mapState.recenterToCurrentLocation() }
-            ) {
-                tabBar(container: .embedded)
-            }
-            .padding(.horizontal, RunvealLayout.marginScreen)
-            .padding(.top, RunvealSpacing.space8)
-            .padding(.bottom, RunvealSpacing.space8 - Self.panelInnerInset)
-        } else if navigator.selectedTab == .home && isZoomedIn && banner != nil {
-            // 홈 탭 · 줌인 + 위치 꺼짐: 요약 카드는 생략하고 배너만 탭바 위에 얹는다.
+        if navigator.selectedTab == .home && banner != nil {
+            // 홈 탭 · 위치 꺼짐: 배너만 탭바 위에 얹는다.
             RunvealHomeBottomPanel(banner: banner) {
                 tabBar(container: .embedded)
             }
-            .padding(.horizontal, RunvealLayout.marginScreen)
+            .padding(.horizontal, Self.panelSideMargin)
             .padding(.top, RunvealSpacing.space8)
             .padding(.bottom, RunvealSpacing.space8 - Self.panelInnerInset)
         } else {
-            // 그 외(줌인 + 위치 정상, 다른 탭): 탭바만 홀로 띄운다.
+            // 그 외(위치 정상, 다른 탭): 탭바만 홀로 띄운다.
+            //
+            // **좌우는 화면 마진 16 그대로다 — `panelInnerInset`을 더하지 않는다.**
+            // 예전에는 패널 바깥 여백이 16(시안은 10)이라 그 안의 탭바가 22에 섰고, 단독 탭바도
+            // 거기 맞추느라 22였다. 패널을 시안값 10으로 되돌린 지금은 양쪽 모두 16이다
+            // ([panelSideMargin]) — 배너가 떴다 사라져도 탭바가 움직이지 않는다.
             tabBar(container: .floating)
-                .padding(.horizontal, RunvealLayout.marginScreen + Self.panelInnerInset)
-                .padding(.vertical, RunvealSpacing.space8)
+                .padding(.horizontal, RunvealLayout.marginScreen)
+                // 위아래 여백을 `RunvealTabBarLayout`과 **같은 상수**로 준다 — 위에 무언가를 띄우는
+                // 화면들이 그 값으로 간격을 계산한다.
+                .padding(.vertical, RunvealTabBarLayout.verticalMargin)
         }
     }
 
@@ -317,6 +401,16 @@ struct RunvealHomeShell: View {
             container: container
         ) { index in
             guard let tab = RunvealHomeTab(rawValue: index) else { return }
+            // "홈"은 **이미 홈에 있어도** 보기 단위를 길 단위로 되돌리고 지도를 진입 위치로
+            // 옮긴다 — 멀리 끌어 두거나 동네 단위로 바꿔 둔 채 홈을 다시 누르면 처음 모습으로
+            // 돌아오는 게 이 버튼의 뜻이다.
+            //
+            // **순서가 중요하다**: 단위를 먼저 길 단위로 바꿔 줌 범위가 12.0~19.0이 된 뒤에 옮긴다.
+            // 반대로 하면 동네 단위 상한(15.9)에 진입 줌 16이 잘린다.
+            if tab == .home {
+                mapState.resetHomeScaleToRoad()
+                HomeCamera.moveToEntry(mapState)
+            }
             navigator.select(tab: tab)
         }
     }
@@ -359,36 +453,11 @@ struct RunvealHomeShell: View {
      나중에 덮어쓴다 — 둘 다 "한 번만" 돌아서 서로 싸우지 않는다.
      */
     private func focusInitiallyIfNeeded() {
-        guard !didInitialFocus, let overlay = mapData.overlay else { return }
+        guard !didInitialFocus else { return }
         didInitialFocus = true
-        guard let topCode = overlay.query.topDongCode(),
-              let center = overlay.query.centerOf(admCd2: topCode)
-        else {
-            mapState.recenterToCurrentLocation()
-            return
-        }
-        mapState.moveTo(center: center)
-    }
-
-    @ViewBuilder
-    private var summaryCard: some View {
-        let summary = dongSummary
-        // `>`는 **카드가 가리키는 동**을 가운데 두고 줌인한다 — 지도를 어디로 끌어 뒀든 상관없다
-        // (카드는 지도를 따라가지 않으므로, 지금 화면 중심으로 줌인하면 엉뚱한 동네로 간다).
-        // 경계를 못 받은 동이면 좌표가 없어 아이콘을 그리지 않는다.
-        let chevronTarget: LatLon? = summary.flatMap { card in
-            mapData.overlay?.query.centerOf(admCd2: card.dongCode)
-        }
-        let onChevronClick: (() -> Void)? = chevronTarget.map { target in
-            { mapState.moveTo(center: target, zoom: RunvealMapConfig.homeZoomIn) }
-        }
-        RunvealSummaryCard(
-            dongName: summary?.dongName ?? HomeStrings.summaryMyDong,
-            ratePercent: summary?.ratePercent ?? 0,
-            tagLabel: summary?.tagLabel,
-            onClick: {},
-            onChevronClick: onChevronClick
-        )
+        // 동 오버레이를 기다리지 않는다 — 진입 기준이 "내 동네"에서 **현재 위치**로 바뀌면서
+        // 탐험률 집계가 필요 없어졌다.
+        HomeCamera.moveToEntry(mapState)
     }
 
     private var locationOffBanner: AnyView? {

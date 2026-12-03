@@ -3,6 +3,8 @@ package com.sloth.runveal.ios
 import com.sloth.runveal.auth.state.AuthState
 import com.sloth.runveal.auth.state.AuthViewModel
 import com.sloth.runveal.map.LatLon
+import com.sloth.runveal.network.dong.CurrentDongHolder
+import com.sloth.runveal.network.dong.DongResponse
 import com.sloth.runveal.network.meta.MetaHolder
 import com.sloth.runveal.network.meta.MetaResponse
 import com.sloth.runveal.recording.TrackRecorder
@@ -45,6 +47,14 @@ object RunvealFlowWatchers {
 
     fun watchTrackResult(onEach: (TrackResult?) -> Unit): FlowSubscription =
         TrackResultHolder.state.watch(onEach)
+
+    /**
+     * 지금 서 있는 행정동([CurrentDongHolder]) — 홈 지도가 이 값으로 **동 라벨을 다시 만든다.**
+     * 큰 라벨이 붙는 동이 현위치 동이고(`IosDongOverlay`), 스플래시가 오버레이를 만들 때는 아직
+     * 비어 있어서 정해지는 순간 한 번 다시 만들어야 한다.
+     */
+    fun watchCurrentDong(onEach: (DongResponse?) -> Unit): FlowSubscription =
+        CurrentDongHolder.state.watch(onEach)
 
     fun watchMeta(onEach: (MetaResponse?) -> Unit): FlowSubscription =
         MetaHolder.state.watch(onEach)

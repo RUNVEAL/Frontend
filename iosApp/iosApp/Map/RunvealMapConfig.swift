@@ -21,6 +21,17 @@ enum RunvealMapConfig {
     static var sigunguSwitchZoom: Double { config.SIGUNGU_SWITCH_ZOOM }
     static var sidoSwitchZoom: Double { config.SIDO_SWITCH_ZOOM }
     static var minZoomPreference: Double { config.MIN_ZOOM_PREFERENCE }
+    /// A3-1 "길 단위" 홈 지도의 줌 범위 — 동네 단위에는 걸지 않는다(시도·시군구가 그 아래에서 나온다).
+    static var roadScaleMinZoom: Double { config.ROAD_SCALE_MIN_ZOOM }
+    static var roadScaleMaxZoom: Double { config.ROAD_SCALE_MAX_ZOOM }
+    /// A3-1 진입 줌 — "내 동네" 중심으로 이만큼 당겨서 연다(반경 약 400m).
+    static var roadScaleEntryZoom: Double { config.ROAD_SCALE_ENTRY_ZOOM }
+    /// A3-2 "동네 단위"의 줌 상한 — 길 단위 진입 줌(16) 바로 아래다. 하한은 안 둔다.
+    static var dongScaleMaxZoom: Double { config.DONG_SCALE_MAX_ZOOM }
+    static var dongScaleEntryZoom: Double { config.DONG_SCALE_ENTRY_ZOOM }
+    /// 읍·면·동 ↔ 시·군·구 히스테리시스 — 지금 단계에 따라 이 둘 중 하나가 임계값이 된다.
+    static var sigunguShowZoom: Double { config.SIGUNGU_SHOW_ZOOM }
+    static var dongRestoreZoom: Double { config.DONG_RESTORE_ZOOM }
     static var koreaBoundsNorthWest: LatLon { config.KOREA_BOUNDS_NORTH_WEST }
     static var koreaBoundsSouthEast: LatLon { config.KOREA_BOUNDS_SOUTH_EAST }
 
@@ -31,6 +42,20 @@ enum RunvealMapConfig {
     static var sourceCourseDetailRoute: String { config.SOURCE_COURSE_DETAIL_ROUTE }
     static var sourceRecordingCourseGuide: String { config.SOURCE_RECORDING_COURSE_GUIDE }
 
+    /**
+     튜토리얼 TU_03이 코스 A·B·C를 올리는 소스 — **iOS에만 있다**(공용 `MapConfig`에는 없다).
+
+     추천 결과 화면과 같은 레이어 묶음(`RecommendedRouteLayer`)을 쓰지만 **글로우만 다르다**:
+     추천·상세는 2026-12-02에 글로우를 뺐고 튜토리얼은 **그대로 두라는 사용자 결정**이다. 같은
+     소스 ID에 화면별 설정을 걸면 규칙이 두 군데로 갈라지므로 소스를 갈랐다 — 글로우를 쓰는 소스가
+     어느 것인지는 `RunvealMap.applyLineLayers`의 호출 한 자리에서 읽힌다.
+
+     공용에 올리지 않은 이유: 이 소스를 쓰는 건 iOS 튜토리얼 화면뿐이고, Android는 자기 쪽에서
+     같은 결과를 다른 구조로 낼 수 있다(보이는 결과만 같으면 된다).
+     */
+    static let sourceTutorialRoute = "tutorial-course-route"
+
+
     static var layerVisitedRoadLine: String { config.LAYER_VISITED_ROAD_LINE }
 
     static var sourceDongFill: String { config.SOURCE_DONG_FILL }
@@ -39,6 +64,8 @@ enum RunvealMapConfig {
     static var layerDongFill: String { config.LAYER_DONG_FILL }
     static var layerDongLine: String { config.LAYER_DONG_LINE }
     static var layerDongLabel: String { config.LAYER_DONG_LABEL }
+    /// 메인 동 라벨(현위치 동)만 그리는 레이어 — 일반 라벨 레이어와 **배타 필터**로 갈린다.
+    static var layerDongLabelMain: String { config.LAYER_DONG_LABEL_MAIN }
 
     static var sourceSigunguLine: String { config.SOURCE_SIGUNGU_LINE }
     static var sourceSigunguLabel: String { config.SOURCE_SIGUNGU_LABEL }
@@ -58,10 +85,11 @@ enum RunvealMapConfig {
 
     static var sourceBaseStyle: String { config.SOURCE_BASE_STYLE }
     static var layerBaseBuilding: String { config.LAYER_BASE_BUILDING }
-    /// 베이스 타일의 POI 레이어 — 스타일에는 정의가 없고 타일에만 있어서 직접 레이어를 만든다.
-    static var sourceLayerBasePoi: String { config.SOURCE_LAYER_BASE_POI }
-    static var layerBasePoiLabel: String { config.LAYER_BASE_POI_LABEL }
-    static var basePoiLabelSubclasses: [String] { config.BASE_POI_LABEL_SUBCLASSES }
+    /// 줌 단계별로 띄울 장소 이름 묶음 — 어느 분류를 어느 줌부터 보일지가 여기 있다.
+    /// 레이어로 옮기는 건 `PlaceLabelLayers`가 한다.
+    static var placeLabelSpecs: [PlaceLabelSpec] { config.PLACE_LABEL_SPECS }
+    /// 위 레이어들에 주는 상수 sortKey — 우리 동 라벨(음수)보다 커서 충돌 때 밀린다.
+    static var placeLabelSortKey: Double { config.PLACE_LABEL_SORT_KEY }
     static var layerBaseLandusePark: String { config.LAYER_BASE_LANDUSE_PARK }
     static var layerBaseLandcoverWood: String { config.LAYER_BASE_LANDCOVER_WOOD }
     static var layerBaseLandcoverGrass: String { config.LAYER_BASE_LANDCOVER_GRASS }

@@ -10,10 +10,55 @@ private let labelFontNames = ["Noto Sans Regular"]
 /// 색으로 보인다. 테두리는 반대로 단계별 색을 그대로 써서, 빛 이미지가 뜨기 전에도 테두리만으로
 /// 단계를 알 수 있게 한다.
 ///
-/// `SIGUNGU_SWITCH_ZOOM`~`ZOOM_IN_THRESHOLD` 사이에서만 보인다.
+/// `SIGUNGU_SWITCH_ZOOM`부터 보인다 — **줌 상한은 없다**(v2). 예전에는 `ZOOM_IN_THRESHOLD`보다
+/// 확대하면 숨겨서 가본 길에 자리를 내줬지만, 이제 길이냐 동네냐는 홈 토글이 정한다. 상한을 남겨
+/// 두면 "동네 단위"로 두고 확대했을 때 경계가 사라져 "토글로만"이 깨진다.
 enum DongOverlayLayer {
     private static let lineWidth: Double = 1.2
     private static let labelSize: Double = 11
+
+    /**
+     동 라벨 줄 간격(em 배수) — **MapLibre 기본값은 1.2**이고 그걸 낮춘 값이다.
+
+     동 라벨만 여러 줄이다(이름 / 퍼센트 / "내 동네"). 시안은 **줄 사이 보이는 간격 2**인데, 이 속성은
+     "보이는 간격"이 아니라 **베이스라인 간 거리**를 `labelSize`의 배수로 정한다. 기본 1.2면 13.2pt가
+     되고, 글자가 차지하는 높이를 빼면 보이는 간격이 **이름↔퍼센트 약 4.1 / 퍼센트↔"내 동네" 약 3.5**다.
+
+     한글은 em 상자를 거의 꽉 채우고(위 ~0.88em·아래 ~0.12em) 숫자는 대문자 높이(~0.71em)까지만
+     올라와 **줄마다 글자 높이가 달라서**, 속성 하나로 두 간격을 똑같이 2로 만들 수는 없다. 1.06이
+     둘을 2에 가장 가깝게 놓는다(약 2.5 / 2.0).
+
+     ⚠ 위 숫자는 **추정이다.** 지도 글꼴(`Noto Sans Regular`)은 저장소에 없고 스타일 서버가 주는
+     SDF 글리프라 로컬에서 지표를 못 재서, 일반적인 한글·라틴 비율로 계산했다. **기기에서 확인한 뒤
+     조정해야 한다.** 줄여도 손해는 없다 — 라벨 상자가 작아져 겹침으로 사라지는 라벨이 줄어든다.
+     */
+    private static let labelLineHeight: Double = 1.06
+
+    /**
+     자간 — **-5%**다(시안 "Noto Sans ver."에 "사용된 폰트 전체 자간 조정"으로 명시, 2026-12-02 확정).
+
+     단위가 **em**이라 섹션마다 글자 크기가 달라도(11~28) 각자 비율로 걸린다 — 고정 pt가 아니어서
+     28pt 숫자와 11pt 꼬리표에 같은 값을 줘도 어긋나지 않는다. 레이어 속성이므로 **라벨 전체**에 걸린다.
+
+     적용 범위는 **동 라벨뿐**이다 — 시군구·시도 라벨은 `RegionOverlayLayerSupport`가 그려서
+     이 값을 쓰지 않는다.
+     */
+    private static let labelLetterSpacing: Double = -0.05
+
+    /// 메인 라벨의 겹침 정렬값 — 작을수록 먼저 자리를 잡는다. 일반 라벨은 `-percent`(0~-100)라
+    /// 이 값이면 **어떤 일반 라벨보다도 앞선다**(Android도 같은 뜻으로 -1000을 쓴다).
+    private static let mainLabelSortKey: Double = -1000
+
+    /// 두 라벨 레이어가 **같이 쓰는** 설정 — 다른 건 필터와 정렬값뿐이다.
+    private static func applyLabelStyle(_ layer: MLNSymbolStyleLayer, colors: RunvealMapColors) {
+        layer.text = MapExpressions.dongLabelText(colors: colors)
+        layer.textFontNames = NSExpression(forConstantValue: labelFontNames)
+        layer.textFontSize = NSExpression(forConstantValue: labelSize)
+        layer.textColor = NSExpression(forConstantValue: colors.dongLabelPrimary)
+        layer.textLineHeight = NSExpression(forConstantValue: labelLineHeight)
+        layer.textLetterSpacing = NSExpression(forConstantValue: labelLetterSpacing)
+        layer.minimumZoomLevel = Float(RunvealMapConfig.sigunguSwitchZoom)
+    }
 
     static func apply(style: MLNStyle, overlay: DongOverlayGeoJson?, colors: RunvealMapColors) {
         MapSourceSupport.upsertShapeSource(
@@ -24,7 +69,6 @@ enum DongOverlayLayer {
             let layer = MLNFillStyleLayer(identifier: RunvealMapConfig.layerDongFill, source: source)
             layer.fillColor = NSExpression(forConstantValue: UIColor(RunvealDong.style(level: 0).fill))
             layer.minimumZoomLevel = Float(RunvealMapConfig.sigunguSwitchZoom)
-            layer.maximumZoomLevel = Float(RunvealMapConfig.zoomInThreshold)
             style.addLayer(layer)
         }
 
@@ -41,7 +85,6 @@ enum DongOverlayLayer {
             }
             layer.lineWidth = NSExpression(forConstantValue: lineWidth)
             layer.minimumZoomLevel = Float(RunvealMapConfig.sigunguSwitchZoom)
-            layer.maximumZoomLevel = Float(RunvealMapConfig.zoomInThreshold)
             style.addLayer(layer)
         }
 
@@ -50,16 +93,36 @@ enum DongOverlayLayer {
             sourceId: RunvealMapConfig.sourceDongLabel,
             geoJson: overlay?.labelGeoJson
         ) { source in
-            let layer = MLNSymbolStyleLayer(identifier: RunvealMapConfig.layerDongLabel, source: source)
-            layer.text = MapExpressions.dongLabelText
-            layer.textFontNames = NSExpression(forConstantValue: labelFontNames)
-            layer.textFontSize = NSExpression(forConstantValue: labelSize)
-            layer.textColor = NSExpression(forConstantValue: colors.dongLabelPrimary)
+            // **라벨 레이어가 둘이다 — 같은 소스, 서로의 여집합인 필터.**
+            //
+            // 메인 라벨은 **겹침 우선순위가 다르고**(아래 정렬값), 줄 간격도 따로 받아야 한다 —
+            // MapLibre는 `text-line-height`를 **레이어당 하나**만 받으므로 한 레이어에 섞여 있으면
+            // 둘에 같은 값이 걸린다. 레이어를 가르면 레이어별로 줄 수 있다.
+            // (Android도 같은 모양이다: 소스 하나 + `LAYER_DONG_LABEL`/`LAYER_DONG_LABEL_MAIN` 둘 +
+            //  배타 필터, 메인을 위에 얹는다.)
+            //
+            // 필터 기준은 GeoJSON 속성 `isMain`이고 **판단은 Kotlin에서** 한다
+            // (`IosDongOverlay.buildDongLabelGeoJson`). 여집합이라 **같은 피처가 두 번 그려지지 않는다.**
+            //
+            // 글자 크기는 **속성 배수**(`scaleName`/`scaleNum`/`scaleUnit`)로 둔다 — 레이어 상수로
+            // 옮기면 시안 수치가 Kotlin·Swift 두 곳에 생긴다.
+            let normal = MLNSymbolStyleLayer(identifier: RunvealMapConfig.layerDongLabel, source: source)
+            applyLabelStyle(normal, colors: colors)
+            normal.predicate = NSPredicate(format: "isMain == %@", NSNumber(value: false))
             // 겹쳐서 하나만 남을 때 탐험률 높은 동을 살린다.
-            layer.symbolSortKey = MapExpressions.labelSortKeyByPercent
-            layer.minimumZoomLevel = Float(RunvealMapConfig.sigunguSwitchZoom)
-            layer.maximumZoomLevel = Float(RunvealMapConfig.zoomInThreshold)
-            style.addLayer(layer)
+            normal.symbolSortKey = MapExpressions.labelSortKeyByPercent
+            style.addLayer(normal)
+
+            // **메인은 일반 위에 얹는다.** MapLibre의 겹침 판정은 심볼 레이어 전체에 걸쳐 도는데
+            // `symbolSortKey`는 **레이어 안에서만** 비교된다 — 레이어끼리의 우선순위는 **배치 순서**가
+            // 정한다. 위에 얹고 큰 음수 정렬값을 줘서 **메인이 먼저 자리를 잡고 겹쳐도 지지 않게** 한다.
+            // `symbolZOrder`는 주지 않는다 — 그건 **레이어 안의** 그리는 순서이고, 메인 레이어에는
+            // 피처가 하나뿐이라 의미가 없다.
+            let main = MLNSymbolStyleLayer(identifier: RunvealMapConfig.layerDongLabelMain, source: source)
+            applyLabelStyle(main, colors: colors)
+            main.predicate = NSPredicate(format: "isMain == %@", NSNumber(value: true))
+            main.symbolSortKey = NSExpression(forConstantValue: mainLabelSortKey)
+            style.insertLayer(main, above: normal)
         }
     }
 }

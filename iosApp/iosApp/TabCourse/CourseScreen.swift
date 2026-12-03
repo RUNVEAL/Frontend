@@ -68,25 +68,19 @@ struct CourseScreen: View {
     /// 아이콘과 메뉴 사이 간격. 아이콘을 가리지 않게 띄운다.
     private static let menuGap: CGFloat = 4
     /// 하단 플로팅 탭바가 덮는 높이 — 목록이 탭바를 피할 때 쓰는 값과 같다. 메뉴도 여기까지만 내려간다.
-    private static let tabBarInset: CGFloat = RunvealLayout.sizeTabBar + RunvealSpacing.space24
+    /// 목록 아래 여백 — 탭바 위로 16을 띄운다(지금까지 쓰던 `sizeTabBar + 24`와 같은 값이다).
+    private static let tabBarInset: CGFloat =
+        RunvealTabBarLayout.contentBottomPadding(gap: RunvealSpacing.space16)
+
+    /// 상단 히어로 크기(시안 `Graphic/My Course`). 기록 탭(`RecordScreen`)과 **같은 값**이다 —
+    /// 같은 그래픽이 탭마다 다른 크기로 보이지 않게 맞췄다.
+    private static let heroWidth: CGFloat = 480
+    private static let heroHeight: CGFloat = 136
 
     var body: some View {
         let colors = RunvealTheme.colors
         ZStack(alignment: .top) {
             colors.bg.canvas.ignoresSafeArea()
-
-            // 화면 맨 위부터 깔리는 히어로 이미지 — 원본 비율(1920:544)대로 보여준다.
-            //
-            // **`.fill`을 쓰면 안 된다.** SwiftUI의 fill은 제안된 공간을 *덮도록* 키우는데, ZStack이
-            // 화면 세로 전체를 제안하므로 비율을 맞추려고 가로로 수천 pt까지 커진다(가운데만 보여
-            // 화면을 몇 배 확대한 꼴이 된다). `.fit`이면 가로에 맞춰 들어가고 높이가 비율대로
-            // 정해진다 — Android의 `fillMaxWidth().aspectRatio(...)`와 같은 결과다.
-            RunvealImages.myCourse
-                .resizable()
-                .aspectRatio(1920.0 / 544.0, contentMode: .fit)
-                .frame(maxWidth: .infinity)
-                .ignoresSafeArea(edges: .top)
-                .allowsHitTesting(false)
 
             ScrollView {
                 VStack(spacing: 0) {
@@ -154,6 +148,30 @@ struct CourseScreen: View {
                 // 하단 플로팅 탭바에 가리지 않게 — 탭바 높이 + 위아래 여백만큼 띄운다.
                 .padding(.bottom, Self.tabBarInset)
             }
+            // **상단 배경 그래픽을 형제가 아니라 배경으로 깐다**(시안 `Graphic/My Course`, 480x136).
+            // **상태바·앱바 뒤**까지 올라간다.
+            //
+            // **형제로 두면 화면이 깨진다.** `ZStack`은 가장 큰 자식에 맞춰 크기가 정해지므로, 390
+            // 화면에 480짜리 형제를 넣으면 ZStack이 480 폭이 되고 그 안의 앱바·제목·목록·탭바가
+            // 480 기준으로 배치된다 — 왼쪽이 잘리고 전체가 밀려 보인다(실제로 그렇게 깨졌다).
+            // **배경은 레이아웃에 영향을 주지 않아** 그 문제가 없다.
+            //
+            // **같은 480 글로우를 `ResultScreen`이 이미 배경으로 깔고 있다** — 거기 주석에 같은
+            // 증상("닫기 버튼이 사라지고 글자가 양옆으로 잘리던 원인")과 해법이 적혀 있다. 이 파일을
+            // 먼저 고칠 때 그걸 못 보고 형제로 뒀다가 같은 함정에 걸렸다. **셋이 같은 수법을 쓴다.**
+            //
+            // Android는 `requiredSize`로 같은 일을 한다 — 부모 제약을 무시하면서 부모 크기에는
+            // 영향을 주지 않는다. SwiftUI `.frame`에는 그 성질이 없어서 배경으로 돌린다.
+            //
+            // `RunvealImages`는 에셋 카탈로그가 아니라 **번들 PNG**를 그대로 읽어서(배율 메타데이터가
+            // 없다) 크기는 쓰는 쪽이 정해야 한다 — 생성 파일 주석에도 그렇게 적혀 있다.
+            .background(alignment: .top) {
+                RunvealImages.myCourse
+                    .resizable()
+                    .frame(width: Self.heroWidth, height: Self.heroHeight)
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
+            }
 
             if courses.isEmpty && !isLoading {
                 RunvealEmptyState(
@@ -172,12 +190,13 @@ struct CourseScreen: View {
 
             if isNotReadyToastVisible {
                 // 시안은 토스트를 **하단**에 둔다(`Overlay/Toast`: "하단 GNB(또는 하단 버튼) 위 8").
-                // 이 화면은 탭바가 떠 있어서 그 높이만큼 더 띄운다(Android `bottomInset`과 같다).
+                // 그 8은 **탭바의 보이는 모서리에서 재는 빈 간격**이다 — 전에는 `sizeTabBar + 8`로
+                // 적어서 탭바 컨테이너의 위쪽 여백 8 안에 들어가 **딱 붙어** 보였다(2026-12-01 수정).
                 VStack {
                     Spacer()
                     RunvealToast(message: TabCourseStrings.notReady)
                         .padding(.horizontal, RunvealLayout.marginScreen)
-                        .padding(.bottom, RunvealLayout.sizeTabBar + RunvealSpacing.space8)
+                        .padding(.bottom, RunvealTabBarLayout.contentBottomPadding(gap: RunvealSpacing.space8))
                 }
             }
 
@@ -310,7 +329,13 @@ struct CourseScreen: View {
         let loaded = await Task.detached(priority: .userInitiated) {
             IosCourseList.shared.load()
         }.value
-        courses = loaded
+        // **목록을 화면에 올리기 전에** 비운다 — 뒤에 하면 카드가 옛 그림을 한 프레임 띄운다.
+        // 적립이 그대로면 아무 일도 하지 않으므로 목록을 읽을 때마다 불러도 된다.
+        CourseSnapshotRenderer.shared.invalidateCourseThumbnailsIfCoverageChanged(
+            revision: loaded.coverageRevision,
+            ownerIds: loaded.items.map(\.id)
+        )
+        courses = loaded.items
         isLoading = false
     }
 
@@ -409,11 +434,11 @@ private struct CourseRecommendationCard: View {
                     .background(colors.surface.raised, in: RunvealShapes.full)
                     .padding(RunvealSpacing.space12)
 
-                RunvealShapes.full
-                    .fill(colors.accent.glow)
-                    .overlay { RunvealShapes.full.stroke(colors.bg.map, lineWidth: 2) }
-                    .frame(width: 18, height: 18)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                // **카드 가운데에 점을 그리지 않는다**(2026-12-01 제거). 현재 위치 마커와 같은 치수
+                // (지름 18 + 테두리 2)로 **정가운데**에 금색 점을 그리고 있었는데, 스냅샷 카메라는
+                // **코스 bbox**에 맞춰져 있어 그 지점이 사용자 위치가 아니었다 — 아무것도 가리키지
+                // 않는 점이었고, 경로 위 출발 마커(겉지름 12.8)보다 1.6배 커서 그쪽이 작아 보였다.
+                // 출발·도착 점은 스냅샷이 그린다(`CourseSnapshotRenderer`). Android에도 없다.
             }
             .frame(height: Self.mapHeight)
 

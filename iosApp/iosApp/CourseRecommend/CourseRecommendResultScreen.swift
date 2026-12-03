@@ -12,6 +12,8 @@ struct CourseRecommendResultScreen: View {
 
     @StateObject private var viewModel = CourseRecommendResultViewModel()
     @State private var dotMarkersOwner = UUID()
+    /// 코스 id → 적립 기준으로 쪼갠 선 GeoJSON([loadSplitRoute]).
+    @State private var splitGeoJsonByRouteId: [String: String] = [:]
     /// 캐러셀 가운데에 와 있는 카드 — 선택 상태는 이 값이 정한다([courseCarousel]).
     @State private var centeredRouteId: String?
     /**
@@ -34,7 +36,8 @@ struct CourseRecommendResultScreen: View {
     /// `RunvealCourseCard`의 고정 너비(240)와 맞춰야 캐러셀 가운데 정렬 계산이 들어맞는다.
     private static let cardWidth: CGFloat = 240
 
-    /// 결과 없음 안내가 시작하는 자리 — 앱바 아래 24(시안 B1-1의 Contents y=188).
+    /// 결과 없음 안내가 비켜야 하는 윗자리 — 앱바 아래 24. 안내는 **그 아래 남는 자리의 가운데**에
+    /// 놓이므로(`EmptyResult`) 이 값은 시작 y가 아니라 앱바와 겹치지 않게 하는 여백이다.
     /// 결과가 없을 땐 조건 칩 행을 숨기므로 앱바 높이만 비키면 된다.
     private static let emptyResultTopInset: CGFloat = RunvealLayout.sizeTopAppBar + RunvealSpacing.space24
 
@@ -65,7 +68,7 @@ struct CourseRecommendResultScreen: View {
             case .ready(let ready):
                 if let message = ready.emptyMessage {
                     // 결과가 없을 때는 캐러셀과 달리 **화면 전체**를 쓴다 — 안내와 조건 변경 줄은
-                    // 앱바 아래에서 시작하고, 버튼은 아래에 붙는다(시안 B1-1, Android와 같은 배치).
+                    // 앱바 아래 남는 자리의 가운데에 놓고, 버튼은 아래에 붙는다(Android와 같은 배치).
                     EmptyResult(
                         message: message,
                         settings: ready.settings,
@@ -112,6 +115,8 @@ struct CourseRecommendResultScreen: View {
         .runvealMapDotMarkers(mapState, courseMarkers, owner: dotMarkersOwner)
         // 선택된 코스가 바뀌면 그 코스가 전부 보이게 카메라를 맞춘다.
         .onChange(of: ready?.selectedRouteId) { _, _ in focusSelected() }
+        // 선택이 바뀌면 그 코스를 적립 기준으로 쪼갠다(이미 쪼갠 코스면 캐시가 바로 돌려준다).
+        .task(id: ready?.selectedRouteId) { await loadSplitRoute() }
         .onChange(of: measuredChrome) { _, _ in focusSelected() }
         .onAppear { focusSelected() }
     }
@@ -146,9 +151,18 @@ struct CourseRecommendResultScreen: View {
 
     // MARK: - 지도
 
-    /// 코스가 바뀌거나(새 추천) 카드 선택이 바뀌면 지도에 그릴 선을 다시 만든다.
+    /**
+     코스가 바뀌거나(새 추천) 카드 선택이 바뀌면 지도에 그릴 선을 다시 만든다.
+
+     선택된 코스는 **달려본 구간 흰색 / 처음 가는 구간 금색**이고 나머지는 회색이다(2026-12-02).
+     쪼개는 일은 적립 분류(DB)를 타서 즉시 끝나지 않으므로, 끝나기 전에는 **한 색(금색)** 으로 그려
+     두고 결과가 오면 갈아 끼운다 — 카드를 넘기는 동안 선이 사라지지 않는 쪽이 낫다.
+     */
     private var routeLayers: [String: String] {
         guard let ready, !ready.routes.isEmpty else { return [:] }
+        if let selectedId = ready.selectedRouteId, let split = splitGeoJsonByRouteId[selectedId] {
+            return [RunvealMapConfig.sourceRecommendedRoute: split]
+        }
         let routes = ready.routes.map { route in
             IosRecommendedRoute(
                 id: route.routeId,
@@ -159,6 +173,32 @@ struct CourseRecommendResultScreen: View {
         return [
             RunvealMapConfig.sourceRecommendedRoute: IosRouteGeoJson.shared.recommendedRoutes(routes: routes)
         ]
+    }
+
+    /**
+     선택된 코스를 적립 기준으로 쪼개 둔다 — **코스 id로 캐시**해서 카드를 왕복해도 한 번만 분류한다.
+
+     **메인 스레드 밖에서** 돈다(점마다 도로 구간을 DB에서 찾는다 — `IosCourseList.load`와 같은 조건).
+     캐시는 이 화면이 살아 있는 동안만이다: 화면을 다시 열면 다시 분류하므로, 그 사이 러닝으로 적립이
+     늘었으면 바로 반영된다(오래 들고 있는 캐시는 적립 리비전을 따라가야 해서 더 비싸다).
+     */
+    private func loadSplitRoute() async {
+        guard let ready, let selectedId = ready.selectedRouteId,
+              let selected = ready.selectedRoute, selected.path.count >= 2,
+              splitGeoJsonByRouteId[selectedId] == nil
+        else { return }
+        let path = selected.path
+        let others = ready.routes
+            .filter { $0.routeId != selectedId }
+            .map { IosRecommendedRoute(id: $0.routeId, points: $0.path, selected: false) }
+        let geoJson = await Task.detached(priority: .userInitiated) {
+            IosRouteGeoJson.shared.recommendedRoutesWithSplitSelection(
+                selectedPath: path,
+                otherRoutes: others
+            )
+        }.value
+        guard !Task.isCancelled else { return }
+        splitGeoJsonByRouteId[selectedId] = geoJson
     }
 
     /// 선택된 코스의 출발/도착을 Dot 마커로 띄운다. 순환 코스는 도착이 곧 출발이라 — 같은 자리에
@@ -395,17 +435,23 @@ private struct EmptyResult: View {
     let onRetry: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: RunvealSpacing.space24) {
-            RunvealEmptyState(
-                title: CourseRecommendStrings.resultEmptyTitle,
-                // 왜 못 찾았는지는 서버·필터 상황마다 달라서 그대로 받아 설명 줄에 쓴다.
-                description: message
-            ) {
-                RunvealImages.emptyCourse
-                    .resizable()
-                    .scaledToFit()
+        // 안내는 앱바 아래 남는 자리의 **가운데**에 놓고 버튼은 아래에 붙인다. 위아래 Spacer가 같은
+        // 몫을 가져가므로 버튼 높이를 몰라도 가운데가 맞는다 — 고정 y를 박으면 기기 높이마다
+        // 어긋난다(Android도 weight로 같은 방식이다).
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: RunvealSpacing.space24) {
+                RunvealEmptyState(
+                    title: CourseRecommendStrings.resultEmptyTitle,
+                    // 왜 못 찾았는지는 서버·필터 상황마다 달라서 그대로 받아 설명 줄에 쓴다.
+                    description: message
+                ) {
+                    RunvealImages.emptyCourse
+                        .resizable()
+                        .scaledToFit()
+                }
+                EmptyResultHints(settings: settings, onIntent: onIntent)
             }
-            EmptyResultHints(settings: settings, onIntent: onIntent)
             Spacer(minLength: 0)
             RunvealButtonGroup {
                 RunvealButtonGroupSingle(

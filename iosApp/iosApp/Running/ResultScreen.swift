@@ -6,6 +6,8 @@ import UIKit
 /// 그때까지는 로딩만 보여준다.
 struct ResultScreen: View {
     let onClose: () -> Void
+    /// "기록 상세보기" — 방금 끝낸 러닝의 **기록 상세**로 보낸다. 넘기는 값은 그 러닝의 `trackId`다.
+    let onDetailClick: (String) -> Void
 
     @StateObject private var viewModel = ResultViewModel()
     /// 떠 있는 안내 문구 — nil이면 안 떠 있다. "개발 중"과 이미지 저장 결과가 같은 자리를 쓴다.
@@ -41,7 +43,8 @@ struct ResultScreen: View {
                 case .ready(let ready):
                     ResultContent(
                         state: ready,
-                        onNotReadyClick: { toastMessage = RunningStrings.notReady },
+                        // `trackId`는 여기서만 꺼낸다 — 내용 뷰는 식별자를 모르는 상태로 둔다.
+                        onDetailClick: { onDetailClick(ready.trackId) },
                         onSaveImageClick: { saveImage(state: ready) }
                     )
                 }
@@ -53,6 +56,11 @@ struct ResultScreen: View {
             // 고정 폭 480이 ZStack을 그만큼 넓혀서, 그 안의 앱바와 좌우 여백까지 화면 밖으로 밀린다
             // (닫기 버튼이 사라지고 글자가 양옆으로 잘리던 원인). Android는 `requiredWidth`로 같은
             // 일을 한다 — 화면 너비로 줄이지 않고 그대로 그리되 부모 크기는 건드리지 않는다.
+            //
+            // **기록 탭·내 코스 탭의 상단 히어로도 같은 수법이다**(`RecordScreen`·`CourseScreen`의
+            // 480x136 `my_course`). 그쪽을 형제로 뒀다가 **여기 적힌 것과 똑같은 증상**이 났다 —
+            // 제목이 "기록"→"록"으로, 하단 탭바까지 왼쪽이 잘렸다. 이 주석을 못 보고 고친 탓이라
+            // 세 파일이 서로를 가리키게 해 둔다.
             .background(alignment: .top) {
                 RunvealImages.resultGlow
                     .resizable()
@@ -138,8 +146,8 @@ struct ResultScreen: View {
 
 private struct ResultContent: View {
     let state: ResultReady
-    /// 기록 상세가 아직 없어서 누르면 안내만 띄운다(Android와 같다).
-    let onNotReadyClick: () -> Void
+    /// "기록 상세보기" — 화면이 `trackId`를 붙여 넘긴다.
+    let onDetailClick: () -> Void
     let onSaveImageClick: () -> Void
 
     private static let mapCardHeight: CGFloat = 268
@@ -183,11 +191,9 @@ private struct ResultContent: View {
                 .frame(maxWidth: .infinity)
             }
 
-            // TODO: 기록 상세 화면으로 이동 — 기록 탭의 상세를 재사용한다.
-            //  붙기 전까지는 "개발 중" 안내만 띄운다(Android도 같은 상태다).
             RunvealButtonGroupEqual(
                 firstLabel: RunningStrings.resultDetailButton,
-                onFirstClick: onNotReadyClick,
+                onFirstClick: onDetailClick,
                 secondLabel: RunningStrings.resultSaveImageButton,
                 onSecondClick: onSaveImageClick
             )
