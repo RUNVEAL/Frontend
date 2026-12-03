@@ -2,6 +2,11 @@ package com.sloth.runveal.splash
 
 import android.util.Log
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
@@ -21,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -39,6 +45,15 @@ private const val SPLASH_MINIMUM_MILLIS = 800L
  * [DongOverlayHolder]를 통해 지도에 얹힌다 — 동이 늦게 뜨는 건 참을 만하지만 스플래시에 오래
  * 잡아 두는 건 아니다. */
 private const val OVERLAY_WARM_UP_TIMEOUT_MILLIS = 8000L
+
+/**
+ * 로고 모션 1회가 끝나기를 기다려 주는 상한 — **안전망이지 모션 길이가 아니다.**
+ *
+ * 모션 길이는 코드에 박지 않는다. 끝난 시점을 `SplashScreen`이 콜백으로 알려주므로 여기서는 알
+ * 필요가 없다(지금 에셋은 60fps · 123프레임 = 2.05초). 이 상한은 **에셋 로드 실패처럼 콜백이 영영
+ * 안 오는 경우**에 스플래시가 멈추지 않게 하는 값이다 — 넘기면 그냥 넘어간다.
+ */
+private const val MOTION_TIMEOUT_MILLIS = 5000L
 private const val TAG = "SplashGraph"
 
 /** 스플래시를 떠나도 끝까지 가야 하는 작업용. 화면 스코프에서 띄우면 넘어가는 순간 취소된다. */
@@ -47,6 +62,8 @@ private val metaScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 internal fun NavGraphBuilder.splashGraph(navigator: RunVealNavigator) {
     composable<RunVealRoute.Main.Splash> {
         val context = LocalContext.current
+        // 로고 모션 1회가 끝났는지 — 넘어가는 조건의 한 축이다(아래 주석).
+        var motionFinished by remember { mutableStateOf(false) }
 
         LaunchedEffect(Unit) {
             // 앱 실행 시 1번 — docs/api/API.md §3.1/§9. **쏘고 기다리지 않는다**: 받아서
@@ -96,6 +113,14 @@ internal fun NavGraphBuilder.splashGraph(navigator: RunVealNavigator) {
             // 스플래시에 몇 초를 더 붙잡아 둘 이유가 없다. 사전 생성은 이 화면을 떠날 때 취소되고,
             // 튜토리얼을 지나 홈에 들어가면 HomeScreen이 (홀더가 비어 있으니) 다시 만든다.
 
+            // **앱 준비와 모션이 둘 다 끝나야 넘어간다** — 2026-12-03 사용자: "앱 준비가 스플래시
+            // 모션보다 빨리 끝나면 모션 끝나면 넘어가게". 같은 날 앞선 지시("준비 끝나면 바로")를
+            // 뒤집은 것이라, "왜 기다리지"로 빼지 말 것. 위 최소 노출(800ms)과는 AND로 묶인다 —
+            // 지금 모션(2.05초)이 더 길어 사실상 덮이지만, 그 상수의 이유는 모션과 별개다.
+            withTimeoutOrNull(MOTION_TIMEOUT_MILLIS) {
+                snapshotFlow { motionFinished }.first { it }
+            }
+
             navigator.navigate(
                 route = startDestination,
                 navOptions = navOptions {
@@ -104,7 +129,7 @@ internal fun NavGraphBuilder.splashGraph(navigator: RunVealNavigator) {
             )
         }
 
-        SplashScreen()
+        SplashScreen(onMotionFinished = { motionFinished = true })
     }
 }
 
