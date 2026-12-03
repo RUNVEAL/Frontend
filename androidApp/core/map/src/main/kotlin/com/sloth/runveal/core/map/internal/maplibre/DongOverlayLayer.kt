@@ -70,8 +70,25 @@ internal object DongOverlayLayer {
     private const val MAIN_PERCENT_VALUE_FONT_SCALE = 28f / LABEL_SIZE_SP
     private const val MAIN_PERCENT_UNIT_FONT_SCALE = 16f / LABEL_SIZE_SP
 
-    /** 자간 — 장소 이름 라벨과 **같은 공용 값**을 쓴다([MapConfig.MAP_LABEL_LETTER_SPACING_EM]). */
-    private val LABEL_LETTER_SPACING_EM = MapConfig.MAP_LABEL_LETTER_SPACING_EM.toFloat()
+    /**
+     * 동 라벨 자간 — **안드로이드만 -0.10이다.**
+     *
+     * ```
+     *                     자간      상수
+     * 동 라벨 (Android)   -0.10     여기, LABEL_LETTER_SPACING_EM_AOS
+     * 동 라벨 (iOS)       -0.05     MapConfig.MAP_LABEL_LETTER_SPACING_EM
+     * 장소 이름 (양쪽)     -0.05     MapConfig.MAP_LABEL_LETTER_SPACING_EM
+     * ```
+     * 2026-12-03 사용자 지시 그대로다 — **"동라벨 자간 -10퍼로 안드로이드만".** 왜 한쪽만인지는
+     * 듣지 못했으니 여기 적지 않는다(지어내면 다음 사람이 그걸 근거로 삼는다).
+     *
+     * **공용 상수는 그대로 둔다** — iOS 동 라벨과 양쪽 장소 이름이 계속 쓴다. 이름의 `_AOS`는
+     * 디자인 토큰의 `surface/floating-aos`가 "안드로이드 몫"을 표시하는 것과 같은 결이다.
+     *
+     * **경위**: 바로 앞 커밋에서 동 라벨과 장소 이름 자간을 **하나로 합쳤다가**(둘 다 -0.05였다)
+     * 이 지시로 **다시 갈랐다.** 값이 같아 보인다고 또 합치지 말 것 — 플랫폼이 갈린 값이다.
+     */
+    private const val LABEL_LETTER_SPACING_EM_AOS = -0.10f
 
     /**
      * 메인·일반 라벨의 행간.
@@ -274,7 +291,7 @@ internal object DongOverlayLayer {
                 PropertyFactory.textField(labelTextField(colors)),
                 PropertyFactory.textFont(LABEL_FONT),
                 PropertyFactory.textSize(LABEL_SIZE_SP),
-                PropertyFactory.textLetterSpacing(LABEL_LETTER_SPACING_EM),
+                PropertyFactory.textLetterSpacing(LABEL_LETTER_SPACING_EM_AOS),
                 PropertyFactory.textLineHeight(LABEL_LINE_HEIGHT_EM),
                 PropertyFactory.textColor(colors.dongLabelPrimary),
                 PropertyFactory.textJustify(Property.TEXT_JUSTIFY_CENTER),
@@ -295,7 +312,7 @@ internal object DongOverlayLayer {
                 // Bold만 있고(SemiBold는 404), Bold로 근사하면 숫자가 뭉개져 SDF 흐림이 더 두드러진다.
                 PropertyFactory.textFont(LABEL_FONT),
                 PropertyFactory.textSize(LABEL_SIZE_SP),
-                PropertyFactory.textLetterSpacing(LABEL_LETTER_SPACING_EM),
+                PropertyFactory.textLetterSpacing(LABEL_LETTER_SPACING_EM_AOS),
                 PropertyFactory.textLineHeight(MAIN_LINE_HEIGHT_EM),
                 PropertyFactory.textColor(colors.dongLabelPrimary),
                 PropertyFactory.textJustify(Property.TEXT_JUSTIFY_CENTER),
