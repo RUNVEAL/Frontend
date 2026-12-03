@@ -69,11 +69,8 @@ internal object DongOverlayLayer {
     private const val MAIN_PERCENT_VALUE_FONT_SCALE = 28f / LABEL_SIZE_SP
     private const val MAIN_PERCENT_UNIT_FONT_SCALE = 16f / LABEL_SIZE_SP
 
-    /**
-     * 자간 — 시안이 "사용된 폰트 전체 자간 조정"으로 **-5%**를 지정했다. 단위가 em이라 글자 크기가
-     * 섞인 라벨에서도 각 줄에 비례해 걸린다.
-     */
-    private const val LABEL_LETTER_SPACING_EM = -0.05f
+    /** 자간 — 장소 이름 라벨과 **같은 공용 값**을 쓴다([MapConfig.MAP_LABEL_LETTER_SPACING_EM]). */
+    private val LABEL_LETTER_SPACING_EM = MapConfig.MAP_LABEL_LETTER_SPACING_EM.toFloat()
 
     /**
      * 메인·일반 라벨의 행간.

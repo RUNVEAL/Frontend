@@ -52,6 +52,7 @@ internal object PlaceLabelLayers {
             PropertyFactory.textField(Expression.get("name")),
             PropertyFactory.textFont(LABEL_FONT),
             PropertyFactory.textSize(spec.textSizeSp.toFloat()),
+            PropertyFactory.textLetterSpacing(MapConfig.MAP_LABEL_LETTER_SPACING_EM.toFloat()),
             PropertyFactory.textColor(colors.poiLabel),
             PropertyFactory.textHaloColor(colors.poiLabelHalo),
             PropertyFactory.textHaloWidth(LABEL_HALO_WIDTH_DP),
