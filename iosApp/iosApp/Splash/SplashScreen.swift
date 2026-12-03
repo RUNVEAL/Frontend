@@ -47,10 +47,13 @@ private enum SplashLayout {
  스플래시 로고 자리의 모션(`runveal_splash.json`) — 전에 있던 정지 이미지(`RunvealImages.splash`)를
  대신한다(2026-12-03 사용자가 올린 모션).
 
- **끝날 때까지 기다리지 않는다**(사용자: "모션은 앱 준비 끝나면 바로 넘어가게 해줘"). 그래서
- `RunvealLoading`과 같은 **반복 재생**으로 두고, 스플래시를 넘어가는 시점은 [SplashScreen]의
- 준비 로직이 혼자 정한다 — 모션 길이를 보는 코드가 **어디에도 없다.** 한 바퀴가 2.05초인데
- 최소 노출은 800ms라, 홈으로 바로 가는 경우 **모션이 중간에 잘린 채 화면이 바뀐다**(의도된 동작).
+ **한 번만 재생하고 마지막 프레임에 머문다**(`.playOnce`). 준비가 모션보다 오래 걸려도 완성된
+ 로고가 그대로 떠 있고, 반복으로 두면 **두 바퀴째가 잘려** 되감기는 모양이 된다.
+
+ **모션이 끝나기 전에는 넘어가지 않는다** — 2026-12-03 사용자 지시로 **뒤집힌 규칙**이다
+ ("혹시라도 앱 준비가 스플래시 모션보다 빨리 끝나면 모션 끝나면 넘어가게 해주라"). 그 전에는
+ "준비 끝나면 바로"여서 모션이 중간에 잘렸다. 지금 넘어가는 시점은
+ `max(앱 준비 완료, 모션 1회 재생 완료)`이고, 계산은 [SplashScreen.visibleFloor]에 있다.
 
  **크기는 화면 폭 × [SplashLayout.motionAspect]** — 시안이 100%(360x220 원본, 확대 없음)로
  확정했다(2026-12-03).
@@ -72,7 +75,7 @@ private struct SplashMotion: View {
 
     var body: some View {
         LottieView(animation: .named(RunvealBundleAsset.splashMotion.resource))
-            .playing(loopMode: .loop)
+            .playing(loopMode: .playOnce)
             .frame(maxWidth: .infinity)
             .frame(height: height)
     }
@@ -100,6 +103,38 @@ struct SplashScreen: View {
      바꿨다(2026-12-01). 정확한 값은 Android가 기기에서 보고 정하면 맞춘다.
      */
     private static let minimumVisibleDuration: Duration = .milliseconds(800)
+
+    /**
+     모션 1회 재생 길이 — **에셋에서 읽는다.**
+
+     `LottieAnimation.duration`이 `ip`/`op`/`fr`로 계산된 초를 준다(지금 에셋은 `ip 0` / `op 123` /
+     `fr 60` = **2.05초**). 숫자를 박지 않는 이유는 **에셋이 바뀌면 같이 바뀌어야** 하기 때문이다 —
+     디자이너가 길이를 늘린 JSON을 주면 코드를 고치지 않아도 따라간다.
+
+     ⚠ 못 읽을 때만 [motionDurationFallback]으로 떨어진다(번들에 파일이 없는 경우뿐이다 —
+     그때는 모션도 안 보이므로 길이가 의미 없지만, 영원히 기다리는 것보다 낫다).
+     */
+    private static var motionDuration: Duration {
+        guard let animation = LottieAnimation.named(RunvealBundleAsset.splashMotion.resource) else {
+            return motionDurationFallback
+        }
+        return .seconds(animation.duration)
+    }
+
+    /// 에셋을 못 읽을 때 쓰는 값 — 지금 JSON의 길이(2.05초)다. **에셋이 바뀌면 이 값도 바꾼다.**
+    private static let motionDurationFallback: Duration = .milliseconds(2050)
+
+    /**
+     스플래시를 **적어도** 이만큼 띄운다 — 두 조건의 **늦은 쪽**이다.
+
+     - [minimumVisibleDuration] — 할 일이 즉시 끝났을 때 로고가 번쩍 지나가는 걸 막는 하한.
+       지금은 모션 길이가 거의 항상 이걸 덮지만, **이유가 모션과 별개**라 남겨 둔다(모션이 짧은
+       에셋으로 바뀌면 이 하한이 다시 일한다).
+     - [motionDuration] — 2026-12-03에 추가된 조건. **모션이 끝나야 넘어간다.**
+
+     ⚠ 그래서 **앱 진입이 최소 2.05초**가 된다 — 사용자가 알고 고른 선택이다.
+     */
+    private static var visibleFloor: Duration { max(minimumVisibleDuration, motionDuration) }
 
     /// 동 오버레이 사전 생성을 기다려 주는 상한. 넘기면 그냥 홈으로 보내고, 다 만들어지는 대로
     /// 홀더를 통해 지도에 얹힌다 — 동이 늦게 뜨는 건 참을 만하지만 스플래시에 오래 잡아 두는 건 아니다.
@@ -192,10 +227,10 @@ struct SplashScreen: View {
         onFinished(destination)
     }
 
-    /// [minimumVisibleDuration]에서 **이미 지난 만큼을 빼고** 남은 시간만 채운다 — 오버레이를
-    /// 기다리며 그 시간이 이미 흘렀으면 더 잡아 두지 않는다.
+    /// [visibleFloor]에서 **이미 지난 만큼을 빼고** 남은 시간만 채운다 — 오버레이를 기다리며
+    /// 그 시간이 이미 흘렀으면 더 잡아 두지 않는다(그래서 `max(준비, 모션)`이 된다).
     private static func fillMinimumVisible(since startedAt: ContinuousClock.Instant) async {
-        let remaining = startedAt.advanced(by: minimumVisibleDuration) - ContinuousClock.now
+        let remaining = startedAt.advanced(by: visibleFloor) - ContinuousClock.now
         guard remaining > .zero else { return }
         try? await Task.sleep(for: remaining)
     }
