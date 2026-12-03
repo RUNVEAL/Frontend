@@ -7,30 +7,74 @@ enum SplashStrings {
 }
 
 /**
+ 스플래시 화면의 **치수** — 시안 `L0-1 스플래시`(Figma `node-id=3111-76573`, 360x800 기준)를
+ **비율로** 옮긴 값들이다.
+
+ 시안은 좌표가 고정(로티 `y=244`, 태그라인 `top=446`)인데 **그대로 쓸 수 없다** — iOS 기기는
+ 폭 375~440 · 높이 667~956로 360x800이 하나도 없다(배포 타깃 iOS 18.2 · 세로 고정). 고정 pt로
+ 두면 짧은 기기에서 아래가 답답하고 긴 기기에서 위가 빈다. 그래서 **세 값만 남기고 나머지는
+ 거기서 계산**한다(같은 규칙을 Android도 쓴다 — 2026-12-03 합의).
+ */
+private enum SplashLayout {
+    /// 로티 높이 ÷ 폭 — 캔버스 360x220이고 **폭을 화면 폭으로 꽉 채운다**(시안이 좌우 여백을
+    /// 주지 않는다). 그래서 **넓은 기기에서는 로고도 커진다** — "가로 꽉 채움"이 그런 뜻이고
+    /// 양쪽 플랫폼이 같은 성질이다(2026-12-03 확정).
+    static let motionAspect: CGFloat = 220.0 / 360.0
+
+    /**
+     태그라인 윗변이 **로티 높이의 몇 배 위치**에 오는가 — 시안의 `(446 - 244) / 220 = 0.918`이다.
+     로티 영역의 아래 8.2%를 태그라인이 **파고든다**(시안에서 18pt).
+
+     ⚠ **비율이어야 한다. 고정 202pt로 두면 넓은 기기에서 글자가 로고를 덮는다.** 로고 글자는
+     캔버스 안 `y=152~172`(= 높이의 69~78%)에 있어서 **로티와 함께 커지는데**, 간격만 고정이면
+     그만큼 잡아먹힌다 — 440 폭 기기에서 로티 높이가 268.9가 되어 글자 아랫변이 210.2까지
+     내려오므로 **고정 202는 글자 위로 올라간다**(겹침). 비율로 두면 시안의 "글자 아랫변~태그라인
+     30pt"가 기기 크기에 비례해 유지된다.
+     */
+    static let taglineTopRatio: CGFloat = 202.0 / 220.0
+
+    /**
+     덩어리(로티 윗변~태그라인 아랫변)를 세로 중앙에서 **위로** 올리는 양.
+
+     시안에서 덩어리는 `244~510`(태그라인 2줄 64 기준)이라 중심이 **377**이고, 화면 중앙 400보다
+     **23 위**다. 높이가 667~956으로 달라져도 "약간 위" 느낌을 유지하는 기준이라 **이 값만 고정**으로
+     둔다(비율로 바꾸면 긴 기기에서 과하게 올라간다).
+     */
+    static let upwardBias: CGFloat = 23
+}
+
+/**
  스플래시 로고 자리의 모션(`runveal_splash.json`) — 전에 있던 정지 이미지(`RunvealImages.splash`)를
- 대신한다(2026-12-03 사용자가 올린 모션). 아래 태그라인과 그 간격은 그대로다 — 모션은 **로고 자리만**
- 바꾼다.
+ 대신한다(2026-12-03 사용자가 올린 모션).
 
  **끝날 때까지 기다리지 않는다**(사용자: "모션은 앱 준비 끝나면 바로 넘어가게 해줘"). 그래서
  `RunvealLoading`과 같은 **반복 재생**으로 두고, 스플래시를 넘어가는 시점은 [SplashScreen]의
  준비 로직이 혼자 정한다 — 모션 길이를 보는 코드가 **어디에도 없다.** 한 바퀴가 2.05초인데
  최소 노출은 800ms라, 홈으로 바로 가는 경우 **모션이 중간에 잘린 채 화면이 바뀐다**(의도된 동작).
 
- **프레임은 210x140** — Android와 같은 값이다. 모션 캔버스는 360x220(비율 1.636)이고 Lottie는
- 비율을 지켜 맞추므로(aspect fit) 실제로 그려지는 건 **210x128.3**이고 위아래로 5.8pt가 빈다.
- Android도 같은 프레임에 fitCenter라 **양쪽이 같은 그림**이다. 전에 쓰던 PNG는 630x420(비율 1.5)에
- 글자 둘레 여백이 구워져 있어 **보이는 로고는 171pt 폭**이었다 — 모션이 더 커 보일 수 있는데, 그건
- 에셋이 가진 여백 차이이고 프레임을 바꿔서 맞출 일이 아니다(바꾸면 Android와 갈린다).
+ **크기는 화면 폭 × [SplashLayout.motionAspect]** — 시안이 100%(360x220 원본, 확대 없음)로
+ 확정했다(2026-12-03).
+
+ ## 한때 1.722배로 확대했다 — 그 기록
+ 프레임을 210x140으로 두던 때는 로고가 **42% 작아 보였다.** 모션의 **실제 그려지는 범위가
+ 캔버스의 48.6% x 51.1%**(175.1x112.5 / 360x220)뿐이라서다 — 그림 둘레에 여백이 구워져 있고
+ 모든 프레임이 같다(Android가 JSON을 디코딩해 실측). 그래서 `1.722 = 171 / 99.3`(옛 PNG의 글자
+ 폭 ÷ 그때 보이던 폭)으로 `scaleEffect`를 걸었다. 폭 기준은 **R + 워드마크(170.2)**이고 베이스
+ 라인의 빛 꼬리는 제외한 값이다 — 전체 bbox(175.1)로 재면 1.675가 나온다.
+
+ **지금은 확대가 필요 없다** — 시안이 좌우 여백 없이 폭을 꽉 채우는 쪽으로 확정했고, 확대는
+ 애초에 "16pt 여백 때문에 360을 못 쓴다"를 우회하던 수단이었다. 수치를 남겨 두는 건 **크기
+ 얘기가 다시 나올 때 다시 재지 않으려고**다.
  */
 private struct SplashMotion: View {
-    /// Android와 같은 프레임 — 위 주석의 비율 계산 참고.
-    private static let width: CGFloat = 210
-    private static let height: CGFloat = 140
+    /// 폭은 부모가 준 만큼 다 쓰고, 높이만 받는다([SplashLayout.motionAspect]로 계산한 값).
+    let height: CGFloat
 
     var body: some View {
         LottieView(animation: .named(RunvealBundleAsset.splashMotion.resource))
             .playing(loopMode: .loop)
-            .frame(width: Self.width, height: Self.height)
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
     }
 }
 
@@ -69,15 +113,30 @@ struct SplashScreen: View {
     @State private var overlayWarmUpFinished = false
 
     var body: some View {
-        VStack(spacing: RunvealSpacing.space16) {
-            SplashMotion()
-            Text(SplashStrings.tagline)
-                .runvealTextStyle(RunvealTheme.typography.heading2)
-                .foregroundStyle(RunvealTheme.colors.text.secondary)
-                .multilineTextAlignment(.center)
+        // **화면 폭·높이를 직접 받아** 치수를 계산한다 — 로티가 폭을 꽉 채우고 덩어리 위치가
+        // 화면 중앙 기준이라, 둘 다 있어야 [SplashLayout]의 비율을 적용할 수 있다.
+        //
+        // `ignoresSafeArea`는 **시안 기준을 맞추려고** 둔다 — 시안의 800은 상태바를 포함한 화면
+        // 전체 높이다. 안전영역 안에서 중앙을 잡으면 노치가 큰 기기에서 덩어리가 위로 밀린다.
+        GeometryReader { proxy in
+            let motionHeight = proxy.size.width * SplashLayout.motionAspect
+            VStack(
+                // **음수 간격** — 태그라인이 로티 영역을 파고든다([SplashLayout.taglineTopRatio]).
+                spacing: -motionHeight * (1 - SplashLayout.taglineTopRatio)
+            ) {
+                SplashMotion(height: motionHeight)
+                Text(SplashStrings.tagline)
+                    .runvealTextStyle(RunvealTheme.typography.heading2)
+                    .foregroundStyle(RunvealTheme.colors.text.secondary)
+                    .multilineTextAlignment(.center)
+                    // 폭은 **주지 않는다** — 시안의 170은 실측 폭일 뿐이고, 문구에 줄바꿈이 박혀
+                    // 있어 줄 수가 고정이다. 좁은 기기와 큰 글꼴 설정을 위해 여백만 남긴다.
+                    .padding(.horizontal, RunvealLayout.marginScreen)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .offset(y: -SplashLayout.upwardBias)
         }
-        .padding(.horizontal, RunvealLayout.marginScreen)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
         .background {
             ZStack {
                 RunvealTheme.colors.bg.canvas
