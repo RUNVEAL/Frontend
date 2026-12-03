@@ -41,7 +41,7 @@ val generateRunvealBundleAssetsIos = tasks.register<Sync>("generateRunvealBundle
         include("*.geojson", "*.json")
     }
     from(rootProject.layout.projectDirectory.dir("androidApp/core/designsystem/src/main/res/raw")) {
-        include("runveal_loading_common.json")
+        include("runveal_loading_common.json", "runveal_splash.json")
     }
     into(rootProject.layout.projectDirectory.dir("iosApp/iosApp/Resources/Generated"))
 }
