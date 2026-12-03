@@ -41,6 +41,11 @@ sealed interface CourseDetailState : UiState {
         val routeSteps: List<RouteStepUiModel>,
         /** `RouteDto.path`를 지도에 그릴 수 있게 변환한 좌표. */
         val path: List<LatLon>,
+        /** 지도 선을 2색으로 그리려고 가른 구간
+         * ([CourseRouteSplitter][com.sloth.runveal.courserecommend.CourseRouteSplitter]). 분류가
+         * 끝나기 전에는 비어 있고, 그동안은 코스 전체가 금색으로 그려진다. */
+        val exploredPaths: List<List<LatLon>> = emptyList(),
+        val newPaths: List<List<LatLon>> = emptyList(),
         val isLoop: Boolean,
         /** [CourseDetailIntent.SaveCourse]로 로컬 `course` 테이블에 저장했는지 — 중복 저장 방지 + 버튼 문구에 쓴다. */
         val isSaved: Boolean = false,

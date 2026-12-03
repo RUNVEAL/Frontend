@@ -121,7 +121,13 @@ fun CourseRecommendResultScreen(
                 MapConfig.SOURCE_RECOMMENDED_ROUTE,
                 buildRecommendedRouteGeoJson(
                     readyState.routes.map { route ->
-                        RecommendedRoute(id = route.routeId, points = route.path, selected = route.routeId == readyState.selectedRouteId)
+                        RecommendedRoute(
+                            id = route.routeId,
+                            points = route.path,
+                            selected = route.routeId == readyState.selectedRouteId,
+                            exploredPaths = route.exploredPaths,
+                            newPaths = route.newPaths,
+                        )
                     },
                 ),
             ),

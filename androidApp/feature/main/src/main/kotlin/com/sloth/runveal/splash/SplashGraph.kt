@@ -17,13 +17,23 @@ import com.sloth.runveal.navigation.RunVealRoute
 import com.sloth.runveal.network.meta.MetaApi
 import com.sloth.runveal.network.meta.MetaHolder
 import com.sloth.runveal.tutorial.TutorialStore
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-private const val SPLASH_DURATION_MILLIS = 2000L
+/**
+ * 스플래시를 최소한 이만큼은 보여 준다. **여기서 기다리는 건 이제 이 값 하나뿐이다** — 예전에는
+ * `/meta`가 끝나기를 기다렸는데, 서버가 꺼진 게 아니라 **붙었는데 응답이 없으면** 읽기 상한
+ * 10초를 꽉 쓴다(실측 10.5초, 응답이 찔끔씩 오면 `requestTimeoutMillis` 30초까지). 그 뒤에
+ * 최소 노출 2초가 더 붙어 스플래시만 12.5초였다.
+ *
+ * 800ms인 건 기다릴 게 없어지니 그냥 두면 로고가 번쩍 스치기 때문이다.
+ */
+private const val SPLASH_MINIMUM_MILLIS = 800L
 
 /** 동 오버레이 사전 생성을 기다려 주는 상한. 넘기면 그냥 홈으로 보내고, 다 만들어지는 대로
  * [DongOverlayHolder]를 통해 지도에 얹힌다 — 동이 늦게 뜨는 건 참을 만하지만 스플래시에 오래
@@ -31,16 +41,36 @@ private const val SPLASH_DURATION_MILLIS = 2000L
 private const val OVERLAY_WARM_UP_TIMEOUT_MILLIS = 8000L
 private const val TAG = "SplashGraph"
 
+/** 스플래시를 떠나도 끝까지 가야 하는 작업용. 화면 스코프에서 띄우면 넘어가는 순간 취소된다. */
+private val metaScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
 internal fun NavGraphBuilder.splashGraph(navigator: RunVealNavigator) {
     composable<RunVealRoute.Main.Splash> {
         val context = LocalContext.current
 
         LaunchedEffect(Unit) {
+            // 앱 실행 시 1번 — docs/api/API.md §3.1/§9. **쏘고 기다리지 않는다**: 받아서
+            // [MetaHolder]에 두기만 하면 되고, 쓰는 쪽(코스 추천·러닝·지도 동기화)은 전부 "아직
+            // 안 채워졌으면" 경로를 자기 안에 갖고 있다. 기다리던 시절에는 응답 없는 서버 하나가
+            // 스플래시를 10초 넘게 붙잡았다([SPLASH_MINIMUM_MILLIS] 주석).
+            //
+            // **화면 스코프가 아니라 앱 스코프에서 띄운다** — 여기서 `launch`하면 800ms 뒤 화면을
+            // 떠나는 순간 취소돼 홀더가 영영 비고, 그러면 홈 지도가 늘 번들 에셋으로 떨어진다
+            // (DongAssetRepository.syncFromServer가 홀더를 5초 기다리다 포기한다).
+            metaScope.launch {
+                try {
+                    val meta = MetaApi().fetchMeta()
+                    MetaHolder.publish(meta)
+                    Log.i(TAG, "GET /api/v1/meta ok — mapVersion=${meta.mapVersions.current}")
+                } catch (e: Exception) {
+                    Log.w(TAG, "GET /api/v1/meta failed", e)
+                }
+            }
+
             // 홈 지도의 동/시군구/시도 오버레이를 여기서 미리 만든다 — 전국 경계 geoJSON 파싱과 동별
             // 탐험률 집계에 몇 초가 걸려서, 홈에 들어간 뒤에 시작하면 빈 지도를 보다가 뒤늦게 동이
-            // 떠오른다. /meta와 **같이** 시작한다 — 서버가 죽어 있으면 /meta가 타임아웃까지 10초를
-            // 쓰는데, 그 뒤에 시작하면 스플래시가 그만큼 더 길어진다. 서버 지도 파일을 쓸지 번들
-            // 에셋으로 갈지는 loadDongOverlayBundle 안에서 MetaHolder를 잠깐 기다려 보고 정한다.
+            // 떠오른다. 서버 지도 파일을 쓸지 번들 에셋으로 갈지는 loadDongOverlayBundle 안에서
+            // MetaHolder를 잠깐 기다려 보고 정한다 — /meta와 경주가 되지만 그건 예전부터 그랬다.
             val overlayWarmUp = launch {
                 try {
                     DongOverlayHolder.publish(loadDongOverlayBundle(context, builtForTrackId = null))
@@ -49,36 +79,22 @@ internal fun NavGraphBuilder.splashGraph(navigator: RunVealNavigator) {
                 }
             }
 
-            // 어디로 보낼지는 /meta보다 먼저 정해 둔다 — 서버가 죽어 있으면 /meta가 타임아웃까지
-            // 10초를 쓰는데, 그 뒤에 판정하면 그만큼 늦어진다.
             val startDestination = resolveStartDestination()
             // 바로 홈으로 갈 때만 지도 오버레이를 기다린다 — 온보딩·로그인을 거쳐 갈 거면 그 사이에
             // 만들어진다.
             val goingHome = startDestination == RunVealRoute.Home.Main
 
-            // 앱 실행 시 1번 — docs/api/API.md §3.1/§9. 지도 버전 비교·재다운로드는 로컬에 버전을
-            // 저장하는 다음 단계에서 붙인다 — 지금은 받아서 MetaHolder에만 둔다.
-            val metaSucceeded = try {
-                val meta = MetaApi().fetchMeta()
-                MetaHolder.publish(meta)
-                Log.i(TAG, "GET /api/v1/meta ok — mapVersion=${meta.mapVersions.current}")
-                true
-            } catch (e: Exception) {
-                Log.w(TAG, "GET /api/v1/meta failed", e)
-                false
-            }
+            // 로고가 번쩍 스치지 않을 만큼만 보여 준다 — 무엇이 끝나기를 기다리는 시간이 아니다.
+            delay(SPLASH_MINIMUM_MILLIS)
 
             if (goingHome) {
-                // /meta가 실패(오프라인·서버 꺼짐, §5.7)하면 거의 즉시 지나가 버리니 그때만 최소 노출
-                // 시간을 채운다. 그 뒤엔 오버레이가 준비될 때까지(상한까지) 기다렸다 홈으로 넘어간다.
-                if (!metaSucceeded) delay(SPLASH_DURATION_MILLIS)
+                // 오버레이가 준비될 때까지(상한까지) 기다렸다 홈으로 넘어간다 — 빈 지도로 들어갔다가
+                // 동이 뒤늦게 떠오르는 걸 막는 값이라 그대로 둔다.
                 withTimeoutOrNull(OVERLAY_WARM_UP_TIMEOUT_MILLIS) { overlayWarmUp.join() }
-            } else {
-                // 다음이 로그인 화면이라 홈 지도 오버레이를 기다리지 않는다 — 지도를 바로 보여줄 것도
-                // 아닌데 스플래시에 몇 초를 더 붙잡아 둘 이유가 없다. 사전 생성은 이 화면을 떠날 때
-                // 취소되고, 로그인 후 홈에 들어가면 HomeScreen이 (홀더가 비어 있으니) 다시 만든다.
-                delay(SPLASH_DURATION_MILLIS)
             }
+            // 튜토리얼로 갈 때는 홈 지도 오버레이를 기다리지 않는다 — 지도를 바로 보여줄 것도 아닌데
+            // 스플래시에 몇 초를 더 붙잡아 둘 이유가 없다. 사전 생성은 이 화면을 떠날 때 취소되고,
+            // 튜토리얼을 지나 홈에 들어가면 HomeScreen이 (홀더가 비어 있으니) 다시 만든다.
 
             navigator.navigate(
                 route = startDestination,

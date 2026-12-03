@@ -61,11 +61,46 @@ internal fun HomeMapOverlayScreen(
         viewModel.loadCenterDong(mapState.currentCenter)
     }
 
-    // 지도 라벨도 같은 동을 "메인"으로 크게 그린다 — 패널 이름과 지도에서 도드라지는 동이 달라지면
-    // 어디를 보고 있는지 헷갈린다. 길 단위로 보는 동안은 동 라벨 자체가 안 보여서 쓰이지 않는다.
-    DisposableEffect(state.centerDongCode) {
-        mapState.mainDongCode = state.centerDongCode
-        onDispose { mapState.mainDongCode = null }
+    // 탐험률·거리는 지도 빛을 정하는 값과 **같은 출처**를 쓴다 — 따로 세면 헤더엔 8%인데 지도는
+    // 다른 단계로 빛나는 식으로 어긋난다. 오버레이가 아직 안 만들어졌거나 0%면 0이다.
+    val overlayBundle by DongOverlayHolder.state.collectAsStateWithLifecycle()
+    // 홈 요약 카드와 같은 함수를 써서 두 패널이 같은 동을 "내 동네"로 본다.
+    val topExploredDongCode = overlayBundle?.dongPercents?.let(DongExploreRate::topDongCode)
+
+    // 지도에서 크게 그리는 "메인" 동 — **지도를 끌어도 따라오지 않는다.**
+    //
+    // 2026-12-02 사용자 결정: "행정동 크게는 지도 끄는 거랑 별개로 현위치 또는 내 동네만 적용되게."
+    // 예전엔 [HomeMapOverlayState.centerDongCode](지도 가운데 동)를 넣어서, 지도를 둘러보는 내내
+    // 큰 라벨이 따라다녔다. 패널 헤더는 지금도 가운데 동을 보여 주지만(둘러보는 게 그 패널의 목적이다)
+    // **지도에서 도드라지는 동은 내 동네 하나로 고정**한다.
+    //
+    // 현위치를 못 받으면(권한 없음·서비스 지역 밖·조회 실패) 탐험률 1위 동으로 떨어지고, 그것도
+    // 없으면(기록 0) null이라 메인 라벨이 아예 없다.
+    //
+    // 길 단위로 보는 동안은 동 라벨 자체가 안 보여서 쓰이지 않는다.
+    val mainDongCode = state.dongCode ?: topExploredDongCode
+    // 꼬리표 글자는 **그 동이 탐험률 1위인지**가 정한다 — "어떻게 뽑혔는지"가 아니다
+    // (2026-12-03 사용자: "현위치의 행정동이 탐험률 1위면 그것도 그냥 내 동네로 표기").
+    //
+    // 뽑힌 기준으로 가르면 현위치 동이 마침 1위일 때 "현위치"라고 불러서, 같은 동을 패널은
+    // "내 동네"라 부르고 지도는 "현위치"라 부르는 일이 생긴다. **패널이 이미 "1위인지"를 먼저
+    // 보므로**, 지도가 같은 기준을 쓰면 양쪽이 저절로 같은 말을 한다. 문구도 **패널이 쓰는 그
+    // string resource를 그대로** 쓴다.
+    //
+    // 기록이 없으면 `topExploredDongCode`가 null이라(0%인 동은 `DongExploreRate.percents`가
+    // 아예 담지 않는다) 어느 동도 1위가 아니고, 현위치 동에 "현위치"가 붙는다.
+    val mainDongTag = when {
+        mainDongCode == null -> null
+        mainDongCode == topExploredDongCode -> stringResource(R.string.home_zoomed_in_tag_my_dong)
+        else -> stringResource(R.string.home_zoomed_in_tag_current_location)
+    }
+    DisposableEffect(mainDongCode, mainDongTag) {
+        mapState.mainDongCode = mainDongCode
+        mapState.mainDongTag = mainDongTag
+        onDispose {
+            mapState.mainDongCode = null
+            mapState.mainDongTag = null
+        }
     }
 
     // 토글이 지도 보기 단위를 정한다 — 줌은 더 이상 관여하지 않는다. 이 화면을 벗어나면 null로
@@ -84,11 +119,6 @@ internal fun HomeMapOverlayScreen(
     // 내가 서 있는 동은 이제 꼬리표가 "현위치"인지 가리는 데만 쓴다([HomeMapOverlayState.dongCode]).
     val centerLocationName = state.centerDongName ?: stringResource(R.string.home_map_current_location)
 
-    // 탐험률·거리는 지도 빛을 정하는 값과 **같은 출처**를 쓴다 — 따로 세면 헤더엔 8%인데 지도는
-    // 다른 단계로 빛나는 식으로 어긋난다. 오버레이가 아직 안 만들어졌거나 0%면 0이다.
-    val overlayBundle by DongOverlayHolder.state.collectAsStateWithLifecycle()
-    // 꼬리표 기준 — 홈 요약 카드와 같은 함수를 써서 두 패널이 같은 동을 "내 동네"로 본다.
-    val topExploredDongCode = overlayBundle?.dongPercents?.let(DongExploreRate::topDongCode)
     // 이름과 같은 동을 가리켜야 한다 — 이름은 지도 가운데 동인데 퍼센트가 내가 선 동이면 둘이 어긋난다.
     val dongCode = state.centerDongCode
     val ratePercent = dongCode?.let { overlayBundle?.dongPercents?.get(it) } ?: 0
