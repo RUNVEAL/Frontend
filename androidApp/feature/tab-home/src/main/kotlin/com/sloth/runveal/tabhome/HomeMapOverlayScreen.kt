@@ -79,13 +79,20 @@ internal fun HomeMapOverlayScreen(
     //
     // 길 단위로 보는 동안은 동 라벨 자체가 안 보여서 쓰이지 않는다.
     val mainDongCode = state.dongCode ?: topExploredDongCode
-    // 꼬리표 글자는 **그 동을 무엇으로 뽑았는지**가 정한다 — 패널이 "내 동네"(탐험률 1위)와
-    // "현위치"를 이미 구분해 부르므로, 지도도 같은 규칙으로 불러야 같은 동을 두 곳이 같은
-    // 이름으로 가리킨다. 그래서 문구도 **패널이 쓰는 그 string resource를 그대로** 쓴다.
+    // 꼬리표 글자는 **그 동이 탐험률 1위인지**가 정한다 — "어떻게 뽑혔는지"가 아니다
+    // (2026-12-03 사용자: "현위치의 행정동이 탐험률 1위면 그것도 그냥 내 동네로 표기").
+    //
+    // 뽑힌 기준으로 가르면 현위치 동이 마침 1위일 때 "현위치"라고 불러서, 같은 동을 패널은
+    // "내 동네"라 부르고 지도는 "현위치"라 부르는 일이 생긴다. **패널이 이미 "1위인지"를 먼저
+    // 보므로**, 지도가 같은 기준을 쓰면 양쪽이 저절로 같은 말을 한다. 문구도 **패널이 쓰는 그
+    // string resource를 그대로** 쓴다.
+    //
+    // 기록이 없으면 `topExploredDongCode`가 null이라(0%인 동은 `DongExploreRate.percents`가
+    // 아예 담지 않는다) 어느 동도 1위가 아니고, 현위치 동에 "현위치"가 붙는다.
     val mainDongTag = when {
-        state.dongCode != null -> stringResource(R.string.home_zoomed_in_tag_current_location)
-        mainDongCode != null -> stringResource(R.string.home_zoomed_in_tag_my_dong)
-        else -> null
+        mainDongCode == null -> null
+        mainDongCode == topExploredDongCode -> stringResource(R.string.home_zoomed_in_tag_my_dong)
+        else -> stringResource(R.string.home_zoomed_in_tag_current_location)
     }
     DisposableEffect(mainDongCode, mainDongTag) {
         mapState.mainDongCode = mainDongCode
