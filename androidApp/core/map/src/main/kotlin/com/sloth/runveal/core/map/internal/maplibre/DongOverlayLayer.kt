@@ -9,6 +9,7 @@ import com.sloth.runveal.map.MapConfig
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.Layer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
@@ -217,6 +218,36 @@ internal object DongOverlayLayer {
         source.setGeoJson(geoJson ?: EMPTY_FEATURE_COLLECTION_JSON)
     }
 
+    /**
+     * 동 채움·테두리를 **장소 이름 라벨 아래**에 넣는다. 빛 이미지도 테두리 기준으로 끼워지므로
+     * ([DongGlowImageLayer]의 `addLayerBelow(LAYER_DONG_LINE)`) 따라서 내려간다.
+     *
+     * **안 그러면 글자가 동 채움·빛에 덮인다.** 레이어는 `addLayer`로 올린 순서대로 쌓이는데,
+     * 장소 이름은 **스타일 로드 직후**([PlaceLabelLayers.show]) 올라가고 동 오버레이는 **데이터가
+     * 온 뒤**라 나중이다 — 가만 두면 동 오버레이가 글자 위를 덮는다.
+     *
+     * **지금 화면에서는 안 드러난다** — 탐험률이 0인 동은 `RunvealDong.style(0).fill`이
+     * `Color.Transparent`라 채움이 아예 투명하고 빛 이미지도 안 생긴다. **기록이 쌓여 레벨이
+     * 오르면 그때 진짜로 가린다.** "지금 멀쩡한데?"로 되돌리지 말 것.
+     *
+     * **동 라벨 두 장은 일부러 안 내린다** — 겹침에서 장소 이름을 이겨야 하므로 맨 위가 맞다.
+     * **가본 길·추천 코스·안내선도 그대로 위에 둔다**(`VisitedRoadLayer`·`RecommendedRouteLayer`·
+     * [CourseGuideLayer]). 그 선들은 그 화면의 주인공이고 "데이터를 보여주는 선"이라 글자 위가
+     * 맞다 — 배경 장식인 동 채움과는 성격이 다르다. **의도된 차이다.**
+     *
+     * 장소 이름 레이어가 아직 없으면(스타일이 안 올라왔거나 그 기능이 꺼진 지도) 예전처럼 맨 위에
+     * 올린다 — [CourseGuideLayer]·[DongGlowImageLayer]가 쓰는 폴백과 같은 모양이다.
+     */
+    private fun addBelowPlaceLabels(style: Style, layer: Layer) {
+        // 첫 spec이 가장 먼저 addLayer되므로 장소 이름 중에서는 이게 가장 아래다.
+        val lowestPlaceLabel = MapConfig.PLACE_LABEL_SPECS.firstOrNull()?.layerId
+        if (lowestPlaceLabel != null && style.getLayer(lowestPlaceLabel) != null) {
+            style.addLayerBelow(layer, lowestPlaceLabel)
+        } else {
+            style.addLayer(layer)
+        }
+    }
+
     private fun ensureLayers(style: Style, colors: MapColors) {
         val baseStyle = RunvealDong.style(0)
         if (style.getLayer(MapConfig.LAYER_DONG_FILL) == null) {
@@ -225,7 +256,7 @@ internal object DongOverlayLayer {
             )
             layer.minZoom = MapConfig.SIGUNGU_SWITCH_ZOOM.toFloat()
             layer.maxZoom = MapConfig.ZOOM_IN_THRESHOLD.toFloat()
-            style.addLayer(layer)
+            addBelowPlaceLabels(style, layer)
         }
         if (style.getLayer(MapConfig.LAYER_DONG_LINE) == null) {
             val layer = LineLayer(MapConfig.LAYER_DONG_LINE, MapConfig.SOURCE_DONG_LINE).withProperties(
@@ -236,7 +267,7 @@ internal object DongOverlayLayer {
             )
             layer.minZoom = MapConfig.SIGUNGU_SWITCH_ZOOM.toFloat()
             layer.maxZoom = MapConfig.ZOOM_IN_THRESHOLD.toFloat()
-            style.addLayer(layer)
+            addBelowPlaceLabels(style, layer)
         }
         if (style.getLayer(MapConfig.LAYER_DONG_LABEL) == null) {
             val layer = SymbolLayer(MapConfig.LAYER_DONG_LABEL, MapConfig.SOURCE_DONG_LABEL).withProperties(

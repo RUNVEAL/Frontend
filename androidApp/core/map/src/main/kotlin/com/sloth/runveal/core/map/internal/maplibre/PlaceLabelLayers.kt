@@ -30,6 +30,10 @@ import org.maplibre.android.style.layers.SymbolLayer
  *     배치**되는데 동 라벨은 `-탐험률`(최소 -100), 메인 동 라벨은 -1000이다. sortKey가 레이어를
  *     넘어 비교되면 우리 라벨이 이기고, 레이어 안에서만 비교되면 아무 변화도 없다.
  *
+ * **그리는 순서는 반대다** — 동 채움·테두리·빛 이미지는 [DongOverlayLayer]가 **이 레이어들 아래에**
+ * 끼워 넣어서(`addLayerBelow`) 글자를 덮지 않게 한다. 여기서 올리는 순서를 바꾸면 그쪽 앵커
+ * (`PLACE_LABEL_SPECS.first()`)가 가리키는 레이어가 달라지니 같이 봐야 한다.
+ *
  * `textAllowOverlap`은 켜지 않는다 — 켜면 "겹칠 때 탐험률 높은 동만 남긴다"는 규칙이 깨진다.
  */
 internal object PlaceLabelLayers {
