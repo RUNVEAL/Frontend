@@ -3,4 +3,16 @@
     <string name="tracking_notification_channel_name">러닝 기록</string>
     <string name="tracking_notification_title">러닝 기록 중</string>
     <string name="tracking_notification_text_format">%1$s · %2$s</string>
+    <string name="tracking_notification_stop">종료</string>
+
+    <!--
+      종료 버튼을 누른 뒤 GPX 저장·도로 매칭이 끝날 때까지 뜨는 알림. 이 사이에 포그라운드 서비스를
+      내리면 저장 중에 프로세스가 죽어 다 뛴 러닝이 날아간다.
+    -->
+    <string name="tracking_notification_saving_title">러닝 저장 중</string>
+    <string name="tracking_notification_saving_text">기록을 정리하고 있어요</string>
+
+    <!-- 끊긴 러닝을 다시 저장하는 중(RecordingSnapshot에서 복구). -->
+    <string name="tracking_notification_recovering_title">지난 러닝 저장 중</string>
+    <string name="tracking_notification_recovering_text">끊긴 기록을 정리하고 있어요</string>
 </resources>

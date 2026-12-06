@@ -5,6 +5,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
     <!--
+      끊긴 러닝을 복구 저장할 때(TrackingService.recoverInterruptedRun) 쓰는 타입. 그때는 위치를
+      받지 않으므로 location으로 올리지 않는다 — Android 14+는 선언한 타입의 전제를 실제로
+      요구하고(location이면 위치 권한), 안 쓰는 타입으로 올리는 건 OS에 거짓말을 하는 셈이다.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
+    <!--
       러닝 중 CPU를 깨워 두는 권한(PARTIAL_WAKE_LOCK). 런타임 요청이 필요 없는 normal permission이다.
       포그라운드 서비스만으로는 화면이 꺼진 동안 위치 콜백이 밀린다 — 이유는 TrackingService의
       acquireWakeLock() KDoc 참고.
@@ -21,7 +28,7 @@
         <service
             android:name="com.sloth.runveal.tracking.TrackingService"
             android:exported="false"
-            android:foregroundServiceType="location" />
+            android:foregroundServiceType="location|dataSync" />
     </application>
 
 </manifest>
