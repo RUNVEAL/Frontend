@@ -282,9 +282,9 @@ fun CourseRecommendResultScreen(
                                 .roundToPx()
                         }
 
-                        // 탭이 아니라 "화면 가운데에 와 있는 카드"가 선택 상태를 정한다 — 스크롤이 멈추면
-                        // snapFlingBehavior가 카드 하나를 정확히 가운데로 맞추고, 그 카드의 routeId를
-                        // SelectRoute로 보낸다.
+                        // 스크롤로 선택을 옮긴다 — 스크롤이 멈추면 snapFlingBehavior가 카드 하나를 정확히
+                        // 가운데로 맞추고, 그 카드의 routeId를 SelectRoute로 보낸다. 탭으로 고르는 길은
+                        // 아래 onClick이 따로 맡는다(가운데까지 못 가는 너비가 있다 — 거기 적어 뒀다).
                         val centeredRouteId by remember(current.routes) {
                             derivedStateOf {
                                 val layoutInfo = listState.layoutInfo
@@ -315,16 +315,22 @@ fun CourseRecommendResultScreen(
                                 RouteCard(
                                     route = route,
                                     selected = route.routeId == current.selectedRouteId,
-                                    // 이미 가운데(선택된) 카드를 또 탭하면 상세로, 아니면 가운데로 스크롤만 한다
-                                    // — 선택 자체는 위 센터 감지가 맡는다.
+                                    // 이미 선택된 카드를 또 탭하면 상세로, 아니면 그 카드를 선택하고 가운데로
+                                    // 보낸다 — animateScrollToItem은 기본이 좌측 정렬이라 스냅과 같은 오프셋을
+                                    // 음수로 줘야 가운데에 선다(양수는 더 끌어당긴다).
+                                    //
+                                    // 선택을 센터 감지에만 맡기면 **넓은 화면에서 양 끝 카드의 탭이 죽는다.**
+                                    // 카드 240·간격 16·마진 16이라 첫 카드의 중심은 왼쪽에서 136, 둘째는 392 —
+                                    // 화면이 528dp보다 넓으면 스크롤이 0에서 막혀 첫 카드가 "가운데에 가장
+                                    // 가까운 카드"가 되는 순간이 아예 없다(마지막 카드도 대칭으로 그렇다).
+                                    // 그러면 탭해도 스크롤이 클램프되어 선택도 이동도 안 일어난다 — 폴드
+                                    // 와이드(약 690dp 이상)에서 가운데 카드만 눌리던 이유다.
+                                    // 탭 자체를 선택으로 치면 너비와 무관하게 모든 카드가 산다.
                                     onClick = {
                                         if (route.routeId == current.selectedRouteId) {
                                             onCourseClick(route.routeId)
                                         } else {
-                                            // 가운데로 보낸다 — animateScrollToItem은 기본이 좌측 정렬이라
-                                            // 스냅과 같은 오프셋을 음수로 줘야 가운데에 선다(양수는 더 끌어
-                                            // 당긴다). 첫·마지막 카드는 스크롤이 막혀 좌·우 마진에 붙은 채로
-                                            // 선택된다 — 그게 맞는 동작이다.
+                                            viewModel.onIntent(CourseRecommendResultIntent.SelectRoute(route.routeId))
                                             coroutineScope.launch {
                                                 listState.animateScrollToItem(index, scrollOffset = -centerOffsetPx)
                                             }
