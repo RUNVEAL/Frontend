@@ -131,14 +131,13 @@ private let chipVisibleRowSpacing = RunvealSpacing.space8 - chipTransparentInset
 /// 시안은 8인데, 칩이 [chipTransparentInset]만큼 투명 여백을 이고 있어서 스택 간격을 8로 주면
 /// **보이는 간격이 16**이 된다. 그 8을 빼서 상쇄한다.
 ///
-/// **iOS에는 글자 쪽 선상자 여백이 없다.** `runvealTextStyle`이 `font`와 `tracking`만 걸고
-/// `lineHeight`를 쓰지 않아서(그 파일 doc에 명시) 라벨 높이가 **폰트의 자연 줄 높이**다. Android는
-/// Figma `lineHeight`(24 vs 글자 16) 상자가 있어 글자 쪽에도 여백이 생기는데, iOS는 그게 없다 —
-/// **그래서 양쪽 상쇄값이 다른 게 정상이다.**
+/// **글자 쪽 선상자 여백은 양쪽이 같다**(2026-12-07부터). `runvealTextStyle`이 시안
+/// `lineHeight`(24 vs 글자 16) 상자를 맞추므로(`RunvealTextStyle`) 라벨 아래에도 Android와 같은
+/// 여분 leading이 붙는다 — **그래서 상쇄값도 Android와 같은 식이다**(`FilterBottomSheet.kt`의
+/// `chipLabelGap`: `space8 − chipTouchInset`).
 ///
-/// 남는 건 폰트 **자체의 하강부**(baseline 아래)뿐이다. 그 값은 Pretendard 메트릭에 달려 있고
-/// 토큰이 SwiftUI `Font`만 들고 있어(폰트 이름·크기를 못 꺼낸다) **코드에서 알 수 없다** — 숫자를
-/// 짐작해 넣지 않았다. 기기에서 아직 넓어 보이면 그 차이가 곧 하강부다.
+/// 그 여분 leading은 **빼지 않는다.** 시안이 상자(프레임) 경계 기준이라 라벨 글자 상자의 아래변이
+/// 곧 측정 경계다 — Android도 같은 이유로 trim을 걸지 않는다.
 private let chipSectionLabelSpacing = RunvealSpacing.space8 - chipTransparentInset
 
 /// 칩을 줄바꿈해서 배치한다 — Compose `FlowRow` 대응. iOS 16+ `Layout`으로 직접 구현한다
