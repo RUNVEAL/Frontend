@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
@@ -77,18 +78,26 @@ class TrackingService : Service() {
     private var fileStore: FileStore? = null
     private var trackLocalStore: TrackLocalStore? = null
     private var liveMatchJob: Job? = null
+    private var wakeLock: PowerManager.WakeLock? = null
 
     private val locationCallback = object : LocationCallback() {
+        /** 한 번에 점이 **여러 개** 올 수 있다 — 화면이 꺼진 동안 OS가 모아서 한꺼번에 주는 경우다.
+         * `lastLocation` 하나만 읽으면 그 사이 좌표가 전부 버려져서 경로가 직선으로 이어진다.
+         * `locations`는 오래된 것부터 정렬돼 있어, 그대로 넣으면 [com.sloth.runveal.recording.TrackFilter]의
+         * "직전 유지 점" 비교도 시간 순으로 맞는다. */
         override fun onLocationResult(result: LocationResult) {
-            val location = result.lastLocation ?: return
-            val point = TrackPoint(
-                lat = location.latitude,
-                lon = location.longitude,
-                accuracyMeters = location.accuracy,
-                speedMps = if (location.hasSpeed()) location.speed else 0f,
-                timeEpochMs = location.time,
-            )
-            TrackRecorder.addRawPoint(point)
+            if (result.locations.isEmpty()) return
+            result.locations.forEach { location ->
+                TrackRecorder.addRawPoint(
+                    TrackPoint(
+                        lat = location.latitude,
+                        lon = location.longitude,
+                        accuracyMeters = location.accuracy,
+                        speedMps = if (location.hasSpeed()) location.speed else 0f,
+                        timeEpochMs = location.time,
+                    ),
+                )
+            }
             updateNotification()
         }
     }
@@ -125,6 +134,7 @@ class TrackingService : Service() {
     override fun onDestroy() {
         fusedLocationClient.removeLocationUpdates(locationCallback)
         liveMatchJob?.cancel()
+        releaseWakeLock() // stopTracking()을 안 거치고 서비스가 내려가는 경로의 백스톱.
         super.onDestroy()
     }
 
@@ -147,6 +157,7 @@ class TrackingService : Service() {
         LiveNewRoadHolder.clear() // 같은 이유 — 새 러닝은 "새로 탐험한 길 0.00km"부터 시작해야 한다.
         TrackRecorder.start(id = UUID.randomUUID().toString(), startedAtEpochMs = System.currentTimeMillis())
         startForeground(NOTIFICATION_ID, buildNotification(elapsedText = "00:00", distanceText = "0.0km"))
+        acquireWakeLock()
         requestLocationUpdates()
         startLiveMatchLoop()
     }
@@ -190,11 +201,38 @@ class TrackingService : Service() {
         fusedLocationClient.requestLocationUpdates(request, locationCallback, mainLooper)
     }
 
+    /**
+     * 화면이 꺼진 동안에도 위치 콜백과 실시간 매칭이 돌게 CPU를 깨워 둔다.
+     *
+     * 포그라운드 서비스만으로는 모자라다 — 서비스가 죽지 않는 것과 CPU가 깨어 있는 건 다른 얘기다.
+     * 화면이 꺼지면 AP가 측위 사이사이 suspend되고, FLP 콜백은 oneway 바인더로 와서 wakelock을 앱에
+     * 넘겨주지 않는다. 그래서 점이 몰려 오거나 아예 밀리고, [startLiveMatchLoop]의 `delay(10초)`도
+     * 제때 깨지 않는다 — "화면 끄고 뛰면 좌표를 못 받는다"는 피드백의 원인이다.
+     *
+     * 참조 카운트를 끄고(acquire/release가 몇 번 겹쳐도 같은 결과) 타임아웃 없이 잡는다 — 러닝 길이에
+     * 상한을 두지 않기 위해서다. 새는 걱정은 없다: 프로세스가 죽으면 OS가 알아서 풀어 주고, 러닝을
+     * 멈추는 모든 경로([stopTracking]·[pauseTracking]·[onDestroy])에서 놓는다.
+     */
+    @SuppressLint("WakelockTimeout") // 위 KDoc — 러닝이 얼마나 길지 모른다.
+    private fun acquireWakeLock() {
+        val lock = wakeLock ?: getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)
+            .apply { setReferenceCounted(false) }
+            .also { wakeLock = it }
+        if (!lock.isHeld) lock.acquire()
+    }
+
+    /** 일시정지에서도 놓는다 — 받을 점도, 보낼 매칭도 없는 동안 CPU를 붙잡아 둘 이유가 없다. */
+    private fun releaseWakeLock() {
+        wakeLock?.takeIf { it.isHeld }?.release()
+    }
+
     /** [saveRecord]가 false면 100m/1분을 못 채운 러닝이라 GPX·track row를 아예 만들지 않고 버린다
      * (판단은 호출부 — `RecordingViewModel`이 [com.sloth.runveal.recording.RecordingSavePolicy]로 한다).
      * 그때는 [TrackResultHolder]도 publish하지 않는다 — 결과 화면으로 넘어가지 않으니 기다리는 쪽이 없다. */
     private fun stopTracking(saveRecord: Boolean) {
         fusedLocationClient.removeLocationUpdates(locationCallback)
+        releaseWakeLock()
         liveMatchJob?.cancel()
         liveMatchJob = null
         LiveMatchHolder.clear()
@@ -212,6 +250,7 @@ class TrackingService : Service() {
     private fun pauseTracking() {
         if (TrackRecorder.state.value !is RecordingState.Recording) return
         fusedLocationClient.removeLocationUpdates(locationCallback)
+        releaseWakeLock()
         TrackRecorder.pause(nowEpochMs = System.currentTimeMillis())
     }
 
@@ -219,6 +258,7 @@ class TrackingService : Service() {
     private fun resumeTracking() {
         if (TrackRecorder.state.value !is RecordingState.Paused) return
         TrackRecorder.resume(nowEpochMs = System.currentTimeMillis())
+        acquireWakeLock()
         requestLocationUpdates()
     }
 
@@ -433,6 +473,8 @@ class TrackingService : Service() {
 
     companion object {
         private const val NOTIFICATION_CHANNEL_ID = "tracking"
+        /** `PowerManager`가 요구하는 "패키지:용도" 형식 — `dumpsys power`에서 이 이름으로 보인다. */
+        private const val WAKE_LOCK_TAG = "runveal:tracking"
         private const val NOTIFICATION_ID = 1001
         private const val ACTION_STOP = "com.sloth.runveal.tracking.ACTION_STOP"
         private const val ACTION_PAUSE = "com.sloth.runveal.tracking.ACTION_PAUSE"
