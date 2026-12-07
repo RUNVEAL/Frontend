@@ -14,6 +14,14 @@ enum MyStrings {
     static let menuLocationPermissionGranted = "허용됨"
     static let menuLocationPermissionDenied = "허용 안 됨"
 
+    // ⚠️ 테스트용 — UT 샘플 GPX 넣기. 머지 전에 이 여섯 줄과 `IosUtSampleGpx`를 지울 것.
+    static let menuImportSampleGpx = "테스트 GPX 불러오기"
+    static let menuImportSampleGpxDescription = "UT 샘플 러닝 기록을 저장해요"
+    static let menuImportSampleGpxRunning = "저장하는 중…"
+    static let sampleGpxImportedToast = "테스트 기록을 저장했어요"
+    static let sampleGpxAlreadyToast = "테스트 기록이 이미 저장돼 있어요"
+    static let sampleGpxFailedToast = "테스트 기록을 저장하지 못했어요"
+
     /// 섹션 머리 — 약관만 있던 자리가 아니라 **앱 정보 전반**이 됐다(튜토리얼 다시 보기·앱 버전).
     /// 아래 약관 항목 키들은 실제로 약관이라 이름을 그대로 둔다.
     static let appInfoTitle = "앱 정보"
