@@ -16,9 +16,15 @@ struct RunvealTextStyle {
     let lineHeight: CGFloat
     let tracking: CGFloat
 
-    /// `.custom(_:size:)`는 **body 기준으로 Dynamic Type을 따라 커진다** — [lineBoxExtra]가 그
-    /// 배율을 같이 반영한다.
-    var font: Font { .custom(fontName, size: fontSize) }
+    /// **기기의 텍스트 크기 설정을 따르지 않는다** — `size:`가 아니라 `fixedSize:`다.
+    ///
+    /// `.custom(_:size:)`는 body 기준으로 Dynamic Type을 따라 커지는 게 기본인데, 시안 수치를
+    /// 그대로 내보내기로 정해서(2026-12-07) 껐다. **Android는 `.sp`라 계속 설정을 따른다** —
+    /// 글자 크기를 키워 둔 사용자에게는 양쪽이 다르게 보인다. 알고 둔 차이다.
+    ///
+    /// 되돌릴 땐 여기와 [lineBoxExtra]의 배율을 **같이** 되살려야 한다. 한쪽만 바꾸면 글자는
+    /// 고정인데 줄 상자만 설정을 따라 움직인다.
+    var font: Font { .custom(fontName, fixedSize: fontSize) }
 
     /**
      시안 줄 상자에서 글꼴 자연 줄높이를 뺀 **여분**. 양수면 글자 위아래에 여백이 붙고, 음수면
@@ -36,10 +42,11 @@ struct RunvealTextStyle {
      */
     var lineBoxExtra: CGFloat {
         guard fontSize > 0, let uiFont = UIFont(name: fontName, size: fontSize) else { return 0 }
-        // `font`가 Dynamic Type로 커지는 만큼 상자도 같이 커져야 한다. Android는 sp라 글자와
-        // lineHeight가 같이 스케일되므로, 그 성질을 여기서 맞춘다.
-        let scale = UIFontMetrics(forTextStyle: .body).scaledValue(for: fontSize) / fontSize
-        return (lineHeight - uiFont.lineHeight) * scale
+        // 배율을 곱하지 않는다 — [font]가 `fixedSize:`라 글자가 안 커지므로 상자도 그대로다.
+        // 전에는 `UIFontMetrics(forTextStyle: .body).scaledValue(for: fontSize) / fontSize`를
+        // 곱했다. Dynamic Type을 되살린다면 그 줄도 같이 되살려야 한다 — 안 그러면 글자는
+        // 고정인데 줄 간격만 설정을 따라 움직인다.
+        return lineHeight - uiFont.lineHeight
     }
 }
 
