@@ -6,10 +6,10 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * 끊긴 러닝 파일 읽기. 파일 자체는 안 쓰고 [RecordingSnapshot.parse]에 내용을 바로 넣는다 —
+ * 끊긴 러닝 파일 읽기. 파일 자체는 안 쓰고 [RecordingJournal.parse]에 내용을 바로 넣는다 —
  * 여기서 보려는 건 디스크가 아니라 "쓰다 만 파일을 어떻게 읽는지"다.
  */
-class RecordingSnapshotTest {
+class RecordingJournalTest {
 
     private val startedAt = 1_700_000_000_000L
 
@@ -20,7 +20,7 @@ class RecordingSnapshotTest {
     fun readsHeaderAndPoints() {
         val text = "H,run-1,$startedAt\n" + line(37.5665, 126.9780, 0) + line(37.5675, 126.9790, 5_000)
 
-        val recovered = RecordingSnapshot.parse(text)
+        val recovered = RecordingJournal.parse(text)
 
         assertEquals("run-1", recovered?.id)
         assertEquals(startedAt, recovered?.startedAtEpochMs)
@@ -35,7 +35,7 @@ class RecordingSnapshotTest {
         // 프로세스가 쓰는 중에 죽으면 마지막 줄이 잘린 채 남는다 — 이 파일의 정상적인 모습이다.
         val text = "H,run-1,$startedAt\n" + line(37.5665, 126.9780, 0) + "L,37.5675,126.97"
 
-        val recovered = RecordingSnapshot.parse(text)
+        val recovered = RecordingJournal.parse(text)
 
         assertEquals(1, recovered?.rawPoints?.size)
         assertEquals(startedAt, recovered?.finishedAtEpochMs)
@@ -49,7 +49,7 @@ class RecordingSnapshotTest {
             "R,${startedAt + 70_000}\n" +
             line(37.5675, 126.9790, 80_000)
 
-        val recovered = RecordingSnapshot.parse(text)
+        val recovered = RecordingJournal.parse(text)
 
         // 전체 80초에서 멈춰 있던 60초를 뺀다 — 화면에 찍혔던 숫자와 같은 기준이다.
         assertEquals(60_000, recovered?.pausedDurationMs)
@@ -65,7 +65,7 @@ class RecordingSnapshotTest {
             line(37.5675, 126.9790, 30_000) +
             "P,${startedAt + 40_000}\n"
 
-        val recovered = RecordingSnapshot.parse(text)
+        val recovered = RecordingJournal.parse(text)
 
         assertEquals(startedAt + 40_000, recovered?.finishedAtEpochMs)
         assertEquals(40_000, recovered?.elapsedMs)
@@ -74,17 +74,17 @@ class RecordingSnapshotTest {
     @Test
     fun returnsNullWhenNoPoints() {
         // 시작 직후 죽어 헤더만 남은 경우 — 복구할 게 없다.
-        assertNull(RecordingSnapshot.parse("H,run-1,$startedAt\n"))
+        assertNull(RecordingJournal.parse("H,run-1,$startedAt\n"))
     }
 
     @Test
     fun returnsNullWhenHeaderMissing() {
-        assertNull(RecordingSnapshot.parse(line(37.5665, 126.9780, 0)))
+        assertNull(RecordingJournal.parse(line(37.5665, 126.9780, 0)))
     }
 
     @Test
     fun returnsNullOnEmptyFile() {
-        assertNull(RecordingSnapshot.parse(""))
+        assertNull(RecordingJournal.parse(""))
     }
 
     @Test
@@ -95,7 +95,7 @@ class RecordingSnapshotTest {
             line(37.5675, 126.9790, 5_000, accuracy = 30f) +
             line(37.5685, 126.9800, 10_000)
 
-        val finished = RecordingSnapshot.parse(text)?.toFinished()
+        val finished = RecordingJournal.parse(text)?.toFinished()
 
         assertEquals(3, finished?.rawPoints?.size)
         assertEquals(2, finished?.filteredPoints?.size)
@@ -110,7 +110,7 @@ class RecordingSnapshotTest {
             line(37.5675, 126.9790, 5_000) +
             line(37.5685, 126.9800, 10_000)
 
-        val points = RecordingSnapshot.parse(text)?.rawPoints.orEmpty()
+        val points = RecordingJournal.parse(text)?.rawPoints.orEmpty()
 
         // 순서가 뒤집히면 TrackFilter 재생 결과가 달라진다(직전 유지 점 기준으로 판정하므로).
         assertTrue(points.zipWithNext().all { (a, b) -> a.timeEpochMs < b.timeEpochMs })

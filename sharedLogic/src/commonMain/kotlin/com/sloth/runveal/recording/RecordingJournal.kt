@@ -5,6 +5,11 @@ import com.sloth.runveal.data.local.FileStore
 /**
  * 녹화 중인 러닝을 파일에 적어 두는 자리 — **프로세스가 죽어도 거기까지는 남기기 위한 것**이다.
  *
+ * 이름이 "Snapshot"이 아니라 **Journal**인 건 둘 다에 이유가 있다. 하나는 동작이 스냅샷(한 시점을
+ * 통째로 뜨기)이 아니라 **사건을 일어난 순서대로 이어붙이는 일지**라서고, 다른 하나는
+ * `com.sloth.runveal.ios.RecordingSnapshot`이 이미 있어서다 — 그쪽은 Swift에 넘기는 현재 상태
+ * 값이라 하는 일이 전혀 다른데, 복구를 iOS에 붙이면 두 이름이 한 파일에서 만난다.
+ *
  * [TrackRecorder]는 점을 메모리에만 들고 있다가 종료할 때 한 번에 GPX를 쓴다. 그래서 러닝 도중
  * 프로세스가 죽으면(배터리 절전으로 OEM이 앱을 재우는 경우가 대표적이다) 그때까지 뛴 게 통째로
  * 사라졌다 — "화면 끄고 뛰었는데 기록이 없다"는 피드백의 다른 한 축이다.
@@ -30,7 +35,7 @@ import com.sloth.runveal.data.local.FileStore
  * 닫는 태그가 있어야 읽히므로 중간에 끊기면 파일 전체가 못 쓰게 된다. 여기서는 마지막 줄이
  * 잘려 있어도 그 줄만 버리고 나머지를 그대로 읽는다([loadOrNull]).
  */
-object RecordingSnapshot {
+object RecordingJournal {
     /** 끝나면 지우는 임시 파일이라 `tracks/`(보관용 GPX)와 섞지 않는다. */
     private const val PATH = "recording/in_progress.csv"
 

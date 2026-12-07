@@ -87,14 +87,14 @@ class TrackRecorderPauseTest {
 
     @Test
     fun recoveredRunCarriesPauseIntoFinished() {
-        // 끊긴 러닝을 복구할 때도 같은 기준이어야 한다(RecordingSnapshot의 P/R 표식).
+        // 끊긴 러닝을 복구할 때도 같은 기준이어야 한다(RecordingJournal의 P/R 표식).
         val text = "H,run-1,$startedAt\n" +
             "L,37.5665,126.9780,5.0,3.0,$startedAt\n" +
             "P,${startedAt + 60_000}\n" +
             "R,${startedAt + 90_000}\n" +
             "L,37.5675,126.9790,5.0,3.0,${startedAt + 180_000}\n"
 
-        val finished = RecordingSnapshot.parse(text)?.toFinished()
+        val finished = RecordingJournal.parse(text)?.toFinished()
 
         assertEquals(30_000, finished?.pausedDurationMs)
         assertEquals(150_000, finished?.elapsedMs)
