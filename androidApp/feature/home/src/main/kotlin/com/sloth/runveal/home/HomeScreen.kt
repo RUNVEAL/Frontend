@@ -61,6 +61,7 @@ import com.sloth.runveal.courserecommend.navigation.savedCourseDetailOverlay
 import com.sloth.runveal.data.local.FileStore
 import com.sloth.runveal.data.local.RunvealDatabaseProvider
 import com.sloth.runveal.data.local.TrackLocalStore
+import com.sloth.runveal.data.local.TrackStoreVersion
 import com.sloth.runveal.designsystem.RunvealIcons
 import com.sloth.runveal.designsystem.component.card.RunvealHomeBottomPanel
 import com.sloth.runveal.designsystem.component.card.RunvealLocationOffBanner
@@ -90,7 +91,6 @@ import com.sloth.runveal.recording.RecordingState
 import com.sloth.runveal.recording.TrackRecorder
 import com.sloth.runveal.result.LiveMatchHolder
 import com.sloth.runveal.result.LiveNewRoadHolder
-import com.sloth.runveal.result.TrackResultHolder
 import com.sloth.runveal.running.navigation.recordingOverlay
 import com.sloth.runveal.tracking.TrackingService
 import com.sloth.runveal.running.navigation.resultOverlay
@@ -371,7 +371,7 @@ internal fun HomeScreen(
             retryScope.launch {
                 // 지금 묶음이 반영하고 있던 기록을 그대로 유지한다 — 다른 값을 넣으면 지도 레이어가
                 // 묶음을 "낡은 것"으로 보고 또 한 번 다시 만든다.
-                refreshDongOverlayFromServer(context, builtForTrackId = overlayBundle?.builtForTrackId)
+                refreshDongOverlayFromServer(context, builtForDataVersion = overlayBundle?.builtForDataVersion ?: 0L)
                 isRetryingServerData = false
             }
         }
@@ -731,13 +731,15 @@ private fun HomeMapLayer(
         val context = LocalContext.current
         val repository = remember { DongAssetRepository(context) }
         val trackLocalStore = remember { TrackLocalStore(RunvealDatabaseProvider.database, FileStore()) }
-        // TrackResultHolder가 매칭 완료마다 새 값을 publish하므로, 그걸 키로 "가본 길"/동별 완주율을
-        // DB에서 다시 읽어 새 기록이 반영되게 한다.
-        val latestTrackResult by TrackResultHolder.state.collectAsStateWithLifecycle()
+        // **기록이 바뀌면 다시 읽는다** — 신호는 [TrackStoreVersion]이다. 예전엔 TrackResultHolder를
+        // 썼는데 그건 앱에서 직접 뛴 러닝에만 올라와서, Health Connect로 가져온 기록은 DB에 들어가고도
+        // 홈이 그대로였다(2026-12-07 제보). 가져오기·워치 동기화처럼 기록을 쓰는 다른 경로도 같은
+        // 번호를 올리므로 여기는 더 손댈 게 없다.
+        val trackDataVersion by TrackStoreVersion.version.collectAsStateWithLifecycle()
 
         val emptyVisitedRoadGeoJson = remember { repository.buildVisitedRoadGeoJson(emptyList()) }
         var visitedRoadGeoJson by remember { mutableStateOf(emptyVisitedRoadGeoJson) }
-        LaunchedEffect(latestTrackResult) {
+        LaunchedEffect(trackDataVersion) {
             withContext(Dispatchers.IO) {
                 visitedRoadGeoJson = repository.buildVisitedRoadGeoJson(trackLocalStore.visitedRoadEdges())
             }
@@ -797,9 +799,9 @@ private fun HomeMapLayer(
         // 떠오른다. 여기선 담긴 걸 그대로 쓰고, 러닝을 끝냈을 때만(= 담긴 묶음이 그 기록을 아직 반영
         // 못 했을 때만) 다시 만들어 홀더를 갈아 끼운다.
         val overlayBundle by DongOverlayHolder.state.collectAsStateWithLifecycle()
-        LaunchedEffect(latestTrackResult) {
-            if (overlayBundle != null && overlayBundle?.builtForTrackId == latestTrackResult?.trackId) return@LaunchedEffect
-            DongOverlayHolder.publish(loadDongOverlayBundle(context, builtForTrackId = latestTrackResult?.trackId))
+        LaunchedEffect(trackDataVersion) {
+            if (overlayBundle != null && overlayBundle?.builtForDataVersion == trackDataVersion) return@LaunchedEffect
+            DongOverlayHolder.publish(loadDongOverlayBundle(context, builtForDataVersion = trackDataVersion))
         }
 
         // 기록 중이거나 코스 추천(만들기/결과) 중엔 줌아웃해도 동/시군구/시도 테두리·라벨·빛을 안
