@@ -25,11 +25,10 @@ private enum SplashLayout {
      태그라인 **글자 윗변**이 로티 높이의 몇 배 위치에 오는가 — `(451.43 - 244) / 220 = 0.9429`다
      (Android가 글꼴 지표로 실측한 값, 2026-12-03 확정. 양쪽이 공유하는 **유일한 숫자**다).
 
-     ⚠ **기준이 박스가 아니라 글자다.** 박스 기준(`202/220 = 0.918`)으로 두고 각 플랫폼이 글꼴
-     보정을 더하면 **양쪽이 다시 갈린다** — 박스 위 여백이 서로 다르기 때문이다(iOS 3.75 /
-     Android 5.43: iOS는 행간을 입히지 않아 `ascent top → 잉크 top`만 있고, Android는 행간 여백
-     1.68이 더해진다). 그래서 **비율은 글자 윗변으로 두고 보정만 플랫폼별로** 뺀다
-     ([taglineBoxCorrection]).
+     ⚠ **기준은 박스가 아니라 글자다.** 글꼴 보정([taglineBoxCorrection])을 빼서 박스 top으로
+     되돌린다. 비율을 박스 기준(`202/220 = 0.918`)으로 두는 길도 2026-12-07부터는 같은 자리에
+     떨어지지만(iOS가 줄 상자를 맞추게 되어 보정이 Android와 같은 5.43이 됐다), **양쪽이 공유하기로
+     확정한 숫자가 글자 윗변 비율**이라 그대로 둔다 — 글꼴이 바뀌면 보정만 다시 재면 된다.
 
      ⚠ **비율이어야 한다. 고정 pt로 두면 넓은 기기에서 글자가 로고를 덮는다.** 로고 글자는 캔버스
      안 `y=152~172`(= 높이의 69~78%)라 **로티와 함께 커지는데** 간격만 고정이면 그만큼 잡아먹힌다 —
@@ -41,14 +40,25 @@ private enum SplashLayout {
     /**
      [taglineTopRatio]가 가리키는 **글자 윗변**에서 **박스 top**으로 되돌리는 보정(pt).
 
-     iOS `Text`는 행간을 입히지 않아(`runvealTextStyle`이 font+tracking만 준다) 박스 위 여백이
-     **ascent top → 잉크 top 3.75**뿐이다. Android는 같은 자리가 5.43이다(행간 여백 1.68 포함) —
-     **숫자가 다른 게 정상**이고, 그래야 두 플랫폼의 글자가 같은 높이에 온다.
+     **Android와 같은 값이다**(2026-12-07부터). `runvealTextStyle`이 시안 `lineHeight` 상자를
+     맞추게 되어 iOS도 박스 top 아래로 **행간 여백 1.68 + ascent top → 잉크 top 3.75 = 5.43**을
+     갖는다. 그 전에는 행간이 없어 3.75뿐이었다.
 
-     검산: 360폭에서 간격은 `220 × (0.9429 − 1) − 3.75 = −16.31`이고, 박스 top은 203.69(절대
-     447.69)다. 글자 윗변은 그 아래 3.75 = **451.44** — Android와 같은 자리다(시안 계산 451.43).
+     ```
+     heading2 = Pretendard SemiBold 24 / lineHeight 32
+     자연 줄높이 = (ascent 1950 + descent 494) / 2048 × 24 = 28.64
+     여분 32 - 28.64 = 3.36, 위아래 절반씩이라 위 1.68          ← 박스top → ascent top
+     ascent top → 잉크 top = (1950 - 1630) / 2048 × 24 = 3.75  ← 1630은 '달'의 ymax
+     합 5.43
+     ```
+
+     검산: 360폭에서 간격은 `220 × (0.9429 − 1) − 5.43 = −17.99`이고, 박스 top은 202.01(절대
+     446.01)다. 글자 윗변은 그 아래 5.43 = **451.44** — Android와 같은 자리다(시안 계산 451.43).
+
+     ⚠ **글꼴이나 heading2 토큰이 바뀌면 다시 재야 한다.** 1.68은 코드가 계산하지만
+     (`RunvealTextStyle.lineBoxExtra`) 잉크까지의 3.75는 글리프 모양이라 코드가 모른다.
      */
-    static let taglineBoxCorrection: CGFloat = 3.75
+    static let taglineBoxCorrection: CGFloat = 5.43
 
     /**
      덩어리(로티 윗변~태그라인 아랫변)를 세로 중앙에서 **위로** 올리는 양.
@@ -168,7 +178,7 @@ struct SplashScreen: View {
             let motionHeight = proxy.size.width * SplashLayout.motionAspect
             VStack(
                 // **음수 간격** — 태그라인이 로티 영역을 파고든다. 박스 top을 글자 기준 비율에서
-                // 되돌려 계산한다: `박스 top = 높이 × 0.9429 − 3.75`이므로 간격은 그 값에서
+                // 되돌려 계산한다: `박스 top = 높이 × 0.9429 − 5.43`이므로 간격은 그 값에서
                 // 로티 높이를 뺀 만큼이다([SplashLayout.taglineTopRatio]·[SplashLayout.taglineBoxCorrection]).
                 spacing: motionHeight * (SplashLayout.taglineTopRatio - 1) - SplashLayout.taglineBoxCorrection
             ) {

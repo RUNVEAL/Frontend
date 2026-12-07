@@ -72,8 +72,8 @@ struct TutorialBubble: View {
             .runvealTextStyle(RunvealTheme.typography.bodyMRegular)
             .foregroundStyle(colors.text.onInverse)
             .multilineTextAlignment(.center)
-            // 폴더 규칙 — `TutorialTextMetrics` 참고. 두 줄 기준 전체 높이가 시안대로 66이 된다.
-            .tutorialLineHeight(TutorialTextMetrics.bodyMRegular)
+            // 두 줄 기준 전체 높이는 시안대로 66이다 — `runvealTextStyle`이 토큰 `lineHeight`(20)
+            // 상자를 맞춰 주므로 여기서 따로 보정하지 않는다.
             .padding(.horizontal, RunvealSpacing.space16)
             .padding(.vertical, RunvealSpacing.space12)
             .background(colors.surface.inverse, in: shape)

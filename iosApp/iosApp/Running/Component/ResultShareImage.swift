@@ -129,7 +129,8 @@ private struct ExplorationSummary: View {
     /// 시안은 Geist Light(300)인데 num/display 토큰은 ExtraLight(200)다 — 글꼴 크기·자간은 토큰을
     /// 그대로 두고 굵기만 시안에 맞춘다(Android도 같은 처리다).
     private static let numberStyle = RunvealTextStyle(
-        font: .custom("Geist-Light", size: 48),
+        fontName: "Geist-Light",
+        fontSize: 48,
         lineHeight: 48,
         tracking: -0.96
     )

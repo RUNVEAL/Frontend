@@ -469,7 +469,7 @@ enum TutorialStrings {
      TU_04 말풍선 ② — 재생 뒷부분(시안 컷3~8). **시안은 `새로운 길`만 볼드다.**
 
      굵은 쪽은 `bodyMSemibold`로 준다 — 디자인시스템에 "볼드"가 따로 없고 **같은 14pt의
-     SemiBold**가 그 자리다. 크기가 같아서 줄 높이(폴더 규칙의 `tutorialLineHeight`)도 흔들리지
+     SemiBold**가 그 자리다. 크기가 같아서 두 스타일의 `lineHeight`(20)도 같아 줄 높이가 흔들리지
      않는다. Android는 `AnnotatedString`으로 같은 구간을 굵게 한다.
      */
     static var bubbleRunningGrow: AttributedString {
