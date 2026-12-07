@@ -30,6 +30,22 @@ fun TutorialStepContent(
 ) {
     val firstStage = TutorialExploreRates.stages.first()
 
+    /*
+     * 코스 에셋을 **여기서** 읽는다 — 쓰는 단계(TU_05) 안이 아니라.
+     *
+     * [rememberTutorialCourses]는 파일을 비동기로 읽어서 처음엔 빈 목록을 낸다. 단계 안에서
+     * 부르면 그 단계가 **처음 그려지는 순간** 읽기가 시작되므로, 값이 올 때까지 빈 목록으로 한
+     * 번 그려진다. TU_05에서는 그 한 프레임이 **깨진 홈 화면**으로 보였다 — 달린 길이 없으니
+     * 카메라가 코스가 아니라 기본 위치로 가고, 금색 경로도 안 깔린다(2026-12-07 실측: 러닝 직후
+     * 홈에 러닝 중 지도가 얹힌 화면이 한 박자 보인다는 제보).
+     *
+     * 이 자리는 TU_01부터 composition에 남아 있어서, 읽기가 첫 단계에 시작되고 TU_05에 닿을
+     * 때는 이미 채워져 있다. **단계 전환 타이밍을 건드려 가리는 쪽이 아니다** — 그건 지도가
+     * 늦는 다른 문제를 덮을 뿐 이 문제는 못 고친다(프레임 수를 3 → 8 → 20으로 올려 봤지만
+     * 증상 모양만 바뀌고 남았다).
+     */
+    val courses by rememberTutorialCourses()
+
     when (step) {
         // TU_01 — 홈(길 단위). 아직 아무것도 안 달린 상태(0%)에서 "코스 만들기"를 가리킨다.
         // 버튼과 그 아래 라벨이 함께 밝아지지만(시안이 `MapAction`을 통째로 다시 그린다) **링은
@@ -57,7 +73,6 @@ fun TutorialStepContent(
             // 러닝을 끝내고 돌아온 자리다 — 요약 줄이 `누적 5.2km`인 것과 맞춰, 코스 A를 **다
             // 달린 것으로** 보고 전체 좌표를 깐다(TU_04가 4초 안에 보여 주려고 앞 500m만 쓴 건
             // 연출이지 "거기까지만 달렸다"가 아니다).
-            val courses by rememberTutorialCourses()
             TutorialHomeStage(
                 tagLabel = stringResource(R.string.tutorial_tag_my_dong),
                 dongName = stringResource(R.string.tutorial_dong_name),
