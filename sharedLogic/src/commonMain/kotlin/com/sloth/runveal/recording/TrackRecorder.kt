@@ -14,10 +14,17 @@ sealed interface RecordingState {
         val id: String,
         val startedAtEpochMs: Long,
         val finishedAtEpochMs: Long,
+        /** 일시정지로 멈춰 있던 시간의 합. 경과 시간을 낼 때 **빼야 한다** — 화면이 보여 준 숫자가
+         * 그 기준이다([TrackRecorder.elapsedMs]). */
+        val pausedDurationMs: Long,
         val filteredPoints: List<TrackPoint>,
         val rawPoints: List<TrackPoint>,
         val dropCounts: Map<DropReason, Int>,
-    ) : RecordingState
+    ) : RecordingState {
+        /** 화면에 찍히던 것과 같은 기준의 경과 시간. 저장·결과 화면이 전부 이걸 쓴다. */
+        val elapsedMs: Long
+            get() = (finishedAtEpochMs - startedAtEpochMs - pausedDurationMs).coerceAtLeast(0)
+    }
 }
 
 /**
@@ -25,7 +32,11 @@ sealed interface RecordingState {
  * UI(진행 표시)가 같이 구독한다. raw/filtered 점을 메모리에 전부 들고 있다가 종료 시 GPX 본문을 한
  * 번에 만든다 — "기록 중 append"(문서 원안) 대신 "종료 시 한 번에 쓰기"로 단순화했다. 어차피 `track`
  * row 자체가 녹화가 끝난 뒤에만 DB에 올라가므로(local-db §5 결정), GPX도 끝나야 쓰이는 건 새로운
- * 손실 지점이 아니다 — 녹화 중 프로세스가 죽으면 지금 설계에서도 그 기록은 어차피 복구 대상이 아니다.
+ * 손실 지점이 아니다.
+ *
+ * **이 메모리가 유일한 사본은 아니다.** 녹화 중 프로세스가 죽으면 여기 있던 점은 같이 사라지므로,
+ * 위치 수신 서비스가 같은 점을 [RecordingJournal]에도 적어 둔다 — 다음 실행이 그 파일로 끊긴
+ * 지점까지 복구한다. 이 클래스는 그 사실을 몰라도 되게 두었다(파일 쓰기는 서비스 쪽 일이다).
  *
  * 일시정지는 문서 원안엔 없던 UI 요구사항으로 추가됐다 — `Paused` 동안은 [addRawPoint]가 무시되고
  * (서비스가 위치 수신 자체를 멈추는 게 정상 흐름), [elapsedMs]도 멈춘 시점에 고정된다.
@@ -107,10 +118,14 @@ object TrackRecorder {
             is RecordingState.Paused -> current.id to current.startedAtEpochMs
             else -> return null
         }
+        // 일시정지한 채로 종료하는 경우(디자인 "종료하기"가 그 자리에 있다) 멈춰 있던 만큼도
+        // 더해야 한다 — elapsedMs()가 같은 계산을 한다.
+        val pausedSoFar = pausedDurationMs + (pausedAtEpochMs?.let { finishedAtEpochMs - it } ?: 0)
         val finished = RecordingState.Finished(
             id = id,
             startedAtEpochMs = startedAtEpochMs,
             finishedAtEpochMs = finishedAtEpochMs,
+            pausedDurationMs = pausedSoFar.coerceAtLeast(0),
             filteredPoints = filteredPoints.toList(),
             rawPoints = rawPoints.toList(),
             dropCounts = dropCounts.toMap(),

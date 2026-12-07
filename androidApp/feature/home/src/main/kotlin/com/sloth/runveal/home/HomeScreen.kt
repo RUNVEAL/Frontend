@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -66,10 +67,12 @@ import com.sloth.runveal.designsystem.component.card.RunvealLocationOffBanner
 import com.sloth.runveal.designsystem.component.navigation.RunvealTabBar
 import com.sloth.runveal.designsystem.component.navigation.RunvealTabBarContainer
 import com.sloth.runveal.designsystem.component.navigation.RunvealTabItemSpec
+import com.sloth.runveal.designsystem.component.overlay.RunvealDialog
 import com.sloth.runveal.designsystem.component.overlay.RunvealLocationPermissionSettingsSheet
 import com.sloth.runveal.designsystem.component.overlay.RunvealLocationPermissionSheet
 import com.sloth.runveal.designsystem.component.overlay.RunvealLocationServicesSheet
 import com.sloth.runveal.designsystem.theme.RunvealTheme
+import com.sloth.runveal.devicestate.openBatteryOptimizationSettings
 import com.sloth.runveal.devicestate.rememberLocationServicesState
 import com.sloth.runveal.feature.home.R
 import com.sloth.runveal.map.LatLon
@@ -82,12 +85,14 @@ import com.sloth.runveal.permission.LocationPermissionState
 import com.sloth.runveal.permission.RequireLocationPermission
 import com.sloth.runveal.permission.openAppSettings
 import com.sloth.runveal.permission.rememberLocationPermissionState
+import com.sloth.runveal.recording.RecordingRecoveryHolder
 import com.sloth.runveal.recording.RecordingState
 import com.sloth.runveal.recording.TrackRecorder
 import com.sloth.runveal.result.LiveMatchHolder
 import com.sloth.runveal.result.LiveNewRoadHolder
 import com.sloth.runveal.result.TrackResultHolder
 import com.sloth.runveal.running.navigation.recordingOverlay
+import com.sloth.runveal.tracking.TrackingService
 import com.sloth.runveal.running.navigation.resultOverlay
 import com.sloth.runveal.tabcourse.navigation.courseGraph
 import com.sloth.runveal.tabhome.navigation.homeMapOverlay
@@ -130,6 +135,22 @@ internal fun HomeScreen(
     val locationServicesState = rememberLocationServicesState()
     val isLocationBannerNeeded = !locationPermissionState.isGranted || !locationServicesState.isEnabled
     val context = LocalContext.current
+
+    /**
+     * 지난 실행에서 끊긴 러닝이 남아 있으면 여기서 저장을 돌린다 — 보통은 남은 게 없어 아무 일도
+     * 일어나지 않는다.
+     *
+     * **홈에서 부르는 이유**: 포그라운드 서비스를 시작하므로 앱이 화면에 보이는 동안이어야 하고,
+     * 저장됐다는 알림을 띄울 자리도 여기다(아래 recoveredRun 다이얼로그). 스플래시에서 부르면
+     * 알림을 보여 줄 화면이 아직 없다.
+     *
+     * 파일을 들여다보므로 IO로 넘긴다.
+     */
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { TrackingService.recoverIfNeeded(context) }
+    }
+    // 복구해서 저장한 러닝 — 있으면 한 번 알리고 비운다(RecordingRecoveryHolder).
+    val recoveredRun by RecordingRecoveryHolder.notice.collectAsStateWithLifecycle()
 
     /**
      * **러닝을 시작하기 전에** 위치가 준비됐는지 보고, 안 됐으면 그 자리에서 안내 바텀시트를 띄운다.
@@ -664,6 +685,28 @@ internal fun HomeScreen(
                                 onCloseClick = { pendingRunStart = null },
                             )
                     }
+                }
+            }
+
+            // 끊긴 러닝을 복구해 저장했을 때 — 묻지 않고 저장해 두고 여기서 알린다. 사용자가
+            // 끝내지 않은 러닝이 기록 목록에 소리 없이 생기면 그게 더 이상하고, 원인(절전으로 앱이
+            // 종료된 것)을 짚어 설정으로 보낼 자리도 여기뿐이다.
+            recoveredRun?.let { notice ->
+                Dialog(onDismissRequest = { RecordingRecoveryHolder.consume() }) {
+                    RunvealDialog(
+                        title = stringResource(R.string.home_run_recovered_dialog_title),
+                        description = stringResource(
+                            R.string.home_run_recovered_dialog_description,
+                            "%.2f".format(notice.distanceMeters / 1000.0),
+                        ),
+                        confirmLabel = stringResource(R.string.home_run_recovered_dialog_settings),
+                        cancelLabel = stringResource(R.string.home_run_recovered_dialog_close),
+                        onConfirm = {
+                            RecordingRecoveryHolder.consume()
+                            context.openBatteryOptimizationSettings()
+                        },
+                        onCancel = { RecordingRecoveryHolder.consume() },
+                    )
                 }
             }
         }
