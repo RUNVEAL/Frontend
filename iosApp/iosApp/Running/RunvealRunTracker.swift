@@ -55,8 +55,16 @@ final class RunvealRunTracker: NSObject, ObservableObject, CLLocationManagerDele
         session?.stop(nowEpochMs: Self.nowEpochMs, saveRecord: saveRecord)
     }
 
+    /// 화면을 끄거나 앱을 내려도 수신이 이어지게 하는 자리다 — 이 플래그를 못 켜면
+    /// `CLLocationManager`가 suspend되고 좌표가 그냥 멈춘다(실제로 그 피드백을 받았다).
+    ///
+    /// "앱을 사용하는 동안만"(`.authorizedWhenInUse`) 권한으로도 켤 수 있다 — 파란 상태바가 뜨는
+    /// 그 상태다. `.authorizedAlways`가 필요한 건 지역 감시·중요 위치 변경처럼 앱을 깨우는 쪽이라
+    /// 러닝 세션에는 해당하지 않는다(그래서 권한 요청은 WhenInUse 하나로 둔다).
+    /// 권한이 없는 상태(`.notDetermined`/`.denied`)에서 켜면 런타임에 터지므로 승인된 두 상태에서만 켠다.
     private func startLocationUpdates() {
-        if manager.authorizationStatus == .authorizedAlways {
+        let status = manager.authorizationStatus
+        if status == .authorizedWhenInUse || status == .authorizedAlways {
             manager.allowsBackgroundLocationUpdates = true
         }
         lastAcceptedAt = 0
@@ -85,19 +93,26 @@ final class RunvealRunTracker: NSObject, ObservableObject, CLLocationManagerDele
 
     // MARK: - CLLocationManagerDelegate
 
+    /// 화면이 꺼진 동안 OS가 점을 모아 한꺼번에 주는 경우가 있어 `locations`를 전부 넣는다 —
+    /// `last`만 읽으면 중간이 버려져 경로가 직선으로 이어진다(Android도 같은 버그였다).
+    /// 스로틀도 점마다 적용해야 한 묶음에서 한 점만 통과하는 일이 없다 — `locations`는 오래된
+    /// 것부터 정렬돼 오므로 순서대로 돌면 된다.
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let session, let location = locations.last else { return }
-        let now = location.timestamp.timeIntervalSince1970
-        guard now - lastAcceptedAt >= Self.minUpdateInterval else { return }
-        lastAcceptedAt = now
+        guard let session else { return }
 
-        session.addLocation(
-            lat: location.coordinate.latitude,
-            lon: location.coordinate.longitude,
-            accuracyMeters: Float(max(location.horizontalAccuracy, 0)),
-            speedMps: Float(max(location.speed, 0)),
-            timeEpochMs: Int64(now * 1000)
-        )
+        for location in locations {
+            let time = location.timestamp.timeIntervalSince1970
+            guard time - lastAcceptedAt >= Self.minUpdateInterval else { continue }
+            lastAcceptedAt = time
+
+            session.addLocation(
+                lat: location.coordinate.latitude,
+                lon: location.coordinate.longitude,
+                accuracyMeters: Float(max(location.horizontalAccuracy, 0)),
+                speedMps: Float(max(location.speed, 0)),
+                timeEpochMs: Int64(time * 1000)
+            )
+        }
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
