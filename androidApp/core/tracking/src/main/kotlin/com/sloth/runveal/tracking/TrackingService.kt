@@ -38,7 +38,7 @@ import com.sloth.runveal.network.meta.MetaApi
 import com.sloth.runveal.network.meta.MetaHolder
 import com.sloth.runveal.recording.RecordingRecoveryHolder
 import com.sloth.runveal.recording.RecordingSavePolicy
-import com.sloth.runveal.recording.RecordingSnapshot
+import com.sloth.runveal.recording.RecordingJournal
 import com.sloth.runveal.recording.RecordingState
 import com.sloth.runveal.recording.RecoveredRunNotice
 import com.sloth.runveal.recording.TrackPoint
@@ -80,7 +80,7 @@ private val LIVE_MATCH_INTERVAL_MS = TimeUnit.SECONDS.toMillis(10)
  *
  * ## 기록을 잃지 않기 위한 두 가지
  * 포그라운드 서비스도 OEM 절전(삼성 "앱 절전" 등)이 프로세스째 재우면 같이 죽는다. 그래서
- *  - 녹화 중엔 점을 [RecordingSnapshot]에 같이 적어 두고, 다음 실행에서 [recoverInterruptedRun]이
+ *  - 녹화 중엔 점을 [RecordingJournal]에 같이 적어 두고, 다음 실행에서 [recoverInterruptedRun]이
  *    끊긴 지점까지 저장한다.
  *  - 종료 버튼 뒤의 저장·매칭이 **끝날 때까지 포그라운드를 유지한다**([finishService] 호출 자리).
  *    여기서 먼저 내려가면 다 뛴 러닝이 저장되기 전에 죽을 수 있다.
@@ -119,7 +119,7 @@ class TrackingService : Service() {
             }
             points.forEach { TrackRecorder.addRawPoint(it) }
             // 메모리와 파일 둘 다에 넣는다 — 파일은 프로세스가 죽었을 때만 읽힌다.
-            RecordingSnapshot.appendPoints(points)
+            RecordingJournal.appendPoints(points)
             updateNotification()
         }
     }
@@ -183,7 +183,7 @@ class TrackingService : Service() {
         TrackRecorder.start(id = id, startedAtEpochMs = startedAtEpochMs)
         // 첫 점이 들어오기 전에 헤더를 적어 둔다 — 시작 직후 죽어도 "러닝이 있었다"는 건 남는다
         // (점이 없으면 복구가 그냥 버린다).
-        RecordingSnapshot.begin(id = id, startedAtEpochMs = startedAtEpochMs)
+        RecordingJournal.begin(id = id, startedAtEpochMs = startedAtEpochMs)
         startForegroundWith(
             buildNotification(
                 title = getString(R.string.tracking_notification_title),
@@ -284,7 +284,7 @@ class TrackingService : Service() {
             return
         }
         if (!saveRecord) {
-            RecordingSnapshot.clear() // 사용자가 버린 러닝 — 복구할 이유가 없다.
+            RecordingJournal.clear() // 사용자가 버린 러닝 — 복구할 이유가 없다.
             finishService()
             return
         }
@@ -301,7 +301,7 @@ class TrackingService : Service() {
         )
         serviceScope.launch {
             // 저장이 성공한 **뒤에** 스냅샷을 버린다 — 저장 중에 죽으면 다음 실행이 복구해야 한다.
-            if (runCatchingSave(finished)) RecordingSnapshot.clear()
+            if (runCatchingSave(finished)) RecordingJournal.clear()
             finishService()
         }
     }
@@ -347,10 +347,10 @@ class TrackingService : Service() {
             return
         }
         serviceScope.launch {
-            val recovered = RecordingSnapshot.loadOrNull()
+            val recovered = RecordingJournal.loadOrNull()
             if (recovered == null) {
                 // 헤더가 깨졌거나 점이 하나도 없는 파일 — 시작 직후 죽은 경우다. 버린다.
-                RecordingSnapshot.clear()
+                RecordingJournal.clear()
                 finishService()
                 return@launch
             }
@@ -360,9 +360,9 @@ class TrackingService : Service() {
             )
             // 100m·1분은 정상 종료에서도 버리는 기준이다([RecordingSavePolicy]) — 복구라고 다르게
             // 두면 신호만 받아보려 몇 초 켠 러닝이 끊길 때마다 기록에 쌓인다.
-            if (!RecordingSavePolicy.isSavable(distanceMeters, recovered.elapsedMs)) {
+            if (!RecordingSavePolicy.isSavable(distanceMeters, finished.elapsedMs)) {
                 android.util.Log.i(TAG, "끊긴 러닝이 너무 짧아 버린다 — ${distanceMeters}m")
-                RecordingSnapshot.clear()
+                RecordingJournal.clear()
                 finishService()
                 return@launch
             }
@@ -373,12 +373,12 @@ class TrackingService : Service() {
                 ?.database?.trackQueries?.selectById(recovered.id)?.executeAsOneOrNull() != null
 
             if (alreadySaved || runCatchingSave(finished)) {
-                RecordingSnapshot.clear()
+                RecordingJournal.clear()
                 RecordingRecoveryHolder.publish(
                     RecoveredRunNotice(
                         trackId = finished.id,
                         distanceMeters = distanceMeters,
-                        elapsedMs = recovered.elapsedMs,
+                        elapsedMs = finished.elapsedMs,
                     ),
                 )
             }
@@ -392,7 +392,7 @@ class TrackingService : Service() {
         fusedLocationClient.removeLocationUpdates(locationCallback)
         releaseWakeLock()
         val now = System.currentTimeMillis()
-        RecordingSnapshot.markPaused(now)
+        RecordingJournal.markPaused(now)
         TrackRecorder.pause(nowEpochMs = now)
     }
 
@@ -400,7 +400,7 @@ class TrackingService : Service() {
     private fun resumeTracking() {
         if (TrackRecorder.state.value !is RecordingState.Paused) return
         val now = System.currentTimeMillis()
-        RecordingSnapshot.markResumed(now)
+        RecordingJournal.markResumed(now)
         TrackRecorder.resume(nowEpochMs = now)
         acquireWakeLock()
         requestLocationUpdates()
@@ -421,6 +421,7 @@ class TrackingService : Service() {
             filteredGpx = buildGpx(finished.filteredPoints),
             rawGpx = buildGpx(finished.rawPoints),
             nowEpochMs = finished.finishedAtEpochMs,
+            pausedDurationMs = finished.pausedDurationMs,
         )
         // launch가 아니라 그대로 기다린다 — 호출부가 "저장이 끝났는지"로 포그라운드를 내릴 시점과
         // 스냅샷을 버릴 시점을 정한다.
@@ -433,7 +434,8 @@ class TrackingService : Service() {
      * 않게 [TrackResultHolder]는 항상 publish한다. */
     private suspend fun matchAndRecord(finished: RecordingState.Finished, store: TrackLocalStore, distanceMeters: Double) {
         val points = finished.filteredPoints.map { LatLon(lat = it.lat, lon = it.lon) }
-        val elapsedMs = finished.finishedAtEpochMs - finished.startedAtEpochMs
+        // 일시정지를 뺀 시간이다 — 결과 화면과 기록 탭이 러닝 화면에 찍히던 숫자와 같아야 한다.
+        val elapsedMs = finished.elapsedMs
 
         if (points.size < 2) {
             publishResult(finished, distanceMeters, elapsedMs, newRoadMeters = 0.0, dongStats = emptyList(), routePaths = listOf(points))
@@ -678,7 +680,7 @@ class TrackingService : Service() {
         fun recoverIfNeeded(context: Context) {
             // 녹화 중이면 그 스냅샷은 "지금 쓰는 중"이라 복구 대상이 아니다.
             if (TrackRecorder.state.value !is RecordingState.Idle) return
-            if (!RecordingSnapshot.exists()) return
+            if (!RecordingJournal.exists()) return
             val intent = Intent(context, TrackingService::class.java).setAction(ACTION_RECOVER)
             context.startForegroundService(intent)
         }

@@ -176,6 +176,7 @@ class IosRunSession(
             filteredGpx = buildGpx(filteredPoints),
             rawGpx = buildGpx(filteredPoints),
             nowEpochMs = finished.finishedAtEpochMs,
+            pausedDurationMs = finished.pausedDurationMs,
         )
         matchAndRecord(finished, id, distanceMeters)
     }
@@ -187,7 +188,10 @@ class IosRunSession(
      */
     private suspend fun matchAndRecord(finished: RecordingSnapshot, trackId: String, distanceMeters: Double) {
         val points = finished.filteredPoints.map { LatLon(lat = it.lat, lon = it.lon) }
-        val elapsedMs = finished.finishedAtEpochMs - finished.startedAtEpochMs
+        // 일시정지를 뺀다 — 러닝 화면에 찍히던 숫자와 결과 화면이 같아야 한다
+        // (Track.sq `paused_duration_ms` 주석).
+        val elapsedMs = (finished.finishedAtEpochMs - finished.startedAtEpochMs - finished.pausedDurationMs)
+            .coerceAtLeast(0)
 
         if (points.size < 2) {
             publishResult(trackId, finished, distanceMeters, elapsedMs, 0.0, emptyList(), listOf(points), emptyList())
