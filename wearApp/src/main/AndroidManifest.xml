@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      이 APK가 **워치 전용**임을 선언한다. Play가 이걸 보고 폰에는 안 내려보낸다 — 없으면 폰에도
+      설치되려 하고, 업로드 단계에서 폰 APK와 충돌한다.
+    -->
+    <uses-feature
+        android:name="android.hardware.type.watch"
+        android:required="true" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/wear_app_name"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.DeviceDefault">
+
+        <!--
+          **폰 없이 혼자 설치·실행되는 앱인지.** 지금은 골격뿐이라 true로 둔다 — 에뮬레이터에
+          단독으로 올려 확인할 수 있어야 해서다.
+
+          구조를 정할 때 같이 봐야 하는 값이다:
+           - 독립형(워치가 직접 GPS 기록) → true 유지
+           - 동반형(폰이 기록, 워치는 제어·표시) → false로 바꾼다. 그러면 Play가 폰 앱이 깔린
+             기기에만 내려보낸다.
+        -->
+        <meta-data
+            android:name="com.google.android.wearable.standalone"
+            android:value="true" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.DeviceDefault">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>

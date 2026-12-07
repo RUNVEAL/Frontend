@@ -13,6 +13,10 @@ androidx-lifecycle = "2.11.0"
 androidx-navigation = "2.10.0"
 androidx-security-crypto = "1.1.0"
 androidx-testExt = "1.3.0"
+# Wear OS 전용 Compose — 폰 Compose와 **다른 라이브러리**다(ScalingLazyColumn·TimeText 등 둥근
+# 화면용 컴포넌트). foundation/material3/navigation이 한 버전 줄을 쓴다.
+androidx-wear-compose = "1.7.2"
+androidx-wear-toolingPreview = "1.0.0"
 composeMultiplatform = "1.12.1"
 firebaseBom = "35.2.0"
 firebaseCrashlytics = "3.0.8"
@@ -41,6 +45,11 @@ androidx-testExt-junit = { module = "androidx.test.ext:junit", version.ref = "an
 androidx-espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref = "androidx-espresso" }
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "androidx-appcompat" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
+androidx-wear-compose-material3 = { module = "androidx.wear.compose:compose-material3", version.ref = "androidx-wear-compose" }
+androidx-wear-compose-foundation = { module = "androidx.wear.compose:compose-foundation", version.ref = "androidx-wear-compose" }
+androidx-wear-compose-navigation = { module = "androidx.wear.compose:compose-navigation", version.ref = "androidx-wear-compose" }
+# 둥근 화면 미리보기(@WearPreviewDevices). 런타임에는 안 쓴다.
+androidx-wear-toolingPreview = { module = "androidx.wear:wear-tooling-preview", version.ref = "androidx-wear-toolingPreview" }
 compose-uiTooling = { module = "org.jetbrains.compose.ui:ui-tooling", version.ref = "composeMultiplatform" }
 androidx-lifecycle-viewmodelCompose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "androidx-lifecycle" }
 androidx-lifecycle-runtimeCompose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "androidx-lifecycle" }

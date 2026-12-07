@@ -57,3 +57,6 @@ include(":androidApp:feature:tab-mypage")
 include(":androidApp:feature:tab-record")
 include(":androidApp:feature:tutorial")
 include(":sharedLogic")
+
+// Wear OS 앱 — 폰 앱과 **별도 APK**지만 applicationId가 같아 Play에 한 묶음으로 올라간다.
+include(":wearApp")

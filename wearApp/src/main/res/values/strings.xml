@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wear_app_name">Runveal</string>
+
+    <!-- 골격 화면. 디자인이 나오면 전부 갈린다. -->
+    <string name="wear_placeholder_title">Runveal</string>
+    <string name="wear_placeholder_body">워치 화면은 아직 준비 중이에요</string>
+</resources>
