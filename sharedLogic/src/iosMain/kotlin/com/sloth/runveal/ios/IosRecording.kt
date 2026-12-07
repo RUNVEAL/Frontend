@@ -28,6 +28,9 @@ data class RecordingSnapshot(
     val finishedAtEpochMs: Long,
     /** `FINISHED`에서만 채워진다. */
     val filteredPoints: List<TrackPoint>,
+    /** 일시정지로 멈춰 있던 시간의 합 — `FINISHED`에서만 값이 있다(그 외 0). 경과 시간에서
+     * **빼야 한다**(Track.sq `paused_duration_ms` 주석). */
+    val pausedDurationMs: Long,
 ) {
     val isRecordingOrPaused: Boolean
         get() = phase == RecordingPhase.RECORDING || phase == RecordingPhase.PAUSED
@@ -40,6 +43,7 @@ internal fun RecordingState.toSnapshot(): RecordingSnapshot = when (this) {
         startedAtEpochMs = 0,
         finishedAtEpochMs = 0,
         filteredPoints = emptyList(),
+        pausedDurationMs = 0,
     )
 
     is RecordingState.Recording -> RecordingSnapshot(
@@ -48,6 +52,7 @@ internal fun RecordingState.toSnapshot(): RecordingSnapshot = when (this) {
         startedAtEpochMs = startedAtEpochMs,
         finishedAtEpochMs = 0,
         filteredPoints = emptyList(),
+        pausedDurationMs = 0,
     )
 
     is RecordingState.Paused -> RecordingSnapshot(
@@ -56,6 +61,7 @@ internal fun RecordingState.toSnapshot(): RecordingSnapshot = when (this) {
         startedAtEpochMs = startedAtEpochMs,
         finishedAtEpochMs = 0,
         filteredPoints = emptyList(),
+        pausedDurationMs = 0,
     )
 
     is RecordingState.Finished -> RecordingSnapshot(
@@ -64,6 +70,7 @@ internal fun RecordingState.toSnapshot(): RecordingSnapshot = when (this) {
         startedAtEpochMs = startedAtEpochMs,
         finishedAtEpochMs = finishedAtEpochMs,
         filteredPoints = filteredPoints,
+        pausedDurationMs = pausedDurationMs,
     )
 }
 

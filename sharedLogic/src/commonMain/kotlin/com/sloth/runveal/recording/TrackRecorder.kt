@@ -14,10 +14,17 @@ sealed interface RecordingState {
         val id: String,
         val startedAtEpochMs: Long,
         val finishedAtEpochMs: Long,
+        /** 일시정지로 멈춰 있던 시간의 합. 경과 시간을 낼 때 **빼야 한다** — 화면이 보여 준 숫자가
+         * 그 기준이다([TrackRecorder.elapsedMs]). */
+        val pausedDurationMs: Long,
         val filteredPoints: List<TrackPoint>,
         val rawPoints: List<TrackPoint>,
         val dropCounts: Map<DropReason, Int>,
-    ) : RecordingState
+    ) : RecordingState {
+        /** 화면에 찍히던 것과 같은 기준의 경과 시간. 저장·결과 화면이 전부 이걸 쓴다. */
+        val elapsedMs: Long
+            get() = (finishedAtEpochMs - startedAtEpochMs - pausedDurationMs).coerceAtLeast(0)
+    }
 }
 
 /**
@@ -111,10 +118,14 @@ object TrackRecorder {
             is RecordingState.Paused -> current.id to current.startedAtEpochMs
             else -> return null
         }
+        // 일시정지한 채로 종료하는 경우(디자인 "종료하기"가 그 자리에 있다) 멈춰 있던 만큼도
+        // 더해야 한다 — elapsedMs()가 같은 계산을 한다.
+        val pausedSoFar = pausedDurationMs + (pausedAtEpochMs?.let { finishedAtEpochMs - it } ?: 0)
         val finished = RecordingState.Finished(
             id = id,
             startedAtEpochMs = startedAtEpochMs,
             finishedAtEpochMs = finishedAtEpochMs,
+            pausedDurationMs = pausedSoFar.coerceAtLeast(0),
             filteredPoints = filteredPoints.toList(),
             rawPoints = rawPoints.toList(),
             dropCounts = dropCounts.toMap(),

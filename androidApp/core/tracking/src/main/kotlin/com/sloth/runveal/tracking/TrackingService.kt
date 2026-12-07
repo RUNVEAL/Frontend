@@ -360,7 +360,7 @@ class TrackingService : Service() {
             )
             // 100m·1분은 정상 종료에서도 버리는 기준이다([RecordingSavePolicy]) — 복구라고 다르게
             // 두면 신호만 받아보려 몇 초 켠 러닝이 끊길 때마다 기록에 쌓인다.
-            if (!RecordingSavePolicy.isSavable(distanceMeters, recovered.elapsedMs)) {
+            if (!RecordingSavePolicy.isSavable(distanceMeters, finished.elapsedMs)) {
                 android.util.Log.i(TAG, "끊긴 러닝이 너무 짧아 버린다 — ${distanceMeters}m")
                 RecordingSnapshot.clear()
                 finishService()
@@ -378,7 +378,7 @@ class TrackingService : Service() {
                     RecoveredRunNotice(
                         trackId = finished.id,
                         distanceMeters = distanceMeters,
-                        elapsedMs = recovered.elapsedMs,
+                        elapsedMs = finished.elapsedMs,
                     ),
                 )
             }
@@ -421,6 +421,7 @@ class TrackingService : Service() {
             filteredGpx = buildGpx(finished.filteredPoints),
             rawGpx = buildGpx(finished.rawPoints),
             nowEpochMs = finished.finishedAtEpochMs,
+            pausedDurationMs = finished.pausedDurationMs,
         )
         // launch가 아니라 그대로 기다린다 — 호출부가 "저장이 끝났는지"로 포그라운드를 내릴 시점과
         // 스냅샷을 버릴 시점을 정한다.
@@ -433,7 +434,8 @@ class TrackingService : Service() {
      * 않게 [TrackResultHolder]는 항상 publish한다. */
     private suspend fun matchAndRecord(finished: RecordingState.Finished, store: TrackLocalStore, distanceMeters: Double) {
         val points = finished.filteredPoints.map { LatLon(lat = it.lat, lon = it.lon) }
-        val elapsedMs = finished.finishedAtEpochMs - finished.startedAtEpochMs
+        // 일시정지를 뺀 시간이다 — 결과 화면과 기록 탭이 러닝 화면에 찍히던 숫자와 같아야 한다.
+        val elapsedMs = finished.elapsedMs
 
         if (points.size < 2) {
             publishResult(finished, distanceMeters, elapsedMs, newRoadMeters = 0.0, dongStats = emptyList(), routePaths = listOf(points))

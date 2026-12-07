@@ -158,6 +158,7 @@ data class RecoveredRecording(
     /** 화면에 찍혔던 것과 같은 기준의 경과 시간 — 일시정지를 뺀다([TrackRecorder.elapsedMs]와 같다). */
     val elapsedMs: Long get() = (finishedAtEpochMs - startedAtEpochMs - pausedDurationMs).coerceAtLeast(0)
 
+
     /**
      * 정상 종료와 **같은 모양**으로 바꾼다 — 그래야 저장·매칭이 분기 없이 같은 경로를 탄다.
      * filtered는 raw를 [TrackFilter]에 다시 통과시켜 얻는다(KDoc 참고).
@@ -175,6 +176,7 @@ data class RecoveredRecording(
             id = id,
             startedAtEpochMs = startedAtEpochMs,
             finishedAtEpochMs = finishedAtEpochMs,
+            pausedDurationMs = pausedDurationMs,
             filteredPoints = filtered,
             rawPoints = rawPoints,
             dropCounts = dropCounts,
