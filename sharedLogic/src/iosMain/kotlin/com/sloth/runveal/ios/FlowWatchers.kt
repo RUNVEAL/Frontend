@@ -7,6 +7,8 @@ import com.sloth.runveal.network.dong.CurrentDongHolder
 import com.sloth.runveal.network.dong.DongResponse
 import com.sloth.runveal.network.meta.MetaHolder
 import com.sloth.runveal.network.meta.MetaResponse
+import com.sloth.runveal.recording.RecordingRecoveryHolder
+import com.sloth.runveal.recording.RecoveredRunNotice
 import com.sloth.runveal.recording.TrackRecorder
 import com.sloth.runveal.result.LiveMatchHolder
 import com.sloth.runveal.result.LiveNewRoadHolder
@@ -44,6 +46,13 @@ object RunvealFlowWatchers {
     /** [RecordingSnapshot]으로 평평하게 만들어 넘긴다 — Swift가 sealed 계층을 직접 다루지 않게. */
     fun watchRecording(onEach: (RecordingSnapshot) -> Unit): FlowSubscription =
         TrackRecorder.state.watch { state -> onEach(state.toSnapshot()) }
+
+    /**
+     * 끊긴 러닝을 복구해 저장했다는 알림 — 홈이 한 번 보여주고 `RecordingRecoveryHolder.consume()`
+     * 으로 비운다([IosRunSession.recoverInterruptedRun]).
+     */
+    fun watchRecoveredRun(onEach: (RecoveredRunNotice?) -> Unit): FlowSubscription =
+        RecordingRecoveryHolder.notice.watch(onEach)
 
     fun watchTrackResult(onEach: (TrackResult?) -> Unit): FlowSubscription =
         TrackResultHolder.state.watch(onEach)

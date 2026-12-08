@@ -12,6 +12,10 @@ import com.sloth.runveal.match.ServerRoadMatcher
 import com.sloth.runveal.network.match.MatchPurpose
 import com.sloth.runveal.network.meta.MetaApi
 import com.sloth.runveal.network.meta.MetaHolder
+import com.sloth.runveal.recording.RecordingJournal
+import com.sloth.runveal.recording.RecordingRecoveryHolder
+import com.sloth.runveal.recording.RecordingSavePolicy
+import com.sloth.runveal.recording.RecoveredRunNotice
 import com.sloth.runveal.recording.TrackPoint
 import com.sloth.runveal.recording.TrackRecorder
 import com.sloth.runveal.result.DongRateChange
@@ -26,6 +30,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import platform.Foundation.NSDate
 import platform.Foundation.NSISO8601DateFormatter
 import platform.Foundation.NSUUID
@@ -75,16 +80,30 @@ class IosRunSession(
         // 같은 이유 — 새 러닝은 "새로 탐험한 길 0.00km"부터 시작해야 한다.
         LiveNewRoadHolder.clear()
 
-        TrackRecorder.start(id = NSUUID().UUIDString, startedAtEpochMs = nowEpochMs)
+        val id = NSUUID().UUIDString
+        TrackRecorder.start(id = id, startedAtEpochMs = nowEpochMs)
+        // 프로세스가 죽어도 여기까지는 남게 점을 파일에 같이 적는다([RecordingJournal]). **같은
+        // id·같은 시작 시각**으로 열어야 복구한 기록이 원래 기록과 같은 것이 된다.
+        RecordingJournal.begin(id = id, startedAtEpochMs = nowEpochMs)
         startLiveMatchLoop()
     }
 
-    /** 위치 수신을 멈추는 건 Swift 쪽 — 여기서는 기록 상태만 바꾼다. */
+    /**
+     * 위치 수신을 멈추는 건 Swift 쪽 — 여기서는 기록 상태만 바꾼다.
+     *
+     * 일시정지/재개도 일지에 적어 둬야 복구한 기록의 경과 시간이 화면에 찍혔던 숫자와 같아진다.
+     * `TrackRecorder`가 무시하는 상태에서는 일지에도 적지 않는다 — 한쪽만 들어가면 복구할 때
+     * 멈춤 구간이 어긋난다.
+     */
     fun pause(nowEpochMs: Long) {
+        if (RunvealRecorder.snapshot().phase != RecordingPhase.RECORDING) return
+        RecordingJournal.markPaused(nowEpochMs)
         TrackRecorder.pause(nowEpochMs)
     }
 
     fun resume(nowEpochMs: Long) {
+        if (RunvealRecorder.snapshot().phase != RecordingPhase.PAUSED) return
+        RecordingJournal.markResumed(nowEpochMs)
         TrackRecorder.resume(nowEpochMs)
     }
 
@@ -92,21 +111,48 @@ class IosRunSession(
      * [saveRecord]가 false면 100m/1분을 못 채운 러닝이라 GPX·track row를 아예 만들지 않고 버린다
      * (판단은 호출부 — `RecordingSavePolicy`). 그때는 [TrackResultHolder]도 publish하지 않는다 —
      * 결과 화면으로 넘어가지 않으니 기다리는 쪽이 없다.
+     *
+     * [onSaveFinished]는 저장이 **끝났다는 신호**다 — 성공이든 실패든, 저장할 게 없어 바로 끝나는
+     * 경우에도 꼭 한 번 불린다. Swift가 이걸로 백그라운드 실행 시간을 놓는다
+     * ([RunvealRunTracker]의 저장 보증). 메인 디스패처에서 부른다 — 이 파일 밖 콜백 규약과 같다
+     * (`RunvealFlowWatchers`).
      */
-    fun stop(nowEpochMs: Long, saveRecord: Boolean) {
+    fun stop(nowEpochMs: Long, saveRecord: Boolean, onSaveFinished: () -> Unit) {
         liveMatchJob?.cancel()
         liveMatchJob = null
         LiveMatchHolder.clear()
         LiveNewRoadHolder.clear()
 
+        // `finish()`가 점 목록을 복사해서 돌려주므로(TrackRecorder.finish) 저장을 띄우기 전에
+        // 리셋해도 안전하다.
         val finished = RunvealRecorder.finish(finishedAtEpochMs = nowEpochMs)
-        if (finished != null && saveRecord) {
-            scope.launch { saveFinishedTrack(finished) }
-        }
         TrackRecorder.reset()
+
+        if (finished == null) {
+            // 끝낼 기록이 없다 — 일지는 **건드리지 않는다.** 남아 있다면 다른(끊긴) 러닝의 것이고,
+            // 그걸 지우면 복구할 게 없어진다.
+            onSaveFinished()
+            return
+        }
+        if (!saveRecord) {
+            RecordingJournal.clear() // 사용자가 버린 러닝 — 복구할 이유가 없다.
+            onSaveFinished()
+            return
+        }
+        scope.launch {
+            // 저장이 성공한 **뒤에** 일지를 버린다 — 저장 중에 죽으면 다음 실행이 복구해야 한다.
+            if (runCatchingSave(finished)) RecordingJournal.clear()
+            withContext(Dispatchers.Main) { onSaveFinished() }
+        }
     }
 
-    /** CoreLocation이 받은 점 하나 — 녹화 중이 아니면 조용히 무시된다. */
+    /**
+     * CoreLocation이 받은 점 하나 — 녹화 중이 아니면 조용히 무시된다.
+     *
+     * 녹화 중일 때만 메모리와 일지에 **둘 다** 넣는다. 한쪽에만 들어가면 복구한 기록이 원래
+     * 기록과 달라진다 — 그래서 `TrackRecorder.addRawPoint`가 자기 안에서 거르는 조건
+     * (`Recording`이 아니면 무시)을 여기서 먼저 똑같이 본다.
+     */
     fun addLocation(
         lat: Double,
         lon: Double,
@@ -114,20 +160,75 @@ class IosRunSession(
         speedMps: Float,
         timeEpochMs: Long,
     ) {
-        TrackRecorder.addRawPoint(
-            TrackPoint(
-                lat = lat,
-                lon = lon,
-                accuracyMeters = accuracyMeters,
-                speedMps = speedMps,
-                timeEpochMs = timeEpochMs,
-            ),
+        if (RunvealRecorder.snapshot().phase != RecordingPhase.RECORDING) return
+        val point = TrackPoint(
+            lat = lat,
+            lon = lon,
+            accuracyMeters = accuracyMeters,
+            speedMps = speedMps,
+            timeEpochMs = timeEpochMs,
         )
+        TrackRecorder.addRawPoint(point)
+        RecordingJournal.appendPoints(listOf(point))
     }
 
     fun dispose() {
         liveMatchJob?.cancel()
         liveMatchJob = null
+    }
+
+    /**
+     * 지난 실행에서 끊긴 러닝을 **정상 종료와 같은 경로로** 저장한다 — 사용자에게 묻지 않는다.
+     * 끊긴 지점까지 남기는 게 버리는 것보다 언제나 낫고, "이어서 뛰기"는 몇 시간 뒤에 앱을 열었을
+     * 때 의미가 없다. 저장했다는 사실만 [RecordingRecoveryHolder]로 알린다(Android와 같은 결정).
+     *
+     * 앱이 켜질 때 한 번 부른다(`RunvealRootView`). iOS에서 이 상황은 OS가 절전 정책으로 앱을
+     * 재우는 게 아니라 **메모리 압박으로 백그라운드 앱을 종료**하는 경우다 — 그래서 알림 문구에
+     * Android처럼 "배터리 절전 설정"을 짚는 자리가 없다.
+     *
+     * 중간에 끊겨도 **다음 실행이 다시 집는다** — 일지는 저장이 성공한 뒤에만 지우고, row가 이미
+     * 들어가 있으면 다시 넣지 않는다. 그래서 따로 완료 신호를 Swift에 주지 않는다.
+     */
+    fun recoverInterruptedRun() {
+        // 녹화 중에 들어오면 지금 쓰고 있는 일지를 읽어 같은 러닝을 두 번 저장한다.
+        if (RunvealRecorder.snapshot().phase != RecordingPhase.IDLE) return
+        if (!RecordingJournal.exists()) return
+
+        scope.launch {
+            val recovered = RecordingJournal.loadOrNull()
+            if (recovered == null) {
+                // 헤더가 깨졌거나 점이 하나도 없는 파일 — 시작 직후 죽은 경우다. 버린다.
+                RecordingJournal.clear()
+                return@launch
+            }
+            val finished = recovered.toFinished().toSnapshot()
+            val distanceMeters = GeoMath.totalDistanceMeters(
+                finished.filteredPoints.map { LatLon(lat = it.lat, lon = it.lon) },
+            )
+            // 100m·1분은 정상 종료에서도 버리는 기준이다([RecordingSavePolicy]) — 복구라고 다르게
+            // 두면 신호만 받아보려 몇 초 켠 러닝이 끊길 때마다 기록에 쌓인다.
+            if (!RecordingSavePolicy.isSavable(distanceMeters, recovered.elapsedMs)) {
+                RecordingJournal.clear()
+                return@launch
+            }
+            // 이미 들어가 있으면 다시 넣지 않는다 — `track` row를 넣은 **뒤** 일지를 지우기 전에
+            // 죽으면 같은 파일이 그대로 남는다. 그때 또 insert하면 id가 PRIMARY KEY라 터지고,
+            // 터지면 일지를 못 지워서 앱을 켤 때마다 같은 실패를 되풀이한다.
+            val alreadySaved = trackLocalStore.database.trackQueries
+                .selectById(recovered.id)
+                .executeAsOneOrNull() != null
+
+            if (alreadySaved || runCatchingSave(finished)) {
+                RecordingJournal.clear()
+                RecordingRecoveryHolder.publish(
+                    RecoveredRunNotice(
+                        trackId = recovered.id,
+                        distanceMeters = distanceMeters,
+                        elapsedMs = recovered.elapsedMs,
+                    ),
+                )
+            }
+        }
     }
 
     /**
@@ -154,6 +255,22 @@ class IosRunSession(
                     // 다음 주기에 다시 시도한다.
                 }
             }
+        }
+    }
+
+    /**
+     * 저장이 터져도 일지를 **남긴다** — 다음 실행의 [recoverInterruptedRun]이 다시 시도한다.
+     * 터진 자리에서 일지를 지우면 다 뛴 러닝이 통째로 사라진다.
+     */
+    private suspend fun runCatchingSave(finished: RecordingSnapshot): Boolean {
+        // id가 없으면 저장할 게 없다 — 일지를 지우지 않도록 실패로 센다.
+        if (finished.id == null) return false
+        return try {
+            saveFinishedTrack(finished)
+            true
+        } catch (e: Exception) {
+            println("[Runveal] 기록 저장 실패 — 일지를 남겨 다음 실행에서 다시 시도한다: $e")
+            false
         }
     }
 

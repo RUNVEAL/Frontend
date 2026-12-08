@@ -61,6 +61,7 @@ struct RunvealHomeShell: View {
     private static let panelSideMargin: CGFloat = RunvealLayout.marginScreen - panelInnerInset
 
     /// 토스트가 떠 있는 시간 — 디자인시스템 토스트 주석의 "3초"를 그대로 따른다.
+    private static let toastDuration: Duration = .seconds(3)
 
     /// 줌인 오버레이의 하단 액션 줄이 위치 안내 배너 때문에 더 높아진 패널과 안 겹치게 추가로 띄워야
     /// 하는 높이. 배너(40) + 패널 안쪽 top padding(12) + 배너·탭바 사이 gap(4) - 패널이 대신하는
@@ -83,6 +84,17 @@ struct RunvealHomeShell: View {
     @State private var isRetryingServerData = false
     /// 올릴 때마다 동 조회가 다시 돈다([HomeMapOverlayScreen.retryToken]).
     @State private var serverDataRetryToken = 0
+
+    /**
+     끊긴 러닝을 복구해 저장했다는 알림 — 떠 있으면 그 문구다.
+
+     **다이얼로그가 아니라 토스트다.** Android는 다이얼로그로 띄우면서 "배터리 절전 설정 → 설정
+     열기"를 같이 주는데, iOS에는 사용자가 막을 수 있는 설정이 없어서(메모리 압박으로 백그라운드
+     앱이 종료된 경우다) 누를 것이 없는 모달이 된다. 알릴 내용은 **이미 끝난 일**이고 사용자가
+     할 일이 없으니, 한 번 보여주고 지나가는 쪽이 맞다.
+     */
+    @State private var recoveredRunToast: String?
+    @State private var recoveredRunSubscription: FlowSubscription?
 
     /**
      러닝을 시작하기 전에 위치가 준비됐는지 보고, 안 됐으면 그 자리에서 안내 시트를 띄운다.
@@ -235,10 +247,17 @@ struct RunvealHomeShell: View {
 
             content
 
-            if showTabBar {
-                VStack {
+            // 토스트는 탭바 **위 8**에 온다(디자인시스템 `RunvealToast` 주석의 "하단 GNB 위 8").
+            // 같은 스택에 쌓아서 탭바가 숨는 흐름에서는 자연히 그 자리만큼 내려오게 둔다.
+            // 토스트가 없을 때는 스택을 아예 만들지 않는다 — 지도 위에 빈 레이어를 깔지 않으려고.
+            if showTabBar || recoveredRunToast != nil {
+                VStack(spacing: RunvealSpacing.space8) {
                     Spacer()
-                    bottomBar
+                    if let recoveredRunToast {
+                        RunvealToast(message: recoveredRunToast)
+                            .padding(.horizontal, RunvealLayout.marginScreen)
+                    }
+                    if showTabBar { bottomBar }
                 }
             }
         }
@@ -257,6 +276,19 @@ struct RunvealHomeShell: View {
         .onChange(of: mapData.overlay?.boundarySourceKey) { _, _ in focusInitiallyIfNeeded() }
         .onAppear { focusInitiallyIfNeeded() }
         .onDisappear { mapData.stop() }
+        // 복구 알림은 앱이 켜질 때 올라오고(`RunvealRootView`) 소비될 때까지 홀더가 들고 있으므로,
+        // 홈이 스플래시 뒤에 늦게 떠도 놓치지 않는다.
+        .onAppear { observeRecoveredRun() }
+        .onDisappear {
+            recoveredRunSubscription?.cancel()
+            recoveredRunSubscription = nil
+        }
+        // 토스트는 타이머를 모르는 순수 컴포넌트라 사라지는 건 여기서 재운다(다른 화면과 같은 규칙).
+        .task(id: recoveredRunToast) {
+            guard recoveredRunToast != nil else { return }
+            try? await Task.sleep(for: Self.toastDuration)
+            recoveredRunToast = nil
+        }
         // "내 코스" 탭에서 코스를 바로 시작하면(탭 화면은 내비게이터를 직접 못 만진다) 여기서 받아
         // 기록 흐름으로 넘어간다 — 코스 자체는 `SelectedCourseHolder`에 이미 담겨 있다.
         .onChange(of: pendingCourseRun.requestId) { _, newValue in
@@ -492,6 +524,23 @@ struct RunvealHomeShell: View {
         // 동 오버레이를 기다리지 않는다 — 진입 기준이 "내 동네"에서 **현재 위치**로 바뀌면서
         // 탐험률 집계가 필요 없어졌다.
         HomeCamera.moveToEntry(mapState)
+    }
+
+    /**
+     복구 알림을 구독한다 — 받으면 토스트 문구로 바꾸고 **바로 홀더를 비운다.**
+
+     1회성 값이라서다(`RecordingRecoveryHolder.consume`) — 비우지 않으면 홈에 다시 들어올 때마다
+     같은 토스트가 뜬다. 비운 값(nil)이 이 콜백으로 되돌아오는데 아래 `guard`가 걸러낸다.
+     */
+    private func observeRecoveredRun() {
+        guard recoveredRunSubscription == nil else { return }
+        recoveredRunSubscription = RunvealFlowWatchers.shared.watchRecoveredRun { notice in
+            guard let notice else { return }
+            recoveredRunToast = HomeStrings.runRecoveredToast(
+                RunFormat.kilometers(notice.distanceMeters, fractionDigits: 1)
+            )
+            RecordingRecoveryHolder.shared.consume()
+        }
     }
 
     private var locationOffBanner: AnyView? {

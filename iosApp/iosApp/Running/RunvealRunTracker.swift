@@ -1,6 +1,7 @@
 import CoreLocation
 import Foundation
 import SharedLogic
+import UIKit
 
 /// 러닝 기록의 위치 수신 담당 — Android `TrackingService`의 **플랫폼 부분**에 해당한다.
 ///
@@ -10,6 +11,9 @@ import SharedLogic
 ///
 /// 받은 점을 넣고 나면 나머지(실시간 매칭, 종료 시 저장·최종 매칭·결과 publish)는 전부
 /// sharedLogic [IosRunSession]이 처리한다.
+///
+/// 플랫폼 몫이 하나 더 있다 — **저장이 끝날 때까지 앱이 잠들지 않게 붙잡는 것**이다
+/// ([beginSaveAssertion]). Android는 그 자리를 "저장 중" 포그라운드 알림으로 버틴다.
 @MainActor
 final class RunvealRunTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     static let shared = RunvealRunTracker()
@@ -18,9 +22,15 @@ final class RunvealRunTracker: NSObject, ObservableObject, CLLocationManagerDele
     /// iOS `CLLocationManager`에는 "요청 간격" 설정이 없어서 들어온 점을 이 간격으로 걸러낸다.
     private static let minUpdateInterval: TimeInterval = 5
 
+    /// 저장 보증에 붙이는 이름 — Instruments·콘솔에서 어느 작업이 시간을 쥐고 있는지 보인다.
+    private static let saveAssertionName = "runveal.save-track"
+
     private let manager = CLLocationManager()
     private var session: IosRunSession?
     private var lastAcceptedAt: TimeInterval = 0
+
+    /// 저장이 끝날 때까지 앱이 suspend되지 않게 잡아 두는 보증. `.invalid`면 안 잡은 상태다.
+    private var saveAssertion: UIBackgroundTaskIdentifier = .invalid
 
     private override init() {
         super.init()
@@ -52,7 +62,49 @@ final class RunvealRunTracker: NSObject, ObservableObject, CLLocationManagerDele
     /// (판단은 `RecordingSavePolicy`).
     func stop(saveRecord: Bool) {
         manager.stopUpdatingLocation()
-        session?.stop(nowEpochMs: Self.nowEpochMs, saveRecord: saveRecord)
+        // 보증은 **저장을 시작하기 전에** 잡는다 — 먼저 `stop()`을 부르면 그 사이에 앱이 내려가
+        // 잡을 기회를 놓친다.
+        beginSaveAssertion()
+        session?.stop(nowEpochMs: Self.nowEpochMs, saveRecord: saveRecord) { [weak self] in
+            self?.endSaveAssertion()
+        }
+        // 세션이 없으면(에셋을 못 읽어 만들지 못한 경우) 위 콜백이 영영 오지 않는다.
+        if session == nil { endSaveAssertion() }
+    }
+
+    /// 앱이 켜질 때 한 번 — 지난 실행에서 끊긴 러닝이 있으면 끊긴 지점까지 저장한다
+    /// ([IosRunSession.recoverInterruptedRun]). 없으면 아무 일도 하지 않는다.
+    ///
+    /// **일지를 먼저 본다.** [ensureSession]은 계층 에셋(150KB) 읽기와 DB 열기를 끌고 오는데,
+    /// 복구할 게 없는 보통의 실행에서 그걸 앱 시작 경로에 얹을 이유가 없다.
+    func recoverInterruptedRunIfAny() {
+        guard RecordingJournal.shared.exists() else { return }
+        ensureSession()?.recoverInterruptedRun()
+    }
+
+    /**
+     저장이 끝날 때까지 백그라운드 실행 시간을 잡아 둔다.
+
+     `IosRunSession.stop()`은 저장을 코루틴으로 띄우고 바로 돌아오고, 그 저장은 GPX 쓰기 →
+     `track` insert → **서버 최종 매칭**까지 간다. 종료를 누른 직후 앱을 내리면 iOS가 몇 초 만에
+     suspend시켜 그 중간에서 끊긴다 — 그러면 다 뛴 러닝이 반쯤 저장된 채 남는다.
+
+     ⚠ **보증을 놓는 건 두 경로뿐이다**: 저장 완료 콜백, 그리고 OS가 시간을 거둬갈 때 부르는
+     만료 핸들러. 만료 핸들러에서 놓지 않으면 **앱이 강제 종료된다** — 거기서 끊긴 러닝은 일지가
+     남아 있어 다음 실행이 복구한다.
+     */
+    private func beginSaveAssertion() {
+        // 종료가 두 번 들어올 수 있다 — 보증은 하나만 잡는다(두 번 잡으면 하나가 영영 안 풀린다).
+        guard saveAssertion == .invalid else { return }
+        saveAssertion = UIApplication.shared.beginBackgroundTask(withName: Self.saveAssertionName) { [weak self] in
+            self?.endSaveAssertion()
+        }
+    }
+
+    private func endSaveAssertion() {
+        guard saveAssertion != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(saveAssertion)
+        saveAssertion = .invalid
     }
 
     /// 화면을 끄거나 앱을 내려도 수신이 이어지게 하는 자리다 — 이 플래그를 못 켜면
