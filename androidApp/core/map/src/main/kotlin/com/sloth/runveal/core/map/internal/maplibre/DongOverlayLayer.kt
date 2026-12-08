@@ -77,12 +77,12 @@ internal object DongOverlayLayer {
     private const val MAIN_PERCENT_UNIT_FONT_SCALE = 16f / LABEL_SIZE_SP
 
     /**
-     * 동 라벨 자간 — **안드로이드만 -0.15다.** 이 값이면 숫자와 `%`가 붙는데, 그건 그 자리에만
+     * 동 라벨 자간 — **안드로이드만 -0.20이다.** 이 값이면 숫자와 `%`가 붙는데, 그건 그 자리에만
      * 폭을 되돌리는 [PERCENT_SPACER_FONT_SCALE]이 막는다. **둘은 한 묶음이라 따로 바꾸지 말 것.**
      *
      * ```
      *                     자간      상수
-     * 동 라벨 (Android)   -0.15     여기, LABEL_LETTER_SPACING_EM_AOS
+     * 동 라벨 (Android)   -0.20     여기, LABEL_LETTER_SPACING_EM_AOS
      * 동 라벨 (iOS)       -0.05     MapConfig.MAP_LABEL_LETTER_SPACING_EM
      * 장소 이름 (양쪽)     -0.05     MapConfig.MAP_LABEL_LETTER_SPACING_EM
      * ```
@@ -90,7 +90,7 @@ internal object DongOverlayLayer {
      * **경위 — 두 번 갈라지고 한 번 합쳐진 자리다. 손대기 전에 읽을 것.**
      * - 2026-12-03 "동라벨 자간 -10퍼로 안드로이드만" → Android만 -0.10.
      * - 2026-12-08 양쪽 실기 스크린샷 비교에서 "자간이 다르다" → **-0.05(공용 상수)로 합쳤다.**
-     * - 같은 날 "자간 문제 없으면 더 좁혀보자" → 에뮬레이터 실측으로 -0.15까지 내렸다.
+     * - 같은 날 "자간 문제 없으면 더 좁혀보자" → 에뮬레이터 실측으로 -0.15, 이어서 -0.20까지 내렸다.
      *   **iOS는 그대로 둔다**("IOS는 고치지 않는쪽으로", 사용자 지시) — 그래서 양쪽이 또 갈렸다.
      *   맞추려면 iOS 자간도 내리고 `MapExpressions.swift`에 같은 스페이서를 넣어야 한다.
      *
@@ -100,8 +100,8 @@ internal object DongOverlayLayer {
      *   0.0       137px     여유
      *  -0.05      131px     여유      ← 시안(-5%)·iOS 값
      *  -0.10      125px     빠듯
-     *  -0.15      119px     닿는다    ← 지금 값. 스페이서로 되돌린다
-     *  -0.20      115px     파고든다
+     *  -0.15      119px     닿는다
+     *  -0.20      115px     파고든다  ← 지금 값. 스페이서로 되돌린다
      * ```
      * 한 단계(0.05em)가 칸당 `0.05 x 11sp x density = 1.44px`이고 실측이 그대로 맞았다 —
      * **엔진은 음수 자간도 정확히 반영한다.** "안 먹는 것 아니냐"는 의심을 이 표로 지웠으니,
@@ -111,7 +111,7 @@ internal object DongOverlayLayer {
      * 큰 라벨에서는 이름(14sp)에 -15.7%, 숫자(28sp)에 -7.9% 꼴로 걸린다. "큰 라벨이 덜 조여
      * 보인다"는 착시가 아니라 이 구조다.
      */
-    private const val LABEL_LETTER_SPACING_EM_AOS = -0.15f
+    private const val LABEL_LETTER_SPACING_EM_AOS = -0.20f
 
     /**
      * 메인·일반 라벨의 행간.
@@ -201,8 +201,14 @@ internal object DongOverlayLayer {
      *
      * ## 배율의 근거
      * 글자를 하나 끼우면 그 자리가 `자간 → 2x자간 + 글리프 폭`이 된다. "l"의 자폭이 약 0.26em이라
-     * 배율 s에서 `0.26 x 11sp x s`만큼 벌어지므로, 자간 -0.15(칸당 -0.15 x 11sp)를 메워 **-0.05일 때와
-     * 같은 간격**으로 돌리는 값이 s ≈ 1.0이다. 눈으로 확인하고 고른 값이니 자간을 바꾸면 여기도 같이 본다.
+     * 배율 s에서 `0.26 x 11sp x s = 7.5s px`만큼 벌어진다(density 2.625). **-0.05일 때와 같은 간격**으로
+     * 돌리는 값은 여기서 나온다.
+     * ```
+     * 2 x 자간 + 7.5s = 자간(-0.05)
+     * 2 x (-5.78) + 7.5s = -1.44  ->  s = 1.35   (자간 -0.20, 지금 값)
+     * 2 x (-4.33) + 7.5s = -1.44  ->  s = 1.0    (자간 -0.15, 직전 값)
+     * ```
+     * **자간을 바꾸면 이 값도 같이 바꾼다** — 안 바꾸면 그만큼 `%`가 다시 숫자로 파고든다.
      *
      * ## 왜 투명 글자인가
      * [TAG_SPACER_FONT_SCALE]과 같은 이유다 — 줄바꿈 세그먼트·공백은 셰이퍼가 버리거나 trim해서
@@ -213,19 +219,19 @@ internal object DongOverlayLayer {
      * 자간이 양쪽에서 다시 갈린다(Android만 더 좁다). 맞추려면 `MapExpressions.swift`의 같은 자리에
      * 같은 섹션을 넣고 iOS 자간도 같이 내려야 한다.
      */
-    private const val PERCENT_SPACER_FONT_SCALE = 1.0f
+    private const val PERCENT_SPACER_FONT_SCALE = 1.35f
 
     /**
      * 이름 안 **한글과 숫자가 만나는 자리**에 끼우는 투명 글자의 배율 — [PERCENT_SPACER_FONT_SCALE]과
      * 같은 기법, 같은 이유다.
      *
      * ## 왜 거기만 붙나
-     * 자간은 칸마다 **같은 px**를 뺀다(지금 -0.15em = 4.33px). 그런데 조합마다 원래 여백이 다르다 —
+     * 자간은 칸마다 **같은 px**를 뺀다(지금 -0.20em = 5.78px). 그런데 조합마다 원래 여백이 다르다 —
      * 한글은 **전각**이라 자폭 1em에 잉크가 0.8em(실측 23px / em 28.9px)이어서 양옆에 0.1em씩
      * 여백이 있고, 숫자는 **반각에 가까워**(자폭 0.57em) 여백이 거의 없다. 그래서 같은 양을 빼면
      * 한글끼리는 남고 숫자 옆이 먼저 0이 된다.
      * ```
-     * 같은 라벨 실측 (자간 -0.15, 임계값 170)
+     * 같은 라벨 실측 (자간 -0.15, 임계값 170 — -0.20에서는 더 심하다)
      *   한글 사이                     2~5px 남음
      *   "종로1·2·3·4가동"의 1·2·3·4     빈칸 0 — 한 덩어리로 붙었다
      * ```
@@ -235,8 +241,11 @@ internal object DongOverlayLayer {
      * 이름은 데이터라 표현식만으로는 못 쪼갠다 — 빌더가 `namePart0..4` 슬롯에 담아 주고 여기서
      * 슬롯 사이에 스페이서를 넣는다. **빈 슬롯에는 안 넣는다**(`switchCase`) — 넣으면 숫자 없는
      * 이름까지 뒤가 벌어진다.
+     *
+     * 배율은 [PERCENT_SPACER_FONT_SCALE]과 **같은 식, 같은 값**이다 — 메우는 양을 자간 하나가
+     * 정하므로 두 자리가 다를 이유가 없다. 자간을 바꾸면 둘 다 바꾼다.
      */
-    private const val NAME_SPACER_FONT_SCALE = 1.0f
+    private const val NAME_SPACER_FONT_SCALE = 1.35f
 
     /** [DongGeoJsonBuilder.NAME_PART_SLOTS]와 같아야 한다 — format은 레이어를 만들 때 한 번 조립된다. */
     private const val NAME_PART_SLOTS = 5
