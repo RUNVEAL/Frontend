@@ -214,6 +214,32 @@ internal object DongOverlayLayer {
      * 같은 섹션을 넣고 iOS 자간도 같이 내려야 한다.
      */
     private const val PERCENT_SPACER_FONT_SCALE = 1.0f
+
+    /**
+     * 이름 안 **한글과 숫자가 만나는 자리**에 끼우는 투명 글자의 배율 — [PERCENT_SPACER_FONT_SCALE]과
+     * 같은 기법, 같은 이유다.
+     *
+     * ## 왜 거기만 붙나
+     * 자간은 칸마다 **같은 px**를 뺀다(지금 -0.15em = 4.33px). 그런데 조합마다 원래 여백이 다르다 —
+     * 한글은 **전각**이라 자폭 1em에 잉크가 0.8em(실측 23px / em 28.9px)이어서 양옆에 0.1em씩
+     * 여백이 있고, 숫자는 **반각에 가까워**(자폭 0.57em) 여백이 거의 없다. 그래서 같은 양을 빼면
+     * 한글끼리는 남고 숫자 옆이 먼저 0이 된다.
+     * ```
+     * 같은 라벨 실측 (자간 -0.15, 임계값 170)
+     *   한글 사이                     2~5px 남음
+     *   "종로1·2·3·4가동"의 1·2·3·4     빈칸 0 — 한 덩어리로 붙었다
+     * ```
+     * **숫자 덩어리 안쪽은 일부러 안 벌린다** — 거기까지 넣으면 숫자열이 흩어져 보인다.
+     * 쪼개는 규칙은 [DongGeoJsonBuilder.splitNameAroundDigits]에 있다.
+     *
+     * 이름은 데이터라 표현식만으로는 못 쪼갠다 — 빌더가 `namePart0..4` 슬롯에 담아 주고 여기서
+     * 슬롯 사이에 스페이서를 넣는다. **빈 슬롯에는 안 넣는다**(`switchCase`) — 넣으면 숫자 없는
+     * 이름까지 뒤가 벌어진다.
+     */
+    private const val NAME_SPACER_FONT_SCALE = 1.0f
+
+    /** [DongGeoJsonBuilder.NAME_PART_SLOTS]와 같아야 한다 — format은 레이어를 만들 때 한 번 조립된다. */
+    private const val NAME_PART_SLOTS = 5
     private const val TRANSPARENT = 0
 
     /** 일반 라벨의 sortKey는 `-탐험률`이라 최솟값이 -100이다 — 그보다 작게 둬서 항상 먼저 놓인다. */
@@ -418,6 +444,43 @@ internal object DongOverlayLayer {
         )
     }
 
+    /**
+     * 이름 줄 — 빌더가 쪼개 놓은 슬롯을 이어 붙이고, 슬롯 **사이**에만 투명 스페이서를 넣는다.
+     * 슬롯이 비어 있으면(숫자 없는 이름) 스페이서도 빈 문자열이라 아무 일도 안 일어난다.
+     */
+    private fun nameEntries(color: Int, fontScale: Float?): Array<Expression.FormatEntry> {
+        val entries = mutableListOf<Expression.FormatEntry>()
+        repeat(NAME_PART_SLOTS) { i ->
+            if (i > 0) entries += nameSpacerEntry(i)
+            val options = buildList {
+                if (fontScale != null) add(Expression.FormatOption.formatFontScale(fontScale.toDouble()))
+                add(Expression.FormatOption.formatTextColor(color))
+            }
+            entries += Expression.formatEntry(namePart(i), *options.toTypedArray())
+        }
+        return entries.toTypedArray()
+    }
+
+    /**
+     * 슬롯 하나 — 숫자 없는 이름은 빌더가 슬롯을 안 쓰므로 **0번은 `name`으로 떨어지고** 나머지는
+     * 빈 문자열이 된다. `coalesce`가 없으면 없는 속성이 null로 와서 섹션이 깨진다.
+     */
+    private fun namePart(index: Int): Expression = Expression.coalesce(
+        Expression.get(DongGeoJsonBuilder.namePartKey(index)),
+        if (index == 0) Expression.get("name") else Expression.literal(""),
+    )
+
+    /** [index] 슬롯이 비어 있지 않을 때만 들어가는 투명 글자 — [NAME_SPACER_FONT_SCALE] 참고. */
+    private fun nameSpacerEntry(index: Int): Expression.FormatEntry = Expression.formatEntry(
+        Expression.switchCase(
+            Expression.neq(namePart(index), Expression.literal("")),
+            Expression.literal(TAG_SPACER_GLYPH),
+            Expression.literal(""),
+        ),
+        Expression.FormatOption.formatFontScale(NAME_SPACER_FONT_SCALE.toDouble()),
+        Expression.FormatOption.formatTextColor(TRANSPARENT),
+    )
+
     /** 숫자와 `%` 사이의 폭만 되돌리는 보이지 않는 글자 — [PERCENT_SPACER_FONT_SCALE] 참고. */
     private fun percentSpacerEntry(): Expression.FormatEntry = Expression.formatEntry(
         Expression.literal(TAG_SPACER_GLYPH),
@@ -433,11 +496,7 @@ internal object DongOverlayLayer {
     )
 
     private fun mainLabelTextField(colors: MapColors, mainDongTag: String?): Expression = Expression.format(
-        Expression.formatEntry(
-            Expression.get("name"),
-            Expression.FormatOption.formatFontScale(MAIN_NAME_FONT_SCALE.toDouble()),
-            Expression.FormatOption.formatTextColor(colors.dongLabelPrimary),
-        ),
+        *nameEntries(colors.dongLabelPrimary, MAIN_NAME_FONT_SCALE),
         Expression.formatEntry(Expression.literal("\n")),
         Expression.formatEntry(
             Expression.get("percentValue"),
@@ -454,7 +513,7 @@ internal object DongOverlayLayer {
     )
 
     private fun labelTextField(colors: MapColors): Expression = Expression.format(
-        Expression.formatEntry(Expression.get("name"), Expression.FormatOption.formatTextColor(colors.dongLabelSecondary)),
+        *nameEntries(colors.dongLabelSecondary, fontScale = null),
         Expression.formatEntry(Expression.literal("\n")),
         Expression.formatEntry(
             Expression.get("percentValue"),
