@@ -17,6 +17,7 @@ import androidx.navigation.navOptions
 import com.sloth.runveal.core.map.DongOverlayHolder
 import com.sloth.runveal.core.map.loadDongOverlayBundle
 import com.sloth.runveal.data.local.RunvealDatabaseProvider
+import com.sloth.runveal.data.local.TrackStoreVersion
 import com.sloth.runveal.navigation.RunVealNavigator
 import com.sloth.runveal.navigation.RunVealRoute
 import com.sloth.runveal.network.meta.MetaApi
@@ -90,7 +91,7 @@ internal fun NavGraphBuilder.splashGraph(navigator: RunVealNavigator) {
             // MetaHolder를 잠깐 기다려 보고 정한다 — /meta와 경주가 되지만 그건 예전부터 그랬다.
             val overlayWarmUp = launch {
                 try {
-                    DongOverlayHolder.publish(loadDongOverlayBundle(context, builtForTrackId = null))
+                    DongOverlayHolder.publish(loadDongOverlayBundle(context, builtForDataVersion = TrackStoreVersion.version.value))
                 } catch (e: Exception) {
                     Log.w(TAG, "동 오버레이 사전 생성 실패 — 홈에서 다시 시도한다", e)
                 }

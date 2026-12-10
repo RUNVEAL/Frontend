@@ -20,7 +20,8 @@ private const val OVERLAY_TAG = "DongOverlayLoader"
 /**
  * 홈 지도에 한 번에 얹는 동/시군구/시도 오버레이 묶음.
  *
- * [builtForTrackId]는 이 묶음을 만들 때 반영돼 있던 마지막 러닝 기록([com.sloth.runveal.result.TrackResult])의
+ * [builtForDataVersion]은 이 묶음을 만들 때의 [com.sloth.runveal.data.local.TrackStoreVersion] 값이다 —
+ * 읽는 쪽이 "지금 번호와 같으면 다시 안 만들어도 된다"를 판단한다. 예전엔 마지막 러닝의
  * ID다(앱 실행 직후처럼 기록 반영이 없었으면 null) — 홈은 이 값으로 "지금 내 기록 상태와 같은
  * 오버레이인지"를 판단해서, 스플래시가 이미 만들어 둔 걸 그대로 쓰고 괜히 다시 만들지 않는다.
  */
@@ -41,7 +42,7 @@ data class DongOverlayBundle(
      * 로컬 구간 인덱스 → 번들 추정치 순으로 정해진다. */
     val walkedLengthsByDong: Map<String, Double>,
     val totalLengthsByDong: Map<String, Double>,
-    val builtForTrackId: String?,
+    val builtForDataVersion: Long,
     /** 이 오버레이를 만든 경계 데이터의 출처 — `"server:<지도 버전>"`(동 경계가 없으면 `"none"`).
      * 빛 이미지 디스크 캐시 키에 들어가서, 서버가 경계를 고쳐 새 버전으로 배포하면 옛 경계로
      * 만들어 둔 빛 이미지가 자동으로 버려진다(안 그러면 새 테두리와 어긋난 채로 남는다). */
@@ -60,7 +61,7 @@ data class DongOverlayBundle(
 
         /** 서버 동 경계를 못 받았을 때 — 동/시군구/시도 레이어를 비워 둔다. 지도는 그대로 뜨고
          * 경계만 안 보인다. 다음에 다시 만들 때 서버가 살아 있으면 정상으로 채워진다. */
-        fun empty(builtForTrackId: String?): DongOverlayBundle = DongOverlayBundle(
+        fun empty(builtForDataVersion: Long): DongOverlayBundle = DongOverlayBundle(
             dongOverlay = DongOverlayGeoJson.EMPTY,
             glowPolygonParts = emptyMap(),
             sigunguOverlay = SigunguOverlayGeoJson.EMPTY,
@@ -72,7 +73,7 @@ data class DongOverlayBundle(
             dongNames = emptyMap(),
             walkedLengthsByDong = emptyMap(),
             totalLengthsByDong = emptyMap(),
-            builtForTrackId = builtForTrackId,
+            builtForDataVersion = builtForDataVersion,
             boundarySourceKey = NO_BOUNDARY_SOURCE_KEY,
         )
     }
@@ -100,14 +101,14 @@ object DongOverlayHolder {
  * 번들 추정치를 쓴다. 전국 경계 geoJSON은 읽어서 쓰고 들고 있지 않는다(보관하면 그만큼 메모리를
  * 계속 잡는다).
  */
-suspend fun loadDongOverlayBundle(context: Context, builtForTrackId: String?): DongOverlayBundle =
+suspend fun loadDongOverlayBundle(context: Context, builtForDataVersion: Long): DongOverlayBundle =
     withContext(Dispatchers.IO) {
         val repository = DongAssetRepository(context)
         val trackLocalStore = TrackLocalStore(RunvealDatabaseProvider.database, FileStore())
 
         // 동 경계는 서버에서만 온다. 못 받으면(오프라인 등) 동 레이어를 비운 채 돌려준다 —
         // 번들 스냅샷으로 대신 그리면 서버와 코드 체계가 달라 완주율이 조용히 틀어진다.
-        val server = repository.syncFromServer() ?: return@withContext DongOverlayBundle.empty(builtForTrackId)
+        val server = repository.syncFromServer() ?: return@withContext DongOverlayBundle.empty(builtForDataVersion)
 
         val walkedLengths = trackLocalStore.walkedLengthByDong()
         val totalLengths = server.totalLengthsByDong.ifEmpty { trackLocalStore.totalLengthByDong() }
@@ -125,7 +126,7 @@ suspend fun loadDongOverlayBundle(context: Context, builtForTrackId: String?): D
             dongNames = dong.nameByAdmCd2,
             walkedLengthsByDong = walkedLengths,
             totalLengthsByDong = totalLengths,
-            builtForTrackId = builtForTrackId,
+            builtForDataVersion = builtForDataVersion,
             boundarySourceKey = "server:${server.mapVersion}",
         )
     }
@@ -141,7 +142,7 @@ suspend fun loadDongOverlayBundle(context: Context, builtForTrackId: String?): D
  * 성공하면 번들의 `boundarySourceKey`가 채워져 배너가 저절로 사라진다. 실패하면 다시 빈 번들이
  * 올라가 배너가 그대로 남는다 — 예외를 던지지 않으니 호출부는 결과를 따로 처리할 필요가 없다.
  */
-suspend fun refreshDongOverlayFromServer(context: Context, builtForTrackId: String?) {
+suspend fun refreshDongOverlayFromServer(context: Context, builtForDataVersion: Long) {
     if (MetaHolder.state.value == null) {
         try {
             MetaHolder.publish(MetaApi().fetchMeta())
@@ -150,5 +151,5 @@ suspend fun refreshDongOverlayFromServer(context: Context, builtForTrackId: Stri
             return
         }
     }
-    DongOverlayHolder.publish(loadDongOverlayBundle(context, builtForTrackId))
+    DongOverlayHolder.publish(loadDongOverlayBundle(context, builtForDataVersion))
 }
