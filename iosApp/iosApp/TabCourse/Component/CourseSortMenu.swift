@@ -14,8 +14,28 @@ struct CourseSortMenuContent: View {
     let selected: CourseSortOption
     let onSelect: (CourseSortOption) -> Void
 
+    /**
+     패널 폭 — 더보기 메뉴의 기본 184가 아니라 **148**이다. 정렬 라벨이 짧아 184는 오른쪽이 비어
+     보인다(그렇게 피드백이 왔다). Android와 **같은 값**을 쓴다.
+
+     내역(Android가 기기에서 실측해 정한 것, 고정분 68은 양쪽이 같다):
+     ```
+       8 + 8  패널 좌우 패딩
+       8 + 8  줄 좌우 패딩
+          20  체크 아이콘(안 고른 줄도 같은 크기로 자리를 비운다)
+          16  체크–라벨 간격
+          80  라벨 자리
+      ------
+         148
+     ```
+     라벨 80에 들어가는지는 글꼴 파일(`pretendard_regular.otf`, 2048 upem)의 글자 전진폭을 14pt로
+     환산해 확인했다 — 가장 긴 "새 길 많은 순"이 **71.0**, 나머지는 67.5 / 64.0으로 여유 9pt다.
+     (Android 실측은 69.33 — 커닝까지 반영한 값이라 2.4% 좁다. 어느 쪽이든 80 안이다.)
+     */
+    private static let panelWidth: CGFloat = 148
+
     var body: some View {
-        RunvealMenu {
+        RunvealMenu(width: Self.panelWidth) {
             ForEach(CourseSortOption.allCases, id: \.self) { option in
                 CourseSortMenuItem(
                     label: option.label,
@@ -39,13 +59,20 @@ private struct CourseSortMenuItem: View {
 
         return Button(action: onClick) {
             HStack(spacing: RunvealSpacing.space16) {
+                // 체크는 **라벨 왼쪽**이다. iOS 네이티브 메뉴 관례는 오른쪽이지만, 이 앱은 양쪽을
+                // 디자인시스템으로 맞추는 쪽이고 두 안을 비교해 왼쪽으로 결정했다(Android와 같은 모양).
+                //
+                // 자리는 **고르지 않은 줄에도 같은 크기로 비워 둔다** — 숨기면 세 줄의 라벨 왼쪽 선이
+                // 어긋난다.
+                RunvealIcon(RunvealIcons.check, tint: colors.accent.default, size: 20)
+                    .opacity(isSelected ? 1 : 0)
                 Text(label)
                     .runvealTextStyle(RunvealTheme.typography.bodyMRegular)
                     .foregroundStyle(colors.text.primary)
+                    // 폭이 모자라면 **줄바꿈 대신 말줄임**으로 떨어뜨린다 — 두 줄이 되면 줄 높이 48이
+                    // 깨진다(Android `RunvealMenuItem`도 한 줄이다). 실측으로는 세 라벨 다 들어간다.
+                    .lineLimit(1)
                 Spacer(minLength: 0)
-                // 체크 자리는 **고르지 않은 줄에도 비워 둔다** — 숨기면 줄마다 라벨 폭이 달라진다.
-                RunvealIcon(RunvealIcons.check, tint: colors.accent.default, size: 20)
-                    .opacity(isSelected ? 1 : 0)
             }
             .padding(.horizontal, RunvealSpacing.space8)
             .frame(maxWidth: .infinity)
