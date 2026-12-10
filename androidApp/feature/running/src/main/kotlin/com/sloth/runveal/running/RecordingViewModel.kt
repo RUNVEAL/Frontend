@@ -18,6 +18,7 @@ import com.sloth.runveal.ui.mvi.MviViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val TICKER_INTERVAL_MS = 1000L
 
@@ -50,11 +51,16 @@ class RecordingViewModel : MviViewModel<RecordingIntent, RecordingState, Recordi
                     when (recording) {
                         is TrackRecordingState.Recording -> copy(phase = RecordingPhase.RECORDING)
                         is TrackRecordingState.Paused -> copy(phase = RecordingPhase.PAUSED)
-                        // 코스 데이터(selectedCoursePath/selectedCourseIsLoop)는 그대로 들고 있는다 —
-                        // 전체 리셋을 쓰면 위에서 미리 읽어 둔 값이 지워진다.
+                        // 코스 데이터는 그대로 들고 있는다 — 전체 리셋을 쓰면 위에서 미리 읽어 둔
+                        // 값이 지워진다. **selectedCourseId도 여기 있어야 한다**: 이 분기는 화면에
+                        // 들어온 직후(기록 시작 전 `Idle`)에 바로 한 번 돈다. 빠져 있던 동안에는
+                        // 코스로 시작한 러닝이 끝나도 id가 null이라 [markSelectedCourseRun]이 아예
+                        // 불리지 않았다 — 코스를 달려도 `last_run_at_epoch_ms`가 비어 있어서
+                        // "다음에 달려볼 코스" 카드가 방금 달린 코스를 계속 골랐다.
                         else -> RecordingState(
                             selectedCoursePath = selectedCoursePath,
                             selectedCourseIsLoop = selectedCourseIsLoop,
+                            selectedCourseId = selectedCourseId,
                         )
                     }
                 }
@@ -117,11 +123,18 @@ class RecordingViewModel : MviViewModel<RecordingIntent, RecordingState, Recordi
         }
     }
 
-    /** 저장된 코스로 달렸으면 그 코스에 마지막 달린 시각을 적는다 — "다음에 달려볼 코스" 카드가
-     * 아직 안 달린 코스만 고르는 데 쓴다. 자유 러닝이면 적을 코스가 없어 그냥 지나간다. */
-    private fun markSelectedCourseRun() {
+    /**
+     * 저장된 코스로 달렸으면 그 코스에 마지막 달린 시각을 적는다 — "다음에 달려볼 코스" 카드가
+     * 아직 안 달린 코스만 고르는 데 쓴다. 자유 러닝이면 적을 코스가 없어 그냥 지나간다.
+     *
+     * **쓰기를 기다렸다 돌아온다.** 예전엔 `viewModelScope.launch(IO)`로 띄워 두고 바로 다음 줄에서
+     * 종료 effect를 보냈는데, 그 effect가 화면을 결과 화면으로 넘기면서 이 ViewModel이 정리되고
+     * viewModelScope가 같이 취소된다 — 쓰기가 시작되기 전에 취소될 수 있는 자리다. 여기서 기다리면
+     * 화면이 살아 있는 동안 끝난다(한 줄 UPDATE라 기다려도 체감되지 않는다).
+     */
+    private suspend fun markSelectedCourseRun() {
         val courseId = currentState.selectedCourseId ?: return
-        viewModelScope.launch(Dispatchers.IO) {
+        withContext(Dispatchers.IO) {
             RunvealDatabaseProvider.database.courseQueries
                 .markCourseRun(System.currentTimeMillis(), courseId)
         }
