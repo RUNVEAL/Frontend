@@ -49,9 +49,10 @@ import com.sloth.runveal.tabcourse.component.CourseMoreMenuActions
 import com.sloth.runveal.tabcourse.component.CourseRenameSheet
 import com.sloth.runveal.tabcourse.component.CourseRecommendationCard
 import com.sloth.runveal.tabcourse.component.SavedCourseListItem
-import com.sloth.runveal.tabcourse.component.SavedCourseSectionHeader
+import com.sloth.runveal.tabcourse.component.SavedCourseSortHeader
 import com.sloth.runveal.tabcourse.contract.CourseListIntent
 import com.sloth.runveal.tabcourse.contract.CourseListState
+import com.sloth.runveal.tabcourse.contract.CourseSortOrder
 import com.sloth.runveal.tabcourse.contract.SavedCourseUiModel
 import com.sloth.runveal.ui.toast.NotReadyToastHost
 import com.sloth.runveal.ui.toast.rememberNotReadyToastState
@@ -82,11 +83,15 @@ fun CourseScreen(
     // 탭을 나갔다 들어올 때마다(restoreState로 화면만 재구성) 새로 저장한 코스가 반영되게 매번 다시 불러온다.
     LaunchedEffect(Unit) { viewModel.onIntent(CourseListIntent.Load) }
     val readyState = state as? CourseListState.Ready
-    val courses = readyState?.courses ?: emptyList()
+    // 목록은 고른 기준으로 정렬해서 넘기고, 위 큰 카드(featured)는 **저장 최신순 원본**에서 고른
+    // 것을 그대로 받는다 — 둘을 같은 목록에서 뽑으면 정렬을 바꿀 때마다 카드까지 바뀐다.
+    val courses = readyState?.sortedCourses ?: emptyList()
 
     CourseListContent(
         courses = courses,
         featured = readyState?.featuredCourse,
+        sortOrder = readyState?.sortOrder ?: CourseSortOrder.Recent,
+        onSortOrderChange = { viewModel.onIntent(CourseListIntent.SortSelected(it)) },
         isLoading = state is CourseListState.Loading,
         onCreateCourseClick = onCreateCourseClick,
         onCourseDetailClick = onCourseDetailClick,
@@ -106,8 +111,11 @@ fun CourseScreen(
 @Composable
 private fun CourseListContent(
     courses: List<SavedCourseUiModel>,
-    /** 위 큰 카드에 띄울 코스 — 가장 최근에 저장한 코스. */
+    /** 위 큰 카드에 띄울 코스 — 가장 최근에 저장한 코스. [courses]의 정렬과 무관하다. */
     featured: SavedCourseUiModel?,
+    /** 지금 고른 정렬 기준 — 섹션 헤더 라벨이자 메뉴의 체크 위치다. */
+    sortOrder: CourseSortOrder,
+    onSortOrderChange: (CourseSortOrder) -> Unit,
     isLoading: Boolean,
     onCreateCourseClick: () -> Unit,
     /** 줄 전체 또는 위 큰 카드를 눌렀다 — 코스 상세로 간다. */
@@ -205,12 +213,10 @@ private fun CourseListContent(
                     )
                 }
 
-                SavedCourseSectionHeader(
+                SavedCourseSortHeader(
                     title = stringResource(R.string.tab_course_section_title),
-                    sortLabel = stringResource(R.string.tab_course_sort_label),
-                    // TODO: 정렬 바꾸기(최근 저장순/거리순 등) — 고를 게 생기면 onSortClick을 주면
-                    //  화살표가 돌아온다. 지금은 최근 저장순 하나뿐이라 보여주기만 한다.
-                    onSortClick = null,
+                    sortOrder = sortOrder,
+                    onSortOrderChange = onSortOrderChange,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
@@ -341,6 +347,8 @@ private fun CourseListContentPreview() {
     RunvealTheme {
         CourseListContent(
             featured = null,
+            sortOrder = CourseSortOrder.Recent,
+            onSortOrderChange = {},
             onCourseDetailClick = {},
             courses = listOf(
                 SavedCourseUiModel(
@@ -350,8 +358,11 @@ private fun CourseListContentPreview() {
                     durationLabel = "45분",
                     tagLabel = "순환",
                     newRoadLabel = "새 길 1.3km",
+                    newRoadMeters = 1300.0,
                     notRunLabel = "아직 안달림",
                     hasRun = false,
+                    runCount = 0,
+                    lastRunAtEpochMs = null,
                     path = emptyList(),
                     isLoop = true,
                     snapshotRequest = null,
@@ -378,6 +389,8 @@ private fun CourseListContentEmptyPreview() {
     RunvealTheme {
         CourseListContent(
             featured = null,
+            sortOrder = CourseSortOrder.Recent,
+            onSortOrderChange = {},
             onCourseDetailClick = {},
             courses = emptyList(),
             isLoading = false,

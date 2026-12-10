@@ -109,10 +109,12 @@ internal fun CourseMoreMenuIcon(actions: CourseMoreMenuActions?, modifier: Modif
 }
 
 /**
- * 메뉴를 아이콘 바로 아래, 오른쪽 끝을 아이콘 오른쪽에 맞춰 놓는다(메뉴가 아이콘보다 넓어 왼쪽으로 펼쳐진다).
- * 아래 공간이 모자라면 아이콘 위로 뒤집는다 — 목록 맨 아랫줄에서 메뉴가 화면 밖으로 잘리지 않게.
+ * 메뉴를 기준 요소 바로 아래, 오른쪽 끝을 기준 오른쪽에 맞춰 놓는다(메뉴가 아이콘보다 넓어 왼쪽으로 펼쳐진다).
+ * 아래 공간이 모자라면 기준 위로 뒤집는다 — 목록 맨 아랫줄에서 메뉴가 화면 밖으로 잘리지 않게.
+ *
+ * 정렬 메뉴([SavedCourseSortHeader])도 같은 자리잡기를 써서 `internal`이다.
  */
-private class MenuBelowAnchorPositionProvider(private val gapPx: Int) : PopupPositionProvider {
+internal class MenuBelowAnchorPositionProvider(private val gapPx: Int) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
         windowSize: IntSize,
