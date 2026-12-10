@@ -2,6 +2,7 @@ package com.sloth.runveal.tabcourse.component
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +22,29 @@ import com.sloth.runveal.tabcourse.contract.CourseSortOrder
 
 /** 헤더와 메뉴 사이 간격 — 더보기 메뉴와 같은 값이다. */
 private val MENU_ANCHOR_GAP = 4.dp
+
+/**
+ * 정렬 메뉴 패널 폭. [RunvealMenu]의 기본 184dp는 더보기 메뉴(이름 수정/GPX 내보내기/삭제)에 맞춘
+ * 값이라, 정렬 라벨 세 개에는 너무 넓었다 — 여기서만 좁힌다(디자인시스템 기본값은 그대로 둔다).
+ *
+ * 내역(전부 실측·코드값):
+ * ```
+ *   8 + 8  패널 좌우 패딩(RunvealMenu)
+ *   8 + 8  줄 좌우 패딩(RunvealMenuItem)
+ *      20  체크 아이콘(선택 안 된 줄은 같은 크기의 빈 자리)
+ *      16  아이콘–라벨 간격
+ *      80  라벨 자리 = 69.33(실측) + 10.67(여유)
+ *  ------
+ *     148  확정 폭
+ * ```
+ * 라벨 69.33dp는 가장 긴 "새 길 많은 순"을 `bodyMRegular`(Pretendard 400, 14sp, 자간 0)로 실제
+ * 측정한 값이다(에뮬레이터 420dpi, TextMeasurer: 182px / 2.625). 나머지는 "자주 달린 순" 65.90,
+ * "최근 저장순" 62.48이라 셋 다 한 줄에 들어간다.
+ *
+ * 여유 10.67dp는 글꼴 배율을 조금 키운 기기(약 1.15배)까지 버티는 몫이다 — `RunvealMenuItem`의
+ * 라벨은 `maxLines = 1` + Ellipsis라 폭이 모자라면 줄바꿈이 아니라 뒤가 잘린다.
+ */
+private val MENU_WIDTH = 148.dp
 
 /**
  * 고르지 **않은** 줄에 쓰는 빈 아이콘.
@@ -72,7 +96,9 @@ internal fun SavedCourseSortHeader(
                 // focusable이어야 바깥 탭·뒤로가기로 닫힌다.
                 properties = PopupProperties(focusable = true),
             ) {
-                RunvealMenu {
+                // 바깥에서 준 width가 [RunvealMenu] 안의 `width(184.dp)`보다 먼저(바깥에) 와서
+                // 이긴다 — 안쪽 width는 바깥이 준 고정 제약에 맞춰 잘린다. 디자인시스템은 안 고쳤다.
+                RunvealMenu(modifier = Modifier.width(MENU_WIDTH)) {
                     CourseSortOrder.entries.forEach { order ->
                         RunvealMenuItem(
                             label = stringResource(order.labelRes),
