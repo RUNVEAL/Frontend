@@ -15,6 +15,10 @@
     <string name="recording_new_distance_format">+%1$skm</string>
     <string name="recording_paused_banner_title">일시정지 중</string>
     <string name="recording_paused_banner_description">러닝 기록이 멈췄어요</string>
+    <!-- 자동 일시정지 — 사용자가 버튼을 누른 게 아니라 멈춘 걸 감지해서 멈춘 경우다. 표시가
+         없으면 시간이 멈춘 걸 고장으로 본다. -->
+    <string name="recording_auto_paused_banner_title">자동 일시정지됨</string>
+    <string name="recording_auto_paused_banner_description">다시 뛰면 기록이 이어져요</string>
     <!-- GPS 신호 약함 안내 — 기록이 끊길 수 있다는 걸 러닝 중에 알린다. -->
     <string name="recording_weak_gps_banner_title">GPS 신호가 약해요</string>
     <string name="recording_weak_gps_banner_description">일부 구간이 기록되지 않을 수 있어요.</string>

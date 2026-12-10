@@ -16,4 +16,7 @@ dependencies {
     implementation(libs.play.services.location)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
+
+    // autopause/AutoPauseDetector — 안드로이드 의존 없는 순수 판정기라 JVM 테스트로 기준값을 잡는다.
+    testImplementation(libs.junit)
 }

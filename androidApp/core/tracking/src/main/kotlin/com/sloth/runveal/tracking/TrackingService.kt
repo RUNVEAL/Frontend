@@ -51,6 +51,7 @@ import com.sloth.runveal.result.LiveNewRoadHolder
 import com.sloth.runveal.analytics.RunvealAnalyticsLogger
 import com.sloth.runveal.result.TrackResult
 import com.sloth.runveal.result.TrackResultHolder
+import com.sloth.runveal.tracking.autopause.AutoPauseController
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -108,7 +109,11 @@ class TrackingService : Service() {
             if (result.locations.isEmpty()) return
             // 녹화 중이 아니면 [TrackRecorder]가 어차피 버리는 점이다. 여기서 같이 걸러 내야
             // 스냅샷에도 안 들어간다 — 한쪽에만 들어가면 복구한 기록이 원래 기록과 달라진다.
-            if (TrackRecorder.state.value !is RecordingState.Recording) return
+            //
+            // **자동 일시정지 중에는 예외로 점을 계속 받는다**([AutoPauseController]) — "다시 뛴다"를
+            // GPS로 알아야 재개할 수 있다. 그 점은 판정에만 쓰고 기록·저널에는 넣지 않는다.
+            val isRecording = TrackRecorder.state.value is RecordingState.Recording
+            if (!isRecording && !AutoPauseController.isAutoPaused.value) return
             val points = result.locations.map { location ->
                 TrackPoint(
                     lat = location.latitude,
@@ -118,10 +123,15 @@ class TrackingService : Service() {
                     timeEpochMs = location.time,
                 )
             }
-            points.forEach { TrackRecorder.addRawPoint(it) }
-            // 메모리와 파일 둘 다에 넣는다 — 파일은 프로세스가 죽었을 때만 읽힌다.
-            RecordingJournal.appendPoints(points)
-            updateNotification()
+            if (isRecording) {
+                points.forEach { TrackRecorder.addRawPoint(it) }
+                // 메모리와 파일 둘 다에 넣는다 — 파일은 프로세스가 죽었을 때만 읽힌다.
+                RecordingJournal.appendPoints(points)
+                updateNotification()
+            }
+            // 기록에 넣은 **뒤에** 판정한다 — 묶음으로 온 점은 이번 묶음까지 기록에 들어가고 다음
+            // 묶음부터 멈춘 것으로 본다(제자리 점은 TrackFilter의 3m 기준에서 대부분 버려진다).
+            points.forEach { AutoPauseController.onRawPoint(it) }
         }
     }
 
@@ -185,6 +195,7 @@ class TrackingService : Service() {
         // 첫 점이 들어오기 전에 헤더를 적어 둔다 — 시작 직후 죽어도 "러닝이 있었다"는 건 남는다
         // (점이 없으면 복구가 그냥 버린다).
         RecordingJournal.begin(id = id, startedAtEpochMs = startedAtEpochMs)
+        AutoPauseController.start(startedAtEpochMs)
         startForegroundWith(
             buildNotification(
                 title = getString(R.string.tracking_notification_title),
@@ -275,6 +286,7 @@ class TrackingService : Service() {
         liveMatchJob = null
         LiveMatchHolder.clear()
         LiveNewRoadHolder.clear()
+        AutoPauseController.clear()
         val finished = TrackRecorder.finish(finishedAtEpochMs = System.currentTimeMillis())
         TrackRecorder.reset()
 
@@ -395,6 +407,7 @@ class TrackingService : Service() {
         val now = System.currentTimeMillis()
         RecordingJournal.markPaused(now)
         TrackRecorder.pause(nowEpochMs = now)
+        AutoPauseController.onManualPause()
     }
 
     @SuppressLint("MissingPermission") // startTracking()과 동일한 전제.
@@ -403,6 +416,7 @@ class TrackingService : Service() {
         val now = System.currentTimeMillis()
         RecordingJournal.markResumed(now)
         TrackRecorder.resume(nowEpochMs = now)
+        AutoPauseController.onManualResume()
         acquireWakeLock()
         requestLocationUpdates()
     }

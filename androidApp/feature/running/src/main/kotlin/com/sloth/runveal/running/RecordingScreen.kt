@@ -50,6 +50,7 @@ import com.sloth.runveal.recording.TrackRecorder
 import com.sloth.runveal.running.component.CourseProgress
 import com.sloth.runveal.running.component.RecordingNewRoadBadge
 import com.sloth.runveal.running.component.RecordingOverlay
+import com.sloth.runveal.running.component.RecordingPausedBanner
 import com.sloth.runveal.running.contract.RecordingEffect
 import com.sloth.runveal.running.contract.RecordingIntent
 import com.sloth.runveal.running.contract.RecordingPhase
@@ -206,13 +207,10 @@ fun RecordingScreen(
                 verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space12),
             ) {
                 // 일시정지 중에는 기록이 멈췄다는 걸 지도 위에서도 알린다(시안 C0-1) — 하단 패널의
-                // 숫자가 멈춘 것만으로는 멈췄는지 느린지 알기 어렵다.
+                // 숫자가 멈춘 것만으로는 멈췄는지 느린지 알기 어렵다. 수동/자동 문구를 가르는 건
+                // 배너 쪽에 맡긴다([RecordingPausedBanner]).
                 if (state.phase == RecordingPhase.PAUSED) {
-                    RunvealNavigationBanner(
-                        icon = RunvealIcons.Pause,
-                        instruction = stringResource(R.string.recording_paused_banner_title),
-                        description = stringResource(R.string.recording_paused_banner_description),
-                    )
+                    RecordingPausedBanner()
                 }
                 // 신호가 약하면 기록이 끊길 수 있다는 걸 알린다 — 나중에 결과에서 거리가 짧게 나왔을 때
                 // 이유를 알 수 있어야 한다. 일시정지 중에는 어차피 기록을 안 하므로 띄우지 않는다.
