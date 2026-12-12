@@ -360,7 +360,7 @@ struct SplashScreen: View {
 
      **기다려 줄 쪽이 없다** — 홀더가 비어 있을 때 쓰는 쪽이 각자 알아서 한다(2026-12-01 확인):
      `IosCourseRecommend`·`IosRunSession`은 홀더가 비면 자기가 받아 오고(`?: MetaApi().fetchMeta()`),
-     `IosServerDongData`는 자기 상한(5초)까지만 기다리고 없으면 번들 경계로 떨어진다. Swift 쪽에서
+     `IosServerDongData`는 자기 상한(5초)까지만 기다리고 없으면 받아 둔 서버 색인 파일로 떨어진다. Swift 쪽에서
      `/meta`를 직접 보는 건 이 함수뿐이다.
      */
     private nonisolated func fetchMeta() async {

@@ -44,9 +44,12 @@ object IosDongOverlayLoader {
     suspend fun load(assets: DongBundleAssets): DongOverlayGeoJsonBundle = withContext(Dispatchers.IO) {
         val trackLocalStore = TrackLocalStore(RunvealDatabaseProvider.database, FileStore())
 
-        // 동 경계는 서버에서만 온다. 못 받으면(오프라인 등) 동 레이어를 비운 채 돌려준다 —
-        // 번들 스냅샷으로 대신 그리면 서버와 코드 체계가 달라 완주율이 조용히 틀어진다.
-        val server = IosServerDongData.fetch() ?: return@withContext DongOverlayGeoJsonBundle.empty()
+        // 동 경계는 서버에서만 온다. `/meta`나 파일 받기가 실패하면(서버 중단·오프라인) 지난번에 받아 둔
+        // 버전 폴더의 색인 파일로 대신 만든다 — 번들 스냅샷은 서버와 코드 체계가 달라 완주율이 조용히
+        // 틀어지지만, 받아 둔 서버 파일은 같은 자료라 그럴 일이 없다. 그것도 없으면(캐시 없는 첫 실행
+        // 오프라인) 동 레이어를 비운 채 돌려준다.
+        val server = IosServerDongData.fetch(fallbackToCache = true)
+            ?: return@withContext DongOverlayGeoJsonBundle.empty()
 
         val walkedLengths = trackLocalStore.walkedLengthByDong()
         val totalLengths = server.totalLengthsByDong.ifEmpty { trackLocalStore.totalLengthByDong() }
