@@ -108,8 +108,8 @@ final class CourseCreateViewModel: MviViewModel<CourseCreateIntent, CourseCreate
         case .applyFilterSheet:
             setState { var s = $0; s.showFilterSheet = false; return s }
 
-        case .recommendClicked(let currentLocation):
-            await recommendRoutes(currentLocation: currentLocation)
+        case .recommendClicked(let location):
+            await recommendRoutes(freshLocation: location)
         }
     }
 
@@ -139,18 +139,23 @@ final class CourseCreateViewModel: MviViewModel<CourseCreateIntent, CourseCreate
     /// `docs/api/API.md` §3.3 — B0 설정값으로 `/api/v1/routes`를 호출하고, 성공·실패 모두 홀더에
     /// 담은 뒤 결과 화면으로 넘어간다.
     ///
-    /// 출발지를 한 번도 안 골랐으면 화면이 미리 받아 둔 [currentLocation]을 쓰고, 그마저도 못 받았으면
-    /// (권한 없음·위치 서비스 꺼짐 등) 임시 기본 좌표로 떨어진다.
-    private func recommendRoutes(currentLocation: LatLon?) async {
-        // 출발지를 안 골랐으면 이번에 실제로 쓴 현재 위치를 박아 둔다 — 안 그러면 결과 화면에서
-        // 조건만 바꿔 다시 받을 때 출발지가 비어 임시 좌표로 떨어진다(Android와 같은 이유).
+    /// 출발지를 한 번도 안 골랐으면 [freshLocation](버튼을 누른 시점에 받은 위치)을 쓰고, 그것도
+    /// 없으면 화면에 들어올 때 받아 둔 `state.currentLocation`, 그마저도 없으면(권한 없음·위치 서비스
+    /// 꺼짐 등) 임시 기본 좌표로 떨어진다.
+    private func recommendRoutes(freshLocation: LatLon?) async {
+        // 출발지 → 버튼에서 막 받은 위치 → 진입 때 받아 둔 위치 → 임시 좌표 순으로 떨어진다. 진입 때
+        // 받아 둔 값을 끼운 이유: 버튼에서 상한 안에 못 받아도(실내 등 측위가 느린 자리) 바로 임시
+        // 좌표(성수동)로 보내면 엉뚱한 동네 코스를 받는다 — 몇 초 전 내 위치가 훨씬 낫다.
+        //
+        // 그렇게 정해진 좌표를 settings에 박아 둔다 — 안 그러면 결과 화면에서 조건만 바꿔 다시 받을
+        // 때 출발지가 비어 임시 좌표로 떨어진다(Android와 같은 이유).
         let settings = CourseRecommendSettings(
             selectedDistance: state.selectedDistance,
             isCustomDistanceSelected: state.isCustomDistanceSelected,
             customDistanceIndex: state.customDistanceIndex,
             avoidVisitedPreferred: state.avoidVisitedPreferred,
             selectedFilters: state.selectedFilters,
-            startLatLon: state.startLatLon ?? currentLocation ?? Self.tempStartLocation,
+            startLatLon: state.startLatLon ?? freshLocation ?? state.currentLocation ?? Self.tempStartLocation,
             endLatLon: state.endLatLon
         )
 
