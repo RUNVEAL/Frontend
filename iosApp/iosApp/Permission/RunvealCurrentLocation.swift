@@ -10,7 +10,13 @@ final class RunvealCurrentLocation: NSObject, CLLocationManagerDelegate {
     private var continuation: CheckedContinuation<LatLon?, Never>?
 
     /// 위치를 못 받고 매달려 있지 않게 두는 상한.
-    private static let timeout: TimeInterval = 5
+    ///
+    /// **부르는 쪽이 전부 폴백을 갖추고 난 뒤에 2초로 줄였다 — 폴백보다 먼저 줄이지 마라.** 떨어질
+    /// 자리가 없는데 상한만 줄이면 정확도를 그냥 버리는 것이다. 지금은 추천이 진입 때 받아 둔 위치로
+    /// (`CourseCreateViewModel.recommendRoutes`), 홈 카메라가 지도 기본 좌표로(`HomeCamera`), 현위치
+    /// 동 조회가 "건너뛴다"로(`HomeMapOverlayScreen`) 떨어진다. 못 받는 자리(권한 없음·실내)에서 길게
+    /// 매달려 봐야 결과는 그대로이고 추천 요청만 그만큼 늦어진다.
+    private static let timeout: TimeInterval = 2
 
     override init() {
         super.init()
