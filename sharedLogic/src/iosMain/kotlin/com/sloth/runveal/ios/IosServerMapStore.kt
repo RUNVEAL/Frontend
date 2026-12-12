@@ -83,7 +83,7 @@ class IosServerMapStore(
         NSUserDefaults.standardUserDefaults.stringForKey(CACHED_DONG_DATA_VERSION_KEY)
 
     /** 적어 둔 폴더가 사라졌을 때 기록을 지운다 — 없는 폴더를 매번 다시 열어 보지 않게. */
-    fun clearCachedDongData() {
+    fun clearCachedDongDataVersion() {
         NSUserDefaults.standardUserDefaults.removeObjectForKey(CACHED_DONG_DATA_VERSION_KEY)
     }
 

@@ -74,7 +74,7 @@ object IosServerDongData {
         val version = mapStore.cachedDongDataVersion() ?: return null
         val files = mapStore.readCached(version, INDEX_FILE_NAMES)
         if (files == null) {
-            mapStore.clearCachedDongData()
+            mapStore.clearCachedDongDataVersion()
             return null
         }
         return try {
