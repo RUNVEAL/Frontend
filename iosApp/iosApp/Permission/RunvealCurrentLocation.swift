@@ -24,6 +24,12 @@ final class RunvealCurrentLocation: NSObject, CLLocationManagerDelegate {
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
     }
 
+    /// ⚠ **상한 타이머는 위치를 받아도 취소되지 않는다.** [resume]은 `continuation`이 비었는지만 보고
+    /// "누구의 타이머인지"는 보지 않아서, 같은 인스턴스로 두 번째 fetch가 진행 중이면 앞선 호출의
+    /// 타이머가 그 두 번째 호출을 nil로 조기 종료시킨다. `CourseCreateScreen`이 인스턴스 하나를 진입
+    /// 조회와 추천 버튼 두 곳에서 쓰므로 실제로 걸릴 수 있다 — 다만 추천은 그래도 진입 때 받아 둔
+    /// 위치로 떨어져 결과가 달라지지 않는다. 동작은 그대로 두고 사실만 적어 둔다(2026-12-13 발견).
+    ///
     /// - Parameter timeout: 이 시간 안에 못 받으면 nil. 기본값은 [defaultTimeout].
     func fetch(timeout: TimeInterval = Self.defaultTimeout) async -> LatLon? {
         let status = manager.authorizationStatus
