@@ -106,9 +106,11 @@ suspend fun loadDongOverlayBundle(context: Context, builtForDataVersion: Long): 
         val repository = DongAssetRepository(context)
         val trackLocalStore = TrackLocalStore(RunvealDatabaseProvider.database, FileStore())
 
-        // 동 경계는 서버에서만 온다. 못 받으면(오프라인 등) 동 레이어를 비운 채 돌려준다 —
-        // 번들 스냅샷으로 대신 그리면 서버와 코드 체계가 달라 완주율이 조용히 틀어진다.
-        val server = repository.syncFromServer() ?: return@withContext DongOverlayBundle.empty(builtForDataVersion)
+        // 동 경계는 서버에서만 온다. 서버에 닿지 못하면 지난 실행에서 받아 둔 캐시로 그리고
+        // (`fallbackToCache`), 그것조차 없으면 동 레이어를 비운 채 돌려준다 — 번들 스냅샷으로
+        // 대신 그리면 서버와 코드 체계가 달라 완주율이 조용히 틀어진다.
+        val server = repository.syncFromServer(fallbackToCache = true)
+            ?: return@withContext DongOverlayBundle.empty(builtForDataVersion)
 
         val walkedLengths = trackLocalStore.walkedLengthByDong()
         val totalLengths = server.totalLengthsByDong.ifEmpty { trackLocalStore.totalLengthByDong() }
