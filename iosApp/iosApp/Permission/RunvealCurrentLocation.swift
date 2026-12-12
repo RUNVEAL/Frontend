@@ -9,14 +9,14 @@ final class RunvealCurrentLocation: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private var continuation: CheckedContinuation<LatLon?, Never>?
 
-    /// 위치를 못 받고 매달려 있지 않게 두는 상한.
+    /// 위치를 못 받고 매달려 있지 않게 두는 기본 상한.
     ///
-    /// **부르는 쪽이 전부 폴백을 갖추고 난 뒤에 2초로 줄였다 — 폴백보다 먼저 줄이지 마라.** 떨어질
-    /// 자리가 없는데 상한만 줄이면 정확도를 그냥 버리는 것이다. 지금은 추천이 진입 때 받아 둔 위치로
-    /// (`CourseCreateViewModel.recommendRoutes`), 홈 카메라가 지도 기본 좌표로(`HomeCamera`), 현위치
-    /// 동 조회가 "건너뛴다"로(`HomeMapOverlayScreen`) 떨어진다. 못 받는 자리(권한 없음·실내)에서 길게
-    /// 매달려 봐야 결과는 그대로이고 추천 요청만 그만큼 늦어진다.
-    private static let timeout: TimeInterval = 2
+    /// **부르는 쪽마다 급한 정도가 달라 상수 하나로 내리지 않았다.** 짧아야 하는 건 추천 버튼 하나뿐이다
+    /// — 거기만 API 요청 앞에 직렬로 붙어서 사용자가 그 시간을 그대로 기다린다
+    /// (`CourseCreateScreen.recommend`가 2초를 넘긴다). 나머지는 기다려도 막는 게 없고, 코스 만들기
+    /// **진입 조회는 오히려 길게 기다리는 쪽이 낫다** — 그 값이 추천의 마지막 폴백이라
+    /// (`CourseCreateViewModel.recommendRoutes`의 `state.currentLocation`) 여기서 포기하면 쿠션이 빈다.
+    private static let defaultTimeout: TimeInterval = 5
 
     override init() {
         super.init()
@@ -24,14 +24,15 @@ final class RunvealCurrentLocation: NSObject, CLLocationManagerDelegate {
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
     }
 
-    func fetch() async -> LatLon? {
+    /// - Parameter timeout: 이 시간 안에 못 받으면 nil. 기본값은 [defaultTimeout].
+    func fetch(timeout: TimeInterval = Self.defaultTimeout) async -> LatLon? {
         let status = manager.authorizationStatus
         guard status == .authorizedWhenInUse || status == .authorizedAlways else { return nil }
 
         return await withCheckedContinuation { continuation in
             self.continuation = continuation
             manager.requestLocation()
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeout) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
                 self?.resume(with: nil)
             }
         }

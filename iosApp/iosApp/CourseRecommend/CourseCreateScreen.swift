@@ -169,7 +169,13 @@ struct CourseCreateScreen: View {
             // 출발지를 직접 골랐으면 측위를 건너뛴다 — 그 fix는 어차피 안 쓰인다
             // (`CourseCreateViewModel.recommendRoutes`가 `state.startLatLon`을 먼저 본다).
             // 쓰지도 않을 값 때문에 추천 요청 앞에 상한만큼의 대기가 직렬로 붙던 자리다.
-            let location = viewModel.state.startLatLon == nil ? await currentLocation.fetch() : nil
+            //
+            // 받아야 할 때도 2초까지만 기다린다 — 여기만 추천 요청 앞에 직렬로 붙어서 사용자가 그
+            // 시간을 그대로 기다린다. 못 받아도 진입 때 받아 둔 위치로 떨어지므로(같은 함수의
+            // `state.currentLocation`) 더 매달릴 이유가 없다. 기본 상한 5초는 그 진입 조회 몫이다.
+            let location = viewModel.state.startLatLon == nil
+                ? await currentLocation.fetch(timeout: 2)
+                : nil
             viewModel.onIntent(.recommendClicked(currentLocation: location))
         }
     }
