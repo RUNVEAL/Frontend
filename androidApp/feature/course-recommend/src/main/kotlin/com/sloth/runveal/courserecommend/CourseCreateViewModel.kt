@@ -151,12 +151,15 @@ class CourseCreateViewModel : MviViewModel<CourseCreateIntent, CourseCreateState
      * `end`는 지도에서 도착지를 직접 고른 경우에만 보낸다 — 안 고르면(기본값 "출발지로 돌아오기")
      * `endLatLon`이 null이라 자동으로 순환(LOOP) 코스가 된다(§3.3.1).
      *
-     * 출발지를 한 번도 안 골랐으면([startLatLon] null) [currentLocation](화면이 미리 받아 둔 현재
-     * 위치)을 쓰고, 그마저도 못 받았으면(권한 없음·위치 서비스 꺼짐 등) [TEMP_START_LOCATION]으로
-     * 떨어진다. */
-    private suspend fun recommendRoutes(currentLocation: LatLon?) {
-        val settings = currentState.toSettings(currentLocation)
-        CourseRecommendResultHolder.publish(recommender.recommend(settings, currentLocation))
+     * 출발지는 **고른 값 → 버튼을 누른 순간 받은 위치([freshLocation]) → 화면에 들어올 때 받아 둔
+     * 위치([CourseCreateState.currentLocation])** 순으로 정한다. 셋 다 없으면(권한 없음·위치 서비스
+     * 꺼짐 등) [TEMP_START_LOCATION]으로 떨어진다 — 예전엔 가운데 단계가 없어서, 버튼을 누른 순간
+     * 측위가 실패하면 진입 때 멀쩡히 받아 둔 위치를 두고 임시 좌표(성수동)로 갔다. */
+    private suspend fun recommendRoutes(freshLocation: LatLon?) {
+        val settings = currentState.toSettings(freshLocation)
+        // `recommend()`의 폴백도 같은 순서로 해결된 값을 받아야 한다 — `settings.startLatLon`이
+        // 이미 그 순서로 정해져 있으니 그대로 넘긴다.
+        CourseRecommendResultHolder.publish(recommender.recommend(settings, settings.startLatLon))
         // 로딩을 보여주려고 기다리지 않는다 — 빠르면 빠른 대로 넘어간다. 예전엔 최소 노출 900ms를
         // 붙잡아 뒀는데(응답이 너무 빨라 Lottie 컴포지션이 뜨기도 전에 화면이 넘어가 로딩이 거의
         // 안 보인다는 이유), 서버가 1초 안에 답하는 지금은 그 900ms가 그대로 체감 지연이 된다 —
@@ -170,14 +173,19 @@ class CourseCreateViewModel : MviViewModel<CourseCreateIntent, CourseCreateState
      *
      * 출발지를 안 골랐으면 이번에 실제로 쓴 현재 위치를 박아 둔다 — 안 그러면 결과 화면에서 조건만
      * 바꿔 다시 받을 때 출발지가 비어 임시 좌표로 떨어진다.
+     *
+     * [freshLocation]은 추천 버튼을 누른 순간 받은 위치다(없을 수 있다).
      */
-    private fun CourseCreateState.toSettings(currentLocation: LatLon?): CourseRecommendSettings = CourseRecommendSettings(
+    private fun CourseCreateState.toSettings(freshLocation: LatLon?): CourseRecommendSettings = CourseRecommendSettings(
         selectedDistance = selectedDistance,
         isCustomDistanceSelected = isCustomDistanceSelected,
         customDistanceIndex = customDistanceIndex,
         avoidVisitedPreferred = avoidVisitedPreferred,
         selectedFilters = selectedFilters,
-        startLatLon = startLatLon ?: currentLocation,
+        // 파라미터 이름이 `currentLocation`이면 상태의 같은 이름 프로퍼티를 가려서(이 함수는
+        // `CourseCreateState`의 확장이다) 폴백 단계가 하나 사라진 걸 눈치채기 어렵다 —
+        // `freshLocation`으로 갈라 두면 세 단계가 그대로 보인다.
+        startLatLon = startLatLon ?: freshLocation ?: currentLocation,
         endLatLon = endLatLon,
     )
 
