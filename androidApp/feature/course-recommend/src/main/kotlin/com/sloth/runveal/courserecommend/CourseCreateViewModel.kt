@@ -13,15 +13,9 @@ import com.sloth.runveal.network.dong.DongApi
 import com.sloth.runveal.network.dong.DongResult
 import com.sloth.runveal.ui.mvi.MviViewModel
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val TAG = "CourseRecommendDebug"
-
-/** TODO: 임시 로딩 — 디자인 적용된 로딩으로 교체되면 이 최소 노출 시간도 다시 검토.
- * 응답이 이것보다 빨리 와도 로딩 모션이 최소 한 번은 눈에 보이게 그만큼은 붙잡아 둔다 — 안 그러면
- * 응답이 너무 빨라 Lottie 컴포지션이 로드되기도 전에 화면이 넘어가 버려서 로딩이 거의 안 보인다. */
-private const val MIN_RECOMMEND_LOADING_MS = 900L
 
 class CourseCreateViewModel : MviViewModel<CourseCreateIntent, CourseCreateState, CourseCreateEffect>(
     initialState = CourseCreateState(),
@@ -161,11 +155,12 @@ class CourseCreateViewModel : MviViewModel<CourseCreateIntent, CourseCreateState
      * 위치)을 쓰고, 그마저도 못 받았으면(권한 없음·위치 서비스 꺼짐 등) [TEMP_START_LOCATION]으로
      * 떨어진다. */
     private suspend fun recommendRoutes(currentLocation: LatLon?) {
-        val startedAtMs = System.currentTimeMillis()
         val settings = currentState.toSettings(currentLocation)
         CourseRecommendResultHolder.publish(recommender.recommend(settings, currentLocation))
-        val elapsedMs = System.currentTimeMillis() - startedAtMs
-        if (elapsedMs < MIN_RECOMMEND_LOADING_MS) delay(MIN_RECOMMEND_LOADING_MS - elapsedMs)
+        // 로딩을 보여주려고 기다리지 않는다 — 빠르면 빠른 대로 넘어간다. 예전엔 최소 노출 900ms를
+        // 붙잡아 뒀는데(응답이 너무 빨라 Lottie 컴포지션이 뜨기도 전에 화면이 넘어가 로딩이 거의
+        // 안 보인다는 이유), 서버가 1초 안에 답하는 지금은 그 900ms가 그대로 체감 지연이 된다 —
+        // 로딩이 덜 보이는 쪽을 택한다(2026-12-12 사용자 지시).
         sendEffect(CourseCreateEffect.NavigateToResult)
     }
 
