@@ -7,10 +7,6 @@ final class CourseCreateViewModel: MviViewModel<CourseCreateIntent, CourseCreate
     /// TEMP — 출발지를 아직 안 골랐고 현재 위치도 못 받았을 때 쓰는 최후 기본 좌표(성수동 인근).
     private static let tempStartLocation = LatLon(lat: 37.5445, lon: 127.0557)
 
-    /// TODO: 임시 로딩 — 디자인 적용된 로딩으로 교체되면 이 최소 노출 시간도 다시 검토.
-    /// 응답이 이것보다 빨리 와도 로딩 모션이 최소 한 번은 눈에 보이게 그만큼은 붙잡아 둔다.
-    private static let minimumLoadingDuration: Duration = .milliseconds(900)
-
     /// 진행 중인 행정동 조회 — 지도를 연달아 탭하면 앞선 요청을 버린다.
     private var placeNameTask: Task<Void, Never>?
 
@@ -146,7 +142,6 @@ final class CourseCreateViewModel: MviViewModel<CourseCreateIntent, CourseCreate
     /// 출발지를 한 번도 안 골랐으면 화면이 미리 받아 둔 [currentLocation]을 쓰고, 그마저도 못 받았으면
     /// (권한 없음·위치 서비스 꺼짐 등) 임시 기본 좌표로 떨어진다.
     private func recommendRoutes(currentLocation: LatLon?) async {
-        let startedAt = Date()
         // 출발지를 안 골랐으면 이번에 실제로 쓴 현재 위치를 박아 둔다 — 안 그러면 결과 화면에서
         // 조건만 바꿔 다시 받을 때 출발지가 비어 임시 좌표로 떨어진다(Android와 같은 이유).
         let settings = CourseRecommendSettings(
@@ -183,11 +178,8 @@ final class CourseCreateViewModel: MviViewModel<CourseCreateIntent, CourseCreate
             )
         }
 
-        let elapsed = Date().timeIntervalSince(startedAt)
-        let minimum = 0.9
-        if elapsed < minimum {
-            try? await Task.sleep(for: .seconds(minimum - elapsed))
-        }
+        // 추천이 끝나면 곧바로 결과 화면으로 간다. 예전엔 응답이 빨라도 로딩 모션이 한 번은 보이게
+        // 900ms를 붙잡아 뒀는데, 로딩을 보여주려고 기다리지 않기로 했다(2026-12-12 사용자 지시).
         sendEffect(.navigateToResult)
     }
 }
