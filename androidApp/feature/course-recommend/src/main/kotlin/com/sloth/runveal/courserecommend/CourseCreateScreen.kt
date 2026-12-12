@@ -181,7 +181,13 @@ fun CourseCreateScreen(
                 onRecommendClick = {
                     isRecommending = true
                     coroutineScope.launch {
-                        viewModel.onIntent(CourseCreateIntent.RecommendClicked(context.currentLocationOrNull()))
+                        // 출발지를 직접 골랐으면 측위를 아예 하지 않는다 — 그 값은 어차피 안 쓰인다.
+                        // `toSettings()`는 `startLatLon ?: 현재 위치`고 `recommend()`의 폴백도
+                        // `settings.startLatLon`이 null일 때만 본다. 그런데도 새 GPS fix가 끝날
+                        // 때까지 인텐트가 안 나가서, 실내·지하면 쓰지도 않는 측위를 몇 초씩
+                        // 기다렸다 API 요청이 시작됐다.
+                        val freshLocation = if (state.startLatLon != null) null else context.currentLocationOrNull()
+                        viewModel.onIntent(CourseCreateIntent.RecommendClicked(freshLocation))
                     }
                 },
                 selectedFilterCount = state.selectedFilters.size,
