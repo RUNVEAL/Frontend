@@ -166,7 +166,10 @@ struct CourseCreateScreen: View {
     private func recommend() {
         isRecommending = true
         Task {
-            let location = await currentLocation.fetch()
+            // 출발지를 직접 골랐으면 측위를 건너뛴다 — 그 fix는 어차피 안 쓰인다
+            // (`CourseCreateViewModel.recommendRoutes`가 `state.startLatLon`을 먼저 본다).
+            // 쓰지도 않을 값 때문에 추천 요청 앞에 상한만큼의 대기가 직렬로 붙던 자리다.
+            let location = viewModel.state.startLatLon == nil ? await currentLocation.fetch() : nil
             viewModel.onIntent(.recommendClicked(currentLocation: location))
         }
     }
