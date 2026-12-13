@@ -22,6 +22,27 @@ data class SavedCourseItem(
     val notRunLabel: String,
     /** 이 코스로 달려서 기록이 저장된 적이 있는지 — "다음에 달려볼 코스" 카드가 안 달린 것만 고른다. */
     val hasRun: Boolean,
+    /**
+     * 새 길 길이(m) — "새 길 많은 순" 정렬에 쓰는 **숫자 원본**. [newRoadLabel]과 같은 수다.
+     *
+     * `course.new_road_m` 컬럼을 정렬 키로 쓰지 않는다 — 추천 코스를 저장한 경우만 채워지고 러닝
+     * 기록을 승격한 코스는 NULL이라, 그걸로 줄을 세우면 승격 코스가 전부 "새 길 0"으로 뒤에
+     * 몰린다. 이 값은 분류기가 매번 계산해서 **모든 코스에 있고**, 라벨과 썸네일의 금색 구간과
+     * 같은 근거다.
+     */
+    val newRoadMeters: Double,
+    /**
+     * 마지막으로 달린 시각 — **"자주 달린 순" 정렬의 임시 키**. 아직 안 달렸으면 0이다.
+     *
+     * 달린 **횟수**를 세는 칸이 아직 DB에 없다. `track`에 `course_id`가 없고 `course`에는 이
+     * 컬럼뿐이라, 지금은 "가장 최근에 달린 코스가 위"로 대신 세운다. `course.run_count`를 더하는
+     * 마이그레이션은 공용 코드라 Android가 올리므로, 그 값이 `dev`를 거쳐 들어오면 **여기 대신
+     * `runCount`를 담고 정렬도 그 내림차순으로 바꿀 자리**다.
+     *
+     * 널 대신 0을 쓰는 이유: `Long?`은 Swift에서 `KotlinLong?`으로 건너와 비교마다 풀어 써야 한다.
+     * "안 달림"은 [hasRun]이 이미 말해 준다.
+     */
+    val lastRunAtEpochMs: Long,
     val path: List<LatLon>,
     /** 순환 코스면 출발·도착이 같은 자리 — 기록 화면이 도착 핀을 생략하는 데 쓴다. */
     val isLoop: Boolean,
@@ -79,6 +100,8 @@ object IosCourseList {
         val items = RunvealDatabaseProvider.database.courseQueries.selectAllCourses().executeAsList().map { row ->
             val path = decodeCoordinates(row.coordinates)
             val runs = classifier.classifyPaths(listOf(path))
+            // 길이 합은 구간마다 거리를 다시 더하는 계산이라 한 번만 구해서 라벨·정렬 키에 같이 쓴다.
+            val newRoadMeters = runs.newRoadMeters
             SavedCourseItem(
                 id = row.id,
                 // 카드·목록 모두 한 줄짜리 자리라 길면 뒤를 줄인다(시안: 최대 10글자).
@@ -100,12 +123,14 @@ object IosCourseList {
                 // **0으로 보일 값이면 줄을 뺀다** — "새 길 0.0km"는 정보가 아니다(기록 목록·Android도
                 // 같다). 기준을 "0m"이 아니라 **"표시했을 때 0"**으로 둬서, 표시 자릿수(소수 1자리)
                 // 때문에 0.0으로 보이는 50m 미만도 같이 걸러진다. 자릿수가 바뀌어도 따라간다.
-                newRoadLabel = formatKilometers(runs.newRoadMeters, 1)
+                newRoadLabel = formatKilometers(newRoadMeters, 1)
                     .takeIf { it != formatKilometers(0.0, 1) }
                     ?.let { "새 길 ${it}km" }
                     ?: "",
                 notRunLabel = if (row.last_run_at_epoch_ms == null) "아직 안 달림" else "",
                 hasRun = row.last_run_at_epoch_ms != null,
+                newRoadMeters = newRoadMeters,
+                lastRunAtEpochMs = row.last_run_at_epoch_ms ?: 0L,
                 path = path,
                 isLoop = row.route_type == "LOOP",
                 // 코스 썸네일엔 출발·도착 점을 같이 찍는다 — 순환 코스는 도착이 곧 출발이라
