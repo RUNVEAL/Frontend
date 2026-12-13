@@ -30,8 +30,13 @@ final class RunvealCurrentLocation: NSObject, CLLocationManagerDelegate {
     /// 조회와 추천 버튼 두 곳에서 쓰므로 실제로 걸릴 수 있다 — 다만 추천은 그래도 진입 때 받아 둔
     /// 위치로 떨어져 결과가 달라지지 않는다. 동작은 그대로 두고 사실만 적어 둔다(2026-12-13 발견).
     ///
+    /// 기본값을 `Self.defaultTimeout`으로 쓰면 **컴파일이 안 된다** — 클래스의 `Self`는 공변 타입이라
+    /// 기본 인자 표현식에서 거부된다(`covariant 'Self' type cannot be referenced from a default
+    /// argument expression`). `final`이어도 막히므로 타입 이름을 그대로 적는다. 본문 안에서 쓰는
+    /// `Self.`는 괜찮다 — 기본 인자만 안 된다.
+    ///
     /// - Parameter timeout: 이 시간 안에 못 받으면 nil. 기본값은 [defaultTimeout].
-    func fetch(timeout: TimeInterval = Self.defaultTimeout) async -> LatLon? {
+    func fetch(timeout: TimeInterval = RunvealCurrentLocation.defaultTimeout) async -> LatLon? {
         let status = manager.authorizationStatus
         guard status == .authorizedWhenInUse || status == .authorizedAlways else { return nil }
 
