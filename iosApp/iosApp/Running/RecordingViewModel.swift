@@ -31,36 +31,6 @@ final class RecordingViewModel: MviViewModel<RecordingIntent, RecordingScreenSta
         observeNewRoad()
         observeGpsSignal()
         startTicker()
-        splitCourseGuide(path: initial.selectedCoursePath)
-    }
-
-    /**
-     코스 안내선을 적립 기준으로 쪼개 [RecordingScreenState.courseGuideGeoJson]에 담는다 — 진행 방향
-     화살표를 "처음 가는 길(금색)/이미 달려본 길(회색)"로 가르기 위해서다. 선 색은 안 바뀐다.
-
-     **메인 스레드 밖에서 한 번만 돈다.** `courseGuideWithSplit`이 점마다 도로 구간을 찾아 DB를 타기
-     때문이다(그쪽 주석에 근거가 있다). 러닝 중에 다시 돌리지 않는다 — 달리면서 "방금 지난 구간"이
-     회색으로 바뀌는 것은 이 기능의 축이 아니고(그건 보류 주석의 후보 (가)다), 매번 돌리면 러닝 내내
-     DB를 반복해 탄다.
-
-     못 쪼개도 화면은 멀쩡하다 — 상태가 nil로 남으면 뷰가 안 쪼갠 GeoJSON을 그대로 쓴다.
-     */
-    private func splitCourseGuide(path: [LatLon]?) {
-        guard let path, path.count >= 2 else { return }
-        // 이 클래스가 `@MainActor`라 `Task {}`로는 메인에서 그대로 돈다 — `detached`로 내보내고,
-        // 돌아올 때는 메인 액터 메서드를 `await`해서 자연히 되돌아온다.
-        Task.detached(priority: .userInitiated) { [weak self] in
-            let geoJson = IosRouteGeoJson.shared.courseGuideWithSplit(path: path)
-            await self?.applyCourseGuide(geoJson)
-        }
-    }
-
-    private func applyCourseGuide(_ geoJson: String) {
-        setState { state in
-            var next = state
-            next.courseGuideGeoJson = geoJson
-            return next
-        }
     }
 
     deinit {

@@ -54,18 +54,6 @@ struct RecordingScreenState: UiState {
     /// 저장된 코스로 시작한 경우 그 코스의 id — 기록이 저장될 때 "달림"으로 적는 데 쓴다.
     /// 자유 러닝이나 저장 전 추천 코스는 nil이다.
     var selectedCourseId: String?
-    /**
-     코스 안내선 GeoJSON — **진행 방향 화살표를 2색으로 가르려고 미리 쪼개 둔 것**이다
-     (`IosRouteGeoJson.courseGuideWithSplit`). 선은 흰 점선 한 색 그대로고, 갈리는 건 화살표다.
-
-     **상태에 담는 이유는 스레드다.** 쪼개는 일이 점마다 도로 구간을 찾아 DB를 타서, 뷰의 계산
-     프로퍼티에서 부르면 러닝 내내 매 렌더마다 메인 스레드에서 DB를 타게 된다. 그래서 뷰모델이
-     `Task.detached`로 **한 번** 돌려 여기 담고 뷰는 읽기만 한다.
-
-     nil이면 아직 안 끝난 것 — 그동안 화면은 안 쪼갠 `courseGuide`를 쓴다(전부 "처음 가는 길"로
-     금색 화살표). 안내선이 비어 보이는 순간은 없다.
-     */
-    var courseGuideGeoJson: String?
 }
 
 /// 종료 확인 다이얼로그에 넘길 것 — [willSaveRecord]가 false면 100m/1분을 못 채워 **저장되지 않는**

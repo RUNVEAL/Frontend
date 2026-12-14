@@ -150,7 +150,8 @@ enum RecommendedRouteLayer {
         sourceId: String,
         geoJson: String?,
         colors: RunvealMapColors,
-        showsGlow: Bool = false
+        showsGlow: Bool = false,
+        showsArrows: Bool = false
     ) {
         MapSourceSupport.upsertShapeSource(style: style, sourceId: sourceId, geoJson: geoJson) { source in
             addLineLayer(
@@ -202,7 +203,12 @@ enum RecommendedRouteLayer {
                 selected: true,
                 explored: false
             )
+            // 화살표는 **항상 만든다** — 보일지는 아래에서 정한다(그 이유는
+            // [RouteArrowLayer.apply] 주석에 있다 — 이 클로저는 소스 첫 생성 때만 돌아서
+            // 여기서 걸러 내면 먼저 온 화면의 설정이 굳는다).
+            RouteArrowLayer.apply(style: style, source: source, sourceId: sourceId, colors: colors)
         }
+        RouteArrowLayer.setVisible(style: style, sourceId: sourceId, visible: showsArrows)
     }
 
     /// [explored]가 nil이면 `selected`만 보고 필터한다(회색·글로우처럼 2색을 가르지 않는 레이어).
@@ -246,13 +252,55 @@ enum CourseGuideLayer {
     /// `lineWidth`의 배수 단위 — [대시, 간격]. 일반 점선보다 살짝 긴 대시, 간격은 촘촘하게.
     private static let dashPattern: [Double] = [1.4, 0.5]
 
+    static func apply(style: MLNStyle, sourceId: String, geoJson: String?, colors: RunvealMapColors) {
+        MapSourceSupport.upsertShapeSource(style: style, sourceId: sourceId, geoJson: geoJson) { source in
+            let layerId = "\(sourceId)-line"
+            guard style.layer(withIdentifier: layerId) == nil else { return }
+            let layer = MLNLineStyleLayer(identifier: layerId, source: source)
+            layer.lineCap = NSExpression(forConstantValue: "butt")
+            layer.lineJoin = NSExpression(forConstantValue: "round")
+            layer.lineColor = NSExpression(forConstantValue: colors.courseGuide)
+            layer.lineWidth = NSExpression(forConstantValue: lineWidth)
+            layer.lineDashPattern = NSExpression(forConstantValue: dashPattern)
+
+            // "오늘 달린 길" 바로 위에 그린다 — 효과 실행 순서에 기대지 않고 명시적으로 고정한다.
+            if let visitedLine = style.layer(withIdentifier: RunvealMapConfig.layerVisitedRoadLine) {
+                style.insertLayer(layer, above: visitedLine)
+            } else {
+                style.addLayer(layer)
+            }
+
+            // ⚠ **2026-12-14에 러닝 중 적용도 보류됐다 — 화살표는 추천 코스 화면으로 옮겨갔다**
+            // ([RouteArrowLayer]를 `RecommendedRouteLayer`가 부른다). **안내선 흰 점선은 그대로다.**
+            // 호출 한 줄만 주석 처리해 둔다 — 되살릴 때 여기만 풀면 된다. 어떤 값을 어떻게 정했는지는
+            // [RouteArrowLayer] 머리의 보류 기록에 있다(이미지 등록도 그 `apply`가 같이 한다).
+            //
+            // 되살릴 때 같이 돌려야 하는 것: 안내선 GeoJSON은 피처가 한 줄이라
+            // "새 길/가본 길"을 모른다. 2색으로 찍으려면 `IosLiveRoadClassifier`로 쪼개야 하는데,
+            // 그게 **점마다 DB를 타서** 뷰의 계산 프로퍼티에서 부르면 러닝 내내 메인 스레드가
+            // 묶인다 — 뷰모델이 `Task.detached`로 한 번 돌려 상태에 담아야 한다. 그 배선을
+            // 지금 넣어 두면 화살표도 없으면서 러닝 진입 때 DB만 훑게 돼서 걷어냈다.
+            //
+            // RouteArrowLayer.apply(style: style, source: source, sourceId: sourceId, colors: colors)
+        }
+    }
+}
+
+/**
+ 코스 경로 위에 **진행 방향 화살표를 반복해서** 깔기 위한 심볼 레이어 묶음 — 같은 길을 두 번 지나는
+ 코스에서 "이번엔 어느 쪽"인지가 선만으로는 안 보여서다(2026-12-02 사용자 요청).
+
+ 처음엔 러닝 중 안내선([CourseGuideLayer])에 깔려고 만들었고, 2026-12-14에 **추천 코스
+ 경로로 옮겨갔다.** 그래서 여기 따로 놓는다 — 안내선 쪽에 되살릴 때도 같은 걸 부르면 된다.
+ */
+enum RouteArrowLayer {
     // MARK: - 진행 방향 화살표
 
     /*
-     ⚠ **이 묶음은 2026-12-02에 보류됐다 — 디자인 대기.** 머지하지 않고 브랜치
-     (`ios-feat/course-guide-arrows`)로 두기로 했다(사용자 결정). 시안이 나오면 거기 맞춰 다시
-     하는데, **밖에서 알아낸 것을 다시 알아내지 않도록** 아래를 남긴다. Android도 같이 보류다
-     (`and-feat/course-guide-arrows`).
+     이 묶음은 2026-12-02에 한 번 **보류**됐다가(디자인 대기) 2026-12-14에 **추천 결과 화면에만**
+     올라갔다. 러닝 중 안내선 적용은 그때 같이 보류됐고([CourseGuideLayer]에 호출을 주석으로 남겨 두었다),
+     코스 상세·튜토리얼은 사용자 답 대기다(`RunvealMap`의 `showsArrows`). **밖에서 알아낸 것을 다시
+     알아내지 않도록** 아래를 남긴다.
 
      **무엇을 풀려던 것인가** — 추천 코스로 달릴 때 **겹치는 구간에서 "지금 어느 쪽으로 가는
      차례인지"** 를 읽을 수 없다. 안내는 흰 점선 한 겹이 전부이고 턴바이턴이 없다. 같은 길을 두 번
@@ -271,6 +319,19 @@ enum CourseGuideLayer {
       - **(가) 아직 안 지난 구간에만 화살표를 깐다** — 코스 진행도를 아는 쪽에서 안내선 GeoJSON을
         그만큼 잘라 넘기면 된다(유력).
       - **(나) 아이콘을 선 옆으로 밀어** 두 겹을 분리한다(`iconOffset` 계열).
+
+     ⚠ **코너에서 어긋난다 — 에셋 기울기는 무죄다(2026-12-14 Android 스크린샷 픽셀 실측).**
+     금색 덩어리의 축과 주변 흰 점선 방향의 차이:
+     ```
+      직선 구간 5개   +0.6 / +3.2 / +1.9 / -3.3 / +1.7도
+      꺾이는 지점     +35.5도
+      출발점 근처     +13.2도
+     ```
+     직선에서 이미 ±3.3도 안이라 **회전 보정을 넣지 않는다.** 어긋나 보이는 건 `symbolPlacement`가
+     `.line`일 때 MapLibre가 **꺾이는 자리에서 두 세그먼트 평균 각도로** 눈히는 동작이다. 고치려면
+     `.point`로 바꾸고 지점마다 `bearing`을 미리 계산해 넣어야 하는데, 대가로 **간격이 화면 픽셀이
+     아니라 월드 좌표 기준이 된다**(줌에 따라 춘다). 추천 결과 화면에서 실제로 거슬리는지
+     사용자가 보고 정한다 — **그전에 구현하지 마라.**
 
      ⚠ **미검증**: `NSValue(mlnSymbolPlacement:)` 이름을 **헤더 없이 추론**했고 이 묶음은 **CI를 한
      번도 거치지 않았다.** 다시 집으면 그 한 줄부터 확인할 것 — 이 저장소에 MapLibre 열거형
@@ -311,56 +372,51 @@ enum CourseGuideLayer {
      */
     private static let arrowSpacing: Double = 56
 
-    static func apply(style: MLNStyle, sourceId: String, geoJson: String?, colors: RunvealMapColors) {
-        MapSourceSupport.upsertShapeSource(style: style, sourceId: sourceId, geoJson: geoJson) { source in
-            let layerId = "\(sourceId)-line"
-            guard style.layer(withIdentifier: layerId) == nil else { return }
-            let layer = MLNLineStyleLayer(identifier: layerId, source: source)
-            layer.lineCap = NSExpression(forConstantValue: "butt")
-            layer.lineJoin = NSExpression(forConstantValue: "round")
-            layer.lineColor = NSExpression(forConstantValue: colors.courseGuide)
-            layer.lineWidth = NSExpression(forConstantValue: lineWidth)
-            layer.lineDashPattern = NSExpression(forConstantValue: dashPattern)
 
-            // "오늘 달린 길" 바로 위에 그린다 — 효과 실행 순서에 기대지 않고 명시적으로 고정한다.
-            if let visitedLine = style.layer(withIdentifier: RunvealMapConfig.layerVisitedRoadLine) {
-                style.insertLayer(layer, above: visitedLine)
-            } else {
-                style.addLayer(layer)
-            }
+    /**
+     두 색판 레이어를 **둘 다 만든다** — 보일지는 [setVisible]이 정한다.
 
-            // 화살표 이미지는 심볼 레이어보다 **먼저** 올라가야 한다(레이어가 이름으로 집는다).
-            // 여기서 굽는 건 소스를 만들 때 한 번이다 — `apply`는 지도가 갱신될 때마다 불리므로
-            // 거기서 구우면 러닝 중에 매 프레임 래스터를 다시 만든다.
-            style.setImage(arrowImage(color: colors.courseGuideArrowNew), forName: arrowImageNameNew)
-            style.setImage(
-                arrowImage(color: colors.courseGuideArrowExplored),
-                forName: arrowImageNameExplored
-            )
-            // **"이미 달려본" 쪽을 먼저 깔고 "처음 가는" 쪽을 그 위에** 올린다 — 겹치는 자리에서
-            // 금색이 보이는 쪽이 맞다(2색 선도 같은 순서다). 두 번째를 다시 `above: layer`로 넣으면
-            // 선 바로 위, 즉 첫 레이어 **아래**로 들어가므로 첫 레이어를 받아서 그 위에 쌓는다.
-            let exploredArrows = addArrowLayer(
-                style: style,
-                source: source,
-                layerId: "\(sourceId)-arrow-explored",
-                imageName: arrowImageNameExplored,
-                explored: true,
-                above: layer
-            )
-            addArrowLayer(
-                style: style,
-                source: source,
-                layerId: "\(sourceId)-arrow-new",
-                imageName: arrowImageNameNew,
-                explored: false,
-                above: exploredArrows ?? layer
-            )
+     **만들 때 가시성을 굳히지 않는 게 중요하다.** 레이어는 소스가 **처음 생길 때만** 만들어지고
+     (`MapSourceSupport.upsertShapeSource`의 `onCreate`), 그 뒤 같은 소스로 다시 `apply`가 와도
+     클로저가 안 돈다. 만들 때 `if showsArrows`로 걸러 버리면 **먼저 온 화면의 설정이 굳어서**
+     나중 화면이 켜도 레이어가 없다. 그래서 항상 만들고 가시성만 매번 다시 정한다
+     (Android도 글로우를 같은 이유로 그렇게 다룬다).
+     */
+    static func apply(style: MLNStyle, source: MLNShapeSource, sourceId: String, colors: RunvealMapColors) {
+        style.setImage(arrowImage(color: colors.routeArrowNew), forName: arrowImageNameNew)
+        style.setImage(arrowImage(color: colors.routeArrowExplored), forName: arrowImageNameExplored)
+        // **"가본 길"을 먼저, "새 길"을 위에** — 겹치는 자리에서 금색이 보이는 쪽이 맞다
+        // (2색 선도 같은 순서다). `addLayer`는 맨 위에 쌓으므로 부르는 순서가 곷 쌓는 순서다.
+        addArrowLayer(
+            style: style,
+            source: source,
+            layerId: layerId(sourceId, explored: true),
+            imageName: arrowImageNameExplored,
+            explored: true
+        )
+        addArrowLayer(
+            style: style,
+            source: source,
+            layerId: layerId(sourceId, explored: false),
+            imageName: arrowImageNameNew,
+            explored: false
+        )
+    }
+
+    /// 화살표를 보일지 — **매 `apply`마다 다시 정한다**(위 이유). 레이어가 아직 없으면 아무것도 안 한다.
+    static func setVisible(style: MLNStyle, sourceId: String, visible: Bool) {
+        for explored in [true, false] {
+            style.layer(withIdentifier: layerId(sourceId, explored: explored))?.isVisible = visible
         }
     }
 
+    private static func layerId(_ sourceId: String, explored: Bool) -> String {
+        "\(sourceId)-arrow-\(explored ? "explored" : "new")"
+    }
+
+
     /**
-     안내선 위에 **진행 방향 화살표를 반복해서** 깐다 — 겹치는 구간에서 "이번엔 어느 쪽"인지가
+     경로 위에 **진행 방향 화살표를 반복해서** 깐다 — 겹치는 구간에서 "이번엔 어느 쪽"인지가
      선만으로는 안 보여서다(2026-12-02 사용자 요청).
 
      **방향은 좌표 순서에서 나온다.** `symbolPlacement = .line`이면 MapLibre가 선을 따라 심볼을
@@ -392,16 +448,14 @@ enum CourseGuideLayer {
      `iconAllowsOverlap`을 켜 둔다 — **겹치는 구간에서 두 방향 화살표가 다 보여야** 하는 게 이
      기능의 목적이다. 지저분해 보이면 그때 끈다(그 판정도 Android 실기에 올라가 있다).
      */
-    @discardableResult
     private static func addArrowLayer(
         style: MLNStyle,
         source: MLNShapeSource,
         layerId: String,
         imageName: String,
-        explored: Bool,
-        above belowLayer: MLNStyleLayer
-    ) -> MLNStyleLayer? {
-        guard style.layer(withIdentifier: layerId) == nil else { return nil }
+        explored: Bool
+    ) {
+        guard style.layer(withIdentifier: layerId) == nil else { return }
         let layer = MLNSymbolStyleLayer(identifier: layerId, source: source)
         layer.iconImageName = NSExpression(forConstantValue: imageName)
         layer.symbolPlacement = NSExpression(forConstantValue: NSValue(mlnSymbolPlacement: .line))
@@ -424,9 +478,12 @@ enum CourseGuideLayer {
         // (`mlnSymbolPlacement`·`predicate`·`iconImageName`) 들고 있고 전부 CI 미검증이라,
         // 거기에 네 번째를 더 얹지 않기로 한 것이다. 차이가 눈에 보이는 건 금색과 회색이 정확히
         // 같은 픽셀에 놓이는 경계 한 점뿐이다.
-        layer.predicate = NSPredicate(format: "explored == %@", NSNumber(value: explored))
-        style.insertLayer(layer, above: belowLayer)
-        return layer
+        layer.predicate = NSPredicate(
+            format: "selected == %@ AND explored == %@",
+            NSNumber(value: true),
+            NSNumber(value: explored)
+        )
+        style.addLayer(layer)
     }
 
     /**
