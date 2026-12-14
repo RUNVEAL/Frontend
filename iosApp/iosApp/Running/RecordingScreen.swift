@@ -172,7 +172,12 @@ struct RecordingScreen: View {
     /// 무관하게 추천 코스 **전체**를 그대로 유지한다 — MVP 1차에서는 현위치에 따라 코스를 바꾸지 않는다.
     private var courseGuideLayers: [String: String] {
         guard let path = viewModel.state.selectedCoursePath, path.count >= 2 else { return [:] }
-        return [RunvealMapConfig.sourceRecordingCourseGuide: IosRouteGeoJson.shared.courseGuide(path: path)]
+        // 화살표 2색용으로 쪼개 둔 게 있으면 그걸 쓴다 — 쪼개는 일은 DB를 타서 뷰모델이 메인 스레드
+        // 밖에서 한 번 돌려 둔다(`RecordingScreenState.courseGuideGeoJson`). 아직이면 안 쪼갠 쪽으로
+        // 그린다(전부 "처음 가는 길"). **여기서 직접 쪼개지 마라** — 이 프로퍼티는 매 렌더마다 돈다.
+        let geoJson = viewModel.state.courseGuideGeoJson
+            ?? IosRouteGeoJson.shared.courseGuide(path: path)
+        return [RunvealMapConfig.sourceRecordingCourseGuide: geoJson]
     }
 
     /// 출발·도착 핀 — 코스 상세/추천 결과 화면과 같은 규칙으로, 순환 코스는 도착이 곧 출발이라

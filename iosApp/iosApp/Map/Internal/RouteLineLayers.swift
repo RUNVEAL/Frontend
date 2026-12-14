@@ -258,8 +258,12 @@ enum CourseGuideLayer {
      차례인지"** 를 읽을 수 없다. 안내는 흰 점선 한 겹이 전부이고 턴바이턴이 없다. 같은 길을 두 번
      지나는 코스에서 선만 보고는 방향을 모른다.
 
-     **확정값과 근거**는 아래 각 상수 주석에 있다(14pt / 56 / 획 2.5 — 전부 Android 실기 판정값).
+     **확정값과 근거**는 아래 각 상수 주석에 있다(14pt / 간격 56 — Android 실기 판정값).
      배치는 [addArrowLayer], 이미지는 [arrowImage]에 근거까지 적어 뒀다.
+
+     2026-12-14에 아이콘이 **`direction_arrow.svg`(속이 찬 다트)로 바뀌었다** — 그때 획 두께 2.5는
+     없어졌다(획이 없는 도형이다). 크기 14는 그대로 뒀다: 묵직해 보일 수 있지만 iOS는 눈으로 확인할
+     수단이 없어 임의로 바꾸지 않는다. Android 실기 판정이 나오면 양쪽 같이 바꾼다.
 
      ⚠ **미해결 — 다시 집을 때 여기서 시작할 것.** 두 겹이 **거의 포개지는** 자리에서 →, ←가 번갈아
      찍혀 **오히려 헷갈린다**(2026-12-02 Android 실기). 겹침 허용을 끄면 한쪽만 남아 "어느 쪽
@@ -273,8 +277,26 @@ enum CourseGuideLayer {
      프로퍼티를 쓴 선례가 아직 0건이다.
      */
 
-    /// 진행 방향 화살표로 올려 둘 이미지 이름 — 스타일에 한 번 등록하고 심볼 레이어가 이름으로 집는다.
-    private static let arrowImageName = "runveal-course-guide-arrow"
+    /// 진행 방향 화살표 이미지 이름 — **색마다 하나씩** 올린다. 심볼 레이어는 등록된 이미지를
+    /// **이름으로만** 집을 수 있어서, 2색을 내려면 이미지도 둘이어야 한다.
+    private static let arrowImageNameNew = "runveal-course-guide-arrow-new"
+    /// 같은 화살표의 "이미 달려본 구간" 색판. 근거는 [arrowImageNameNew].
+    private static let arrowImageNameExplored = "runveal-course-guide-arrow-explored"
+
+    /**
+     화살표 도형 — `design/icons/direction_arrow.svg`의 경로다. 속이 **찬** 네 점짜리 다트이고
+     (예전 `chevron`은 획이었다) 오른쪽을 가리켜 회전 보정이 필요 없다.
+
+     ⚠ **viewBox가 24가 아니라 6이다.** 그래서 이 아이콘은 `design/icons` 파이프라인에 넣지 않고
+     경로를 여기 적어 둔다 — 생성기(`gradle/runveal-icons-swift.gradle.kts`)는 viewBox를 **읽지
+     않고** 소비하는 쪽이 전역 상수 `RunvealIconSpec.viewBox`(24)를 쓴다. 6짜리를 그 폴더에 넣으면
+     `RunvealIcon`으로 그릴 때 1/4 크기로 구석에 박힌다. 넣지 마라.
+     */
+    private static let arrowPathData =
+        "M0.152606 5.82849L1.5378e-05 -0.000809968L5.21514 2.60812L2.03207 3.19365L0.152606 5.82849Z"
+
+    /// [arrowPathData]의 좌표계 한 변 — 이 아이콘만 6이다(위 ⚠ 참고).
+    private static let arrowViewBox: CGFloat = 6
 
     /// 화살표 한 변(pt) — Android 실기 판정값 14dp와 같다(2026-12-02 `490985c`).
     private static let arrowSize: CGFloat = 14
@@ -286,15 +308,6 @@ enum CourseGuideLayer {
      점선 대시와 뒤섞여 지저분하고, 두 배로 띄우면 짧은 구간에 화살표가 하나도 안 걸린다.
      */
     private static let arrowSpacing: Double = 56
-
-    /**
-     화살표 획 두께 — **viewBox(24) 기준 2.5**다. `chevron` 아이콘의 원래 값 1.5를 쓰지 않는다.
-
-     시안의 1.5는 아이콘을 24로 볼 때의 값이라, 14로 줄이면 실제 획이 `1.5 x 14/24 ≈ 0.9pt`가 되어
-     **실처럼 얇아진다.** Android가 실기에서 2.5로 올려 정했고(2026-12-02) 같은 값을 쓴다 — 14에서
-     약 1.5pt가 된다.
-     */
-    private static let arrowStrokeWidth: CGFloat = 2.5
 
     static func apply(style: MLNStyle, sourceId: String, geoJson: String?, colors: RunvealMapColors) {
         MapSourceSupport.upsertShapeSource(style: style, sourceId: sourceId, geoJson: geoJson) { source in
@@ -317,8 +330,30 @@ enum CourseGuideLayer {
             // 화살표 이미지는 심볼 레이어보다 **먼저** 올라가야 한다(레이어가 이름으로 집는다).
             // 여기서 굽는 건 소스를 만들 때 한 번이다 — `apply`는 지도가 갱신될 때마다 불리므로
             // 거기서 구우면 러닝 중에 매 프레임 래스터를 다시 만든다.
-            style.setImage(arrowImage(color: colors.courseGuide), forName: arrowImageName)
-            addArrowLayer(style: style, source: source, sourceId: sourceId, above: layer)
+            style.setImage(arrowImage(color: colors.courseGuideArrowNew), forName: arrowImageNameNew)
+            style.setImage(
+                arrowImage(color: colors.courseGuideArrowExplored),
+                forName: arrowImageNameExplored
+            )
+            // **"이미 달려본" 쪽을 먼저 깔고 "처음 가는" 쪽을 그 위에** 올린다 — 겹치는 자리에서
+            // 금색이 보이는 쪽이 맞다(2색 선도 같은 순서다). 두 번째를 다시 `above: layer`로 넣으면
+            // 선 바로 위, 즉 첫 레이어 **아래**로 들어가므로 첫 레이어를 받아서 그 위에 쌓는다.
+            let exploredArrows = addArrowLayer(
+                style: style,
+                source: source,
+                layerId: "\(sourceId)-arrow-explored",
+                imageName: arrowImageNameExplored,
+                explored: true,
+                above: layer
+            )
+            addArrowLayer(
+                style: style,
+                source: source,
+                layerId: "\(sourceId)-arrow-new",
+                imageName: arrowImageNameNew,
+                explored: false,
+                above: exploredArrows ?? layer
+            )
         }
     }
 
@@ -348,41 +383,53 @@ enum CourseGuideLayer {
 
      `symbolSpacing`은 양쪽 다 보정이 없다 — 스타일 스펙의 길이 단위가 이미 밀도 독립이다.
 
-     아이콘은 공용 `chevron`(`design/icons/chevron.svg`)이고 **오른쪽을 가리킨다**
-     (`M9 4.5L16.5 12L9 19.5`) — 진행 방향이 화면에서 오른쪽일 때 그대로 맞는 모양이라 회전 보정이
-     없다.
+     아이콘은 `design/icons/direction_arrow.svg`의 다트이고 **오른쪽을 가리킨다** — 좌표를 보면
+     왼쪽 위(0, 0)·왼쪽 아래(0.15, 5.83)에서 오른쪽 끝(5.22, 2.61)으로 모인다. 진행 방향이 화면에서
+     오른쪽일 때 그대로 맞는 모양이라 회전 보정이 없다(예전 `chevron`도 같은 성질이었다).
 
      `iconAllowsOverlap`을 켜 둔다 — **겹치는 구간에서 두 방향 화살표가 다 보여야** 하는 게 이
      기능의 목적이다. 지저분해 보이면 그때 끈다(그 판정도 Android 실기에 올라가 있다).
      */
+    @discardableResult
     private static func addArrowLayer(
         style: MLNStyle,
         source: MLNShapeSource,
-        sourceId: String,
-        above lineLayer: MLNStyleLayer
-    ) {
-        let layerId = "\(sourceId)-arrow"
-        guard style.layer(withIdentifier: layerId) == nil else { return }
+        layerId: String,
+        imageName: String,
+        explored: Bool,
+        above belowLayer: MLNStyleLayer
+    ) -> MLNStyleLayer? {
+        guard style.layer(withIdentifier: layerId) == nil else { return nil }
         let layer = MLNSymbolStyleLayer(identifier: layerId, source: source)
-        layer.iconImageName = NSExpression(forConstantValue: arrowImageName)
+        layer.iconImageName = NSExpression(forConstantValue: imageName)
         layer.symbolPlacement = NSExpression(forConstantValue: NSValue(mlnSymbolPlacement: .line))
         layer.symbolSpacing = NSExpression(forConstantValue: arrowSpacing)
         layer.iconAllowsOverlap = NSExpression(forConstantValue: true)
         // 다른 심볼(장소 이름 등)이 이 자리를 차지했다고 화살표를 빼지 않는다 — Android도 같이 켰다.
         layer.iconIgnoresPlacement = NSExpression(forConstantValue: true)
-        style.insertLayer(layer, above: lineLayer)
+        // 2색을 가르는 자리 — 선 레이어(`RecommendedRouteLayer`)가 쓰는 것과 **같은 속성·같은 idiom**이다.
+        // 피처에 `explored`가 없으면 어느 쪽에도 안 걸려 화살표가 통째로 사라진다 —
+        // 그래서 `IosRouteGeoJson.courseGuide`가 가르지 않을 때도 false를 넣는다.
+        layer.predicate = NSPredicate(format: "explored == %@", NSNumber(value: explored))
+        style.insertLayer(layer, above: belowLayer)
+        return layer
     }
 
     /**
-     `chevron` 아이콘을 [arrowSize] 크기의 이미지로 굽는다 — 심볼 레이어는 이름으로 등록된 이미지만
-     쓸 수 있어서(벡터를 바로 못 넘긴다) 한 번 래스터로 만든다.
+     [arrowPathData]를 [arrowSize] 크기의 [color] 이미지로 굽는다 — 심볼 레이어는 이름으로 등록된
+     이미지만 쓸 수 있어서(벡터를 바로 못 넘긴다) 한 번 래스터로 만든다. **색마다 한 번씩** 부른다.
 
-     **도형을 이미지 가운데로 옮긴다.** chevron은 24 캔버스 안에서 `x 9~16.5`에 치우쳐 있어서, 그대로
-     구우면 심볼 앵커(이미지 중심)가 도형 밖에 잡혀 화살표가 선에서 비켜 앉는다. 경로의 실제
-     외곽(`boundingRect`)을 재서 가운데로 옮긴다 — 아이콘이 바뀌어도 따라간다.
+     **채운다, 긋지 않는다.** `direction_arrow.svg`가 `fill`인 닫힌 다트다(예전 `chevron`은 획이라
+     `strokePath`에 두께를 줬다). 그래서 획 두께 상수가 없어졌다.
 
-     ⚠ `RunvealIcon`을 쓰지 않는다 — 그건 SwiftUI 뷰이고 여기서 필요한 건 `UIImage`다.
-     `RunvealIconSpec.viewBox`(24)를 쓰는 건 `RunvealIcon`과 같다(chevron은 그 값이 맞다).
+     **도형을 이미지 가운데로 옮긴다.** 경로가 좌표계 안에서 한쪽에 치우쳐 있으면 심볼 앵커(이미지
+     중심)가 도형 밖에 잡혀 화살표가 선에서 비켜 앉는다. 실제 외곽(`boundingRect`)을 재서 가운데로
+     옮기므로 아이콘이 바뀌어도 따라간다.
+
+     ⚠ `RunvealIcon`·`RunvealIcons`를 쓰지 않는다 — 전자는 SwiftUI 뷰이고(여기 필요한 건 `UIImage`다),
+     후자는 viewBox 24를 전제한 생성 파이프라인이라 6짜리인 이 아이콘이 못 들어간다
+     ([arrowPathData]의 ⚠). 경로 문자열만 가져와 [RunvealSvgPath]로 푼다 — 그 파서는 이 경로가 쓰는
+     지수 표기(`1.5378e-05`)도 읽는다.
      */
     private static func arrowImage(color: UIColor) -> UIImage {
         let format = UIGraphicsImageRendererFormat.default()
@@ -391,12 +438,9 @@ enum CourseGuideLayer {
         format.scale = UIScreen.main.scale
         let canvas = CGSize(width: arrowSize, height: arrowSize)
         let renderer = UIGraphicsImageRenderer(size: canvas, format: format)
-        guard let spec = RunvealIcons.chevron.layers.first,
-              case .path(let d) = spec.geometry else {
-            return renderer.image { _ in }
-        }
-        let scale = arrowSize / RunvealIconSpec.viewBox
-        let scaled = RunvealSvgPath.path(from: d).applying(CGAffineTransform(scaleX: scale, y: scale))
+        let scale = arrowSize / arrowViewBox
+        let scaled = RunvealSvgPath.path(from: arrowPathData)
+            .applying(CGAffineTransform(scaleX: scale, y: scale))
         let bounds = scaled.boundingRect
         let centered = scaled.applying(
             CGAffineTransform(
@@ -407,11 +451,8 @@ enum CourseGuideLayer {
         return renderer.image { context in
             let cgContext = context.cgContext
             cgContext.addPath(centered.cgPath)
-            cgContext.setStrokeColor(color.cgColor)
-            cgContext.setLineWidth(arrowStrokeWidth * scale)
-            cgContext.setLineJoin(.round)
-            cgContext.setLineCap(.round)
-            cgContext.strokePath()
+            cgContext.setFillColor(color.cgColor)
+            cgContext.fillPath()
         }
     }
 }
