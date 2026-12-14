@@ -35,13 +35,15 @@ struct RunvealStat: View {
     /// num/s를 한 단계 줄인 값 스타일 — 12/14, 자간 -1%. 디자인 가이드의 "축소 폰트"로, 토큰에는
     /// 대응하는 스타일이 없어서(num/s가 가장 작다) 여기서 만든다.
     private static let compactNum = RunvealTextStyle(
-        font: .custom("Geist-Light", size: 12),
+        fontName: "Geist-Light",
+        fontSize: 12,
         lineHeight: 14,
         tracking: -0.12
     )
     /// unit/s를 한 단계 줄인 단위 스타일 — 10/12. `compactNum`과 짝이다.
     private static let compactUnit = RunvealTextStyle(
-        font: .custom("Geist-Light", size: 10),
+        fontName: "Geist-Light",
+        fontSize: 10,
         lineHeight: 12,
         tracking: 0
     )

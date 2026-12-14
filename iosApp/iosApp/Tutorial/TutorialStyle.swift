@@ -1,60 +1,12 @@
 import SwiftUI
 
-/**
- **`Tutorial/` 폴더 공통 규칙과 상수** — 글자 높이 보정, 앱 토큰과 다른 값, 재생 타이밍이
- 여기 모여 있다. 컴포넌트마다 흩뿌리지 않는다.
-
- **`Tutorial/` 폴더 규칙 — 이 폴더의 텍스트는 시안 lineHeight를 국소 보정한다.**
-
- iOS `runvealTextStyle()`은 글꼴과 자간만 적용하고 **토큰의 `lineHeight`를 버린다.** Android는
- `lineHeight` + `lineHeightStyle`까지 주므로, 같은 코드 값이 **양쪽에서 다른 높이**로 보인다.
- 보통은 화면마다 눈대중으로 맞춰 왔지만 튜토리얼은 **첫 실행 화면**이라 그 차이가 가장 먼저
- 눈에 띄고, 전부 새로 만드는 코드라 보정 범위가 이 폴더 안에 머문다. 그래서 여기서는
- **시안 수치 그대로** 나오게 메운다(2026-11-30 결정). Android는 보정하지 않는다 — 원래 맞는다.
-
- ⚠ **디자인시스템이 `runvealTextStyle`에서 lineHeight를 적용하게 되면 이 폴더의 보정을 전부
- 빼야 한다.** 안 빼면 양쪽에서 더해져 튜토리얼 글상자만 커진다. 보정은 `tutorialLineHeight(_:)`
- 한 곳을 지나가므로, 그때 **이 파일을 지우고 호출부를 걷어내면** 끝난다.
-
- ---
- **왜 `lineSpacing`만으로는 모자란가.** Figma의 줄 상자는 남는 높이(= lineHeight − 글꼴 자연
- 줄높이)를 글자 **위아래로 절반씩** 나눠 갖는다. SwiftUI `.lineSpacing`은 줄과 줄 **사이**에만
- 넣어서, 첫 줄 위와 마지막 줄 아래가 비어 있다. 그 절반씩을 여백으로 되돌려야 시안 높이가 된다.
- */
-enum TutorialTextMetrics {
-
-    /// 한 타이포 토큰의 "시안 lineHeight"와 "글꼴 자연 줄높이" 한 쌍.
-    struct LineHeight {
-        /// 토큰에 적힌 값(`RunvealTypography`).
-        let design: CGFloat
-        /**
-         글꼴 파일에서 잰 값 — `(hhea.ascent + |hhea.descent| + lineGap) / unitsPerEm × 글자 크기`.
-
-         **추정이 아니라 실측이다.** 토큰이 SwiftUI `Font`만 들고 있어 코드에서 메트릭을 꺼낼 수
-         없으므로(글꼴 이름·크기가 없다) 여기에 적어 둔다. 토큰의 글꼴이나 크기가 바뀌면 이 값도
-         다시 재야 한다.
-         */
-        let natural: CGFloat
-
-        /// 줄과 줄 사이에 넣을 양.
-        var gap: CGFloat { design - natural }
-        /// 첫 줄 위·마지막 줄 아래에 되돌릴 양.
-        var halfLeading: CGFloat { gap / 2 }
-    }
-
-    /// `heading3` — Pretendard SemiBold 18pt, 자연 21.48 / 시안 24.
-    static let heading3 = LineHeight(design: 24, natural: 21.48)
-    /// `bodyMRegular` — Pretendard Regular 14pt, 자연 16.71 / 시안 20.
-    static let bodyMRegular = LineHeight(design: 20, natural: 16.71)
-}
-
-extension View {
-    /// 시안 lineHeight만큼 줄 높이를 메운다 — `Tutorial/` 안에서만 쓴다(위 규칙 참고).
-    func tutorialLineHeight(_ metrics: TutorialTextMetrics.LineHeight) -> some View {
-        lineSpacing(metrics.gap)
-            .padding(.vertical, metrics.halfLeading)
-    }
-}
+// **`Tutorial/` 폴더 공통 규칙과 상수** — 앱 토큰과 다른 값, 재생 타이밍이 여기 모여 있다.
+// 컴포넌트마다 흩뿌리지 않는다.
+//
+// 글자 높이 보정은 **더 이상 이 폴더의 일이 아니다.** `runvealTextStyle()`이 시안 `lineHeight`
+// 상자를 전역으로 맞추므로(`RunvealTextStyle`), 여기 있던 `TutorialTextMetrics`와
+// `tutorialLineHeight(_:)`를 걷어냈다(2026-12-07) — 남겨 두면 양쪽에서 더해져 튜토리얼
+// 글상자만 커진다.
 
 /**
  하단 "튜토리얼 건너뛰기" 줄을 받치는 띠 — 시안 `Tutorial btn`의 `Rectangle 161123863`
@@ -106,6 +58,47 @@ enum TutorialTransition {
 
     /// 전환 중 무대가 내려가는 바닥 — 스크림(40%)과 같은 밝기다(위 설명 참고).
     static let stageFadeFloor: Double = 0.6
+
+    /**
+     어두운 지점에서 단계를 교체한 뒤 **지도가 따라잡기를 기다리는 시간** — 그 뒤에 밝힌다.
+
+     **왜 필요한가 — 지도만 한 박자 늦다.** UI는 `step`이 바뀐 프레임에 바로 갈리는데, 지도 레이어와
+     동 오버레이는 무대의 `onAppear`/`onDisappear`에서 `RunvealMapState`로 들어가고 그 `@Published`
+     변경은 **다음 갱신**에 가서야 지도에 닿는다. 그래서 밝히기를 바로 시작하면 **방향이 둘인 증상**이
+     생긴다(2026-12-02 양쪽에서 확인):
+     - **옛 것이 남는 쪽** — TU_04 → TU_05에서 홈 UI 위에 러닝 안내선(흰 점선)이 한 프레임.
+     - **새 것이 늦는 쪽** — TU_06 → TU_07에서 상단이 0%로 바뀐 프레임에 **지도 오버레이가 비어** 있다.
+     **기다리기 하나로 양쪽을 다 덮는다.** 기다리는 동안 화면은 바닥 밝기(`stageFadeFloor`)로
+     어두워져 있어서, 그 사이에 옛 것이 사라지고 새 것이 올라오는 것이 눈에 띄지 않는다.
+     한때 "어두운 지점에서 선 소스를 비우기"도 같이 넣었는데 **뺐다**(2026-12-02) — 떠나는 무대의
+     `onDisappear`가 이미 같은 갱신에서 치우므로 **한 갱신 더 일찍 비는 것뿐**이고, 그만큼 "지도가
+     빈" 구간만 넓어진다(Android도 같은 이유로 넣지 않았다).
+
+     ⚠ **프레임을 세는 게 아니라 시간을 기다린다.** 사슬이 `상태 변경 → SwiftUI 갱신 →
+     onAppear/onDisappear → @Published → 다시 갱신 → updateUIView → MapLibre가 소스를 받아 자기
+     렌더 루프에서 그리기`인데, **마지막 칸이 SwiftUI 바깥**이라 "한 프레임 양보"(`Task.yield()`나
+     메인 루프 한 바퀴)로는 보장되지 않는다. 그래서 짧은 시간으로 덮는다.
+
+     **50ms로 맞췄다**(2026-12-02 Android 실측). 근거: 지연 경로가 **재구성 → 효과 → 렌더**로 세
+     박자라 3프레임이고, 전환을 10배로 늘려 본 조건(대기 비중이 1/10로 쪼그라드는, 프레임 대기에
+     가장 불리한 조건)에서도 세 전환이 다 깨끗했다. 전환 한쪽(150ms)에 비해 작아 전체 길이 체감은
+     거의 그대로다.
+
+     ⚠ **모자라면 이렇게 보인다** — 옛 선이 사라지지 않는 게 아니라 **밝아지는 초반에 잠깐 비친다**
+     (Android 주석과 같은 서술). 그때 늘릴 값이 이것이다.
+
+     **왜 프레임을 세지 않고 시간으로 두는가**: `MLNMapView`도 Android MapView처럼 디스플레이
+     링크(vsync)로 그리므로 "3프레임 세기"가 원리상 가능하고, 주사율이 낮은 기기에서는 그쪽이 더
+     안전하다. 그래도 시간으로 둔 이유 셋 —
+     1. iOS에는 **30Hz로 떨어지는 기기가 없다**(ProMotion이 10~120Hz를 오가지만 그건 **멈춰 있을 때**고,
+        전환 중에는 애니메이션이 돌아 60Hz 이상이다). 그러면 50ms는 항상 3프레임 이상이다.
+     2. 대기가 **어두운 구간 안**이라 과하게 기다려도 보이는 비용이 없다(120Hz에서 6프레임이어도
+        사람 눈에는 전환 한 박자다).
+     3. 이 저장소에 `CADisplayLink`를 쓴 선례가 없고 Swift는 CI에서만 컴파일된다 — 프레임 세기를
+        직접 만들면 검증 못 한 코드가 전환 경로에 들어간다.
+     ⚠ 저주사율 기기가 생기거나 이 대기가 모자라는 보고가 오면 **프레임 세기로 바꾸는 게 맞다.**
+     */
+    static let stageSwapSettle: Duration = .milliseconds(50)
 
     /**
      단계가 뜨고 **기본 화면만** 보여 주는 시간 — 딤도 말풍선도 링도 없이 무대 100%다.
@@ -172,8 +165,17 @@ enum TutorialStyle {
 enum TutorialTiming {
     /// 화면이 뜨고 재생을 시작하기까지.
     static let startDelay: Duration = .milliseconds(600)
-    /// 컷 하나가 머무는 시간 — 탐험률(`ExploreRate`) 네 단계용.
-    static let stepInterval: Duration = .milliseconds(800)
+    /**
+     컷 하나가 머무는 시간 — 탐험률(`ExploreRate`, TU_06) 네 단계용. **600ms**다(2026-12-02
+     Android 실기 판정, 800에서 줄임 — 사용자가 "조금 빠르게"를 요청했다).
+
+     근거: 네 단계가 **2.4초**에 끝나고, 0.6초 간격 연속 캡처에서 `4% → 17% → 52%`가 **각각 다른
+     프레임**에 잡혔다 — 숫자가 한 번씩 또렷이 멈췄다 바뀐다. 더 줄이면 읽히기 전에 지나가고,
+     800은 두 번 보는 사람이 기다린다.
+
+     TU_06 전체는 `시작 대기 0.6 + 재생 2.4 + 끝 그림 0.8` = **3.8초**다.
+     */
+    static let stepInterval: Duration = .milliseconds(600)
 
     /**
      러닝(`Running`) 경로가 자라는 연출 — **시안 8컷은 키프레임이지 재생 단위가 아니다.**
@@ -223,6 +225,21 @@ enum TutorialTiming {
      꽂는 이유는 `TutorialRunningStage`에 적어 뒀다.
      */
     static let runPreviewMeters: Double = 500
+
+    /**
+     재생이 끝난 뒤 **끝 그림을 보여 주는 시간** — 그 뒤 자동으로 다음 단계로 간다
+     (`TutorialScreen.finishPlayback`, 2026-12-02 사용자 요청).
+
+     **800ms로 확정됐다**(2026-12-02 Android 실기 판정 — 임시로 쓰던 값과 같은 값이 나왔다).
+     근거도 같다: 단계가 뜬 뒤 **설명이 붙기 전 화면을 먼저 보는 시간**([TutorialTransition.plainStageHold],
+     Android `STAGE_BARE_MILLIS`)과 **같은 성격의 시간**이라 같은 값으로 맞췄다.
+
+     뒤에 전환 300ms가 붙으므로 **실제로 머무는 건 1.1초**다. 실기에서 재생 종료 지점을 찍어 보니
+     TU_04의 다 자란 경로와 말풍선 ②가 그대로 서 있다.
+
+     TU_06은 이 시간이 **네 단계 재생 뒤**에 붙는다 — 전체 `0.6 + 2.4 + 0.8` = 3.8초다([stepInterval]).
+     */
+    static let playbackFinishHold: Duration = .milliseconds(800)
 }
 
 /*

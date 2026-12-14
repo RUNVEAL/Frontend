@@ -1,6 +1,7 @@
 package com.sloth.runveal.tutorial.component
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -52,22 +53,29 @@ fun TutorialStepContent(
         // TU_05 — 러닝을 마치고 돌아온 홈. **아직 길 단위**이고, "동네 단위"로 넘어가 보라고 가리킨다
         // (동 지도가 실제로 나오는 건 다음 단계다). 요약 줄과 세그먼트가 **둘 다** 밝아지고, 링은
         // 세그먼트에만 붙는다. 말풍선은 토글 **아래**에 서고 꼬리가 위를 본다.
-        TutorialStep.HomeDong -> TutorialHomeStage(
-            tagLabel = stringResource(R.string.tutorial_tag_my_dong),
-            dongName = stringResource(R.string.tutorial_dong_name),
-            ratePercent = firstStage.myDongPercent,
-            exploredKm = firstStage.cumulativeKm,
-            totalKm = TutorialExploreRates.TOTAL_KM,
-            toggleIndex = TUTORIAL_TOGGLE_ROAD,
-            onTap = onTap,
-            modifier = modifier,
-            scrim = true,
-            highlightKeys = listOf(TutorialAnchors.SUMMARY, TutorialAnchors.DONG_SEGMENT),
-            ringKey = TutorialAnchors.DONG_SEGMENT,
-            bubbleText = AnnotatedString(stringResource(R.string.tutorial_bubble_dong_toggle, firstStage.myDongPercent)),
-            bubbleKey = TutorialAnchors.DONG_SEGMENT,
-            bubbleTailEdge = TutorialBubbleTailEdge.Top,
-        )
+        TutorialStep.HomeDong -> {
+            // 러닝을 끝내고 돌아온 자리다 — 요약 줄이 `누적 5.2km`인 것과 맞춰, 코스 A를 **다
+            // 달린 것으로** 보고 전체 좌표를 깐다(TU_04가 4초 안에 보여 주려고 앞 500m만 쓴 건
+            // 연출이지 "거기까지만 달렸다"가 아니다).
+            val courses by rememberTutorialCourses()
+            TutorialHomeStage(
+                tagLabel = stringResource(R.string.tutorial_tag_my_dong),
+                dongName = stringResource(R.string.tutorial_dong_name),
+                ratePercent = firstStage.myDongPercent,
+                exploredKm = firstStage.cumulativeKm,
+                totalKm = TutorialExploreRates.TOTAL_KM,
+                toggleIndex = TUTORIAL_TOGGLE_ROAD,
+                onTap = onTap,
+                modifier = modifier,
+                scrim = true,
+                highlightKeys = listOf(TutorialAnchors.SUMMARY, TutorialAnchors.DONG_SEGMENT),
+                ringKey = TutorialAnchors.DONG_SEGMENT,
+                bubbleText = AnnotatedString(stringResource(R.string.tutorial_bubble_dong_toggle, firstStage.myDongPercent)),
+                bubbleKey = TutorialAnchors.DONG_SEGMENT,
+                bubbleTailEdge = TutorialBubbleTailEdge.Top,
+                runPath = courses.firstOrNull()?.points.orEmpty(),
+            )
+        }
 
         // TU_06 — 동네 단위로 넘어와 탐험률이 네 단계에 걸쳐 오른다.
         TutorialStep.ExploreRate -> TutorialExploreRateStage(

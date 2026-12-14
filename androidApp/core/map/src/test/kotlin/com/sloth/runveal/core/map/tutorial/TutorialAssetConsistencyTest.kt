@@ -15,7 +15,8 @@ import org.junit.Test
  * 퍼센트에만 있는 동은 그릴 면이 없어 사라진다. 둘 다 화면에서 바로 안 보이는 종류의 고장이다.
  *
  * 경로(`tutorial_course.geojson`)도 같이 본다 — 코스 세 개가 각각 닫힌 선이어야 하고(출발점으로
- * 돌아온다) 적어 둔 길이와 좌표가 맞아야 한다. 시안은 셋 다 5.2km로 적는다.
+ * 돌아온다) 적어 둔 길이와 좌표가 맞아야 한다. 코스 A는 화면 여러 곳이 글자로 박아 둔 5.1km와
+ * 맞는지도 따로 본다.
  */
 class TutorialAssetConsistencyTest {
 
@@ -41,25 +42,31 @@ class TutorialAssetConsistencyTest {
     }
 
     @Test
-    fun 추천_코스_세_개가_닫힌_5_2km_선이다() {
+    fun 추천_코스_세_개가_닫힌_5km_선이다() {
         val courses = TutorialCourseParser.parse(File(assetsDir, "tutorial_course.geojson").readText())
 
         assertEquals(listOf("A", "B", "C"), courses.map { it.id })
         courses.forEach { course ->
             assertEquals(course.points.first(), course.points.last())
             // 적어 둔 길이와 실제 좌표 길이가 같은지 — 한쪽만 고치면 카드 숫자와 그려지는 선이 어긋난다.
-            assertEquals(course.distanceMeters.toDouble(), course.lengthMeters(), 5.0)
-            // 시안이 셋 다 "5.2km"로 적는다 — 반올림이 그 자리를 벗어나면 카드 문구가 달라진다.
-            assertEquals(5.2, course.distanceMeters / 1000.0, 0.05)
+            // 앱이 쓰는 식으로 잰다([TutorialCourse.lengthMeters], haversine).
+            //
+            // 허용 오차가 20m인 건 **B·C가 평면 근사로 적힌 옛 에셋**이어서다(각각 +8.3m·+15.4m).
+            // A는 도로에 맞춘 GPX를 haversine으로 재 넣어서 0.1m 안에 든다 — B·C를 다시 뽑으면
+            // 이 값을 5m로 조여도 된다.
+            assertEquals(course.distanceMeters.toDouble(), course.lengthMeters, 20.0)
+            // TU_02에서 "5km"로 받은 결과라 셋 다 5km 언저리여야 한다(카드가 소수 첫째 자리까지 적는다).
+            assertTrue("코스 ${course.id}: ${course.distanceMeters}m", course.distanceMeters in 4_950..5_450)
         }
     }
 
-    /** 위도 37.54 근처의 평면 근사 — 5km 선 하나를 재는 데는 충분하다. */
-    private fun TutorialCourse.lengthMeters(): Double {
-        val metersPerLon = Math.cos(Math.toRadians(37.5434)) * 111_320.0
-        return points.zipWithNext { a, b ->
-            Math.hypot((b.lon - a.lon) * metersPerLon, (b.lat - a.lat) * 110_540.0)
-        }.sum()
+    @Test
+    fun 코스_A는_말풍선이_말하는_5_1km다() {
+        val courseA = TutorialCourseParser.parse(File(assetsDir, "tutorial_course.geojson").readText()).first()
+
+        // TU_03 말풍선("새 길로만 된 5.1km 코스예요")·TU_04 패널("남은 거리 5.1km")·공용 누적 거리
+        // (TutorialExploreRates S1)가 전부 이 값을 글자로 박아 두고 있다 — 에셋만 바뀌면 조용히 어긋난다.
+        assertEquals("5.1", "%.1f".format(courseA.distanceMeters / 1000.0))
     }
 
     private fun findRepoRoot(start: File): File {

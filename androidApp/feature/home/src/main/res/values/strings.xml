@@ -14,4 +14,13 @@
     <!-- 요약 카드 꼬리표 — 탐험률이 가장 높은 동(기본 포커스)과 지금 서 있는 동을 구분한다. -->
     <string name="home_summary_tag_my_dong">내 동네</string>
     <string name="home_summary_tag_current_location">현위치</string>
+
+    <!--
+      러닝 중 앱이 강제 종료돼(대개 제조사 절전 기능) 끊긴 기록을 복구해 저장했을 때. 저장 여부를
+      묻지 않고 저장해 두고 사실만 알린다 — 자세한 이유는 HomeScreen의 recoveredRun 주석.
+    -->
+    <string name="home_run_recovered_dialog_title">지난 러닝을 저장했어요</string>
+    <string name="home_run_recovered_dialog_description">앱이 러닝 중에 종료돼서 끊긴 지점까지(%1$s km) 기록에 담았어요. 배터리 절전 설정이 원인일 수 있어요.</string>
+    <string name="home_run_recovered_dialog_settings">설정 열기</string>
+    <string name="home_run_recovered_dialog_close">확인</string>
 </resources>

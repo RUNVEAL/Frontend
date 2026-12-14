@@ -26,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -80,8 +79,14 @@ fun RecordScreen(
 private val HERO_WIDTH = 480.dp
 private val HERO_HEIGHT = 136.dp
 
-/** 앱바와 요약 사이 간격 — spacing 스케일에 13이 없어 시안 값 그대로 쓴다. */
-private val SUMMARY_TOP_GAP = 13.dp
+/**
+ * 앱바와 요약 사이 간격.
+ *
+ * **기준은 앱바 "프레임" 하단이다** — 그 안의 "2026년 11월" 텍스트 상자가 아니다. 시안 D0 가이드의
+ * 첫 경계선 y=164와 `Navigation/Top App Bar/Large`의 하단이 정확히 같은 164라서 확정됐다
+ * (2026-12-02 QA). 앱바가 자기 하단 패딩 12를 따로 갖고 있으므로, 텍스트 상자에서 재면 12+12=24다.
+ */
+private val SUMMARY_TOP_GAP = RunvealTheme.spacing.space12
 
 @Composable
 private fun RecordScreen(
@@ -173,21 +178,29 @@ private fun RecordScreen(
                     .padding(horizontal = RunvealTheme.layout.marginScreen),
             )
 
+            // 화면 가로를 **꽉** 채운다 — 좌우 여백도, 둥근 모서리도 없다(시안). 화면 끝까지 가는
+            // 띠에 모서리가 깎여 있으면 어색해서 둘을 같이 뺐다.
+            //
+            // 비율은 **에셋에서 읽는다** — 숫자를 박아 두면(예전엔 `1816f / 405f`였다) 디자이너가
+            // 에셋을 다시 내보낼 때 조용히 틀어진다. 실제로 1362x304로 교체되면서 그 값이 낡았다.
+            val curvePainter = painterResource(R.drawable.record)
             Image(
-                painter = painterResource(R.drawable.record),
+                painter = curvePainter,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    // 위로는 12dp, 목록과는 24dp를 띄운다(시안).
-                    .padding(
-                        start = RunvealTheme.layout.marginScreen,
-                        end = RunvealTheme.layout.marginScreen,
-                        top = RunvealTheme.spacing.space12,
-                        bottom = RunvealTheme.spacing.space24,
-                    )
-                    .clip(RunvealTheme.shapes.radius16)
-                    .aspectRatio(1816f / 405f),
+                    // 위 12 / 아래 24 — **시안 프레임 기준 그대로 준다**(D0: 요약 프레임 하단 258 →
+                    // 곡선 프레임 상단 270 = 12, 곡선 프레임 하단 320 → `Record_Timeline` 344 = 24).
+                    //
+                    // **전에는 위를 0으로 뒀다.** 옛 에셋(1362x304)이 위쪽 61.5%가 투명이라 그것만으로
+                    // 56dp가 생겼고, 거기에 12를 더하면 여백이 두 번 들어갔기 때문이다. 2026-12-02에
+                    // 에셋이 **1080x150으로 교체되면서 시안 프레임(360x50)과 같아졌다** — 화면 폭을
+                    // 채우면 높이가 정확히 50dp이고 위 투명은 10dp 남짓이라, 이제 프레임 기준 12를
+                    // 그대로 줘도 겹치지 않는다.
+                    .padding(top = RunvealTheme.spacing.space12)
+                    .padding(bottom = RunvealTheme.spacing.space24)
+                    .aspectRatio(curvePainter.intrinsicSize.width / curvePainter.intrinsicSize.height),
             )
 
             if (state.records.isNotEmpty()) {

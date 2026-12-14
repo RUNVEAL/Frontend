@@ -12,6 +12,8 @@ struct CourseRecommendResultScreen: View {
 
     @StateObject private var viewModel = CourseRecommendResultViewModel()
     @State private var dotMarkersOwner = UUID()
+    /// 코스 id → 적립 기준으로 쪼갠 선 GeoJSON([loadSplitRoute]).
+    @State private var splitGeoJsonByRouteId: [String: String] = [:]
     /// 캐러셀 가운데에 와 있는 카드 — 선택 상태는 이 값이 정한다([courseCarousel]).
     @State private var centeredRouteId: String?
     /**
@@ -113,6 +115,8 @@ struct CourseRecommendResultScreen: View {
         .runvealMapDotMarkers(mapState, courseMarkers, owner: dotMarkersOwner)
         // 선택된 코스가 바뀌면 그 코스가 전부 보이게 카메라를 맞춘다.
         .onChange(of: ready?.selectedRouteId) { _, _ in focusSelected() }
+        // 선택이 바뀌면 그 코스를 적립 기준으로 쪼갠다(이미 쪼갠 코스면 캐시가 바로 돌려준다).
+        .task(id: ready?.selectedRouteId) { await loadSplitRoute() }
         .onChange(of: measuredChrome) { _, _ in focusSelected() }
         .onAppear { focusSelected() }
     }
@@ -147,9 +151,18 @@ struct CourseRecommendResultScreen: View {
 
     // MARK: - 지도
 
-    /// 코스가 바뀌거나(새 추천) 카드 선택이 바뀌면 지도에 그릴 선을 다시 만든다.
+    /**
+     코스가 바뀌거나(새 추천) 카드 선택이 바뀌면 지도에 그릴 선을 다시 만든다.
+
+     선택된 코스는 **달려본 구간 흰색 / 처음 가는 구간 금색**이고 나머지는 회색이다(2026-12-02).
+     쪼개는 일은 적립 분류(DB)를 타서 즉시 끝나지 않으므로, 끝나기 전에는 **한 색(금색)** 으로 그려
+     두고 결과가 오면 갈아 끼운다 — 카드를 넘기는 동안 선이 사라지지 않는 쪽이 낫다.
+     */
     private var routeLayers: [String: String] {
         guard let ready, !ready.routes.isEmpty else { return [:] }
+        if let selectedId = ready.selectedRouteId, let split = splitGeoJsonByRouteId[selectedId] {
+            return [RunvealMapConfig.sourceRecommendedRoute: split]
+        }
         let routes = ready.routes.map { route in
             IosRecommendedRoute(
                 id: route.routeId,
@@ -160,6 +173,32 @@ struct CourseRecommendResultScreen: View {
         return [
             RunvealMapConfig.sourceRecommendedRoute: IosRouteGeoJson.shared.recommendedRoutes(routes: routes)
         ]
+    }
+
+    /**
+     선택된 코스를 적립 기준으로 쪼개 둔다 — **코스 id로 캐시**해서 카드를 왕복해도 한 번만 분류한다.
+
+     **메인 스레드 밖에서** 돈다(점마다 도로 구간을 DB에서 찾는다 — `IosCourseList.load`와 같은 조건).
+     캐시는 이 화면이 살아 있는 동안만이다: 화면을 다시 열면 다시 분류하므로, 그 사이 러닝으로 적립이
+     늘었으면 바로 반영된다(오래 들고 있는 캐시는 적립 리비전을 따라가야 해서 더 비싸다).
+     */
+    private func loadSplitRoute() async {
+        guard let ready, let selectedId = ready.selectedRouteId,
+              let selected = ready.selectedRoute, selected.path.count >= 2,
+              splitGeoJsonByRouteId[selectedId] == nil
+        else { return }
+        let path = selected.path
+        let others = ready.routes
+            .filter { $0.routeId != selectedId }
+            .map { IosRecommendedRoute(id: $0.routeId, points: $0.path, selected: false) }
+        let geoJson = await Task.detached(priority: .userInitiated) {
+            IosRouteGeoJson.shared.recommendedRoutesWithSplitSelection(
+                selectedPath: path,
+                otherRoutes: others
+            )
+        }.value
+        guard !Task.isCancelled else { return }
+        splitGeoJsonByRouteId[selectedId] = geoJson
     }
 
     /// 선택된 코스의 출발/도착을 Dot 마커로 띄운다. 순환 코스는 도착이 곧 출발이라 — 같은 자리에

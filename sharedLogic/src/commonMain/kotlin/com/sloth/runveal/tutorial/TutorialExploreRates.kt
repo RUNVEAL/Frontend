@@ -30,8 +30,10 @@ data class TutorialExploreStage(
  *   가장 밝은 덩어리로 보이면서도 1등이 흔들리지 않는다.
  *
  * 누적 거리는 시안에 S1 5.2 / S2 16.0 / S3 33.0 / **S4도 33.0**으로 적혀 있는데, S4는 시안 누락으로
- * 보여 다른 단계와 같은 규칙(`퍼센트 × 전체`)으로 **49.1**을 넣었다. S1만 `5.2 / 94.4 = 5.5%`라 4%와
- * 어긋나는데, 첫 컷이 코스 길이 5.2km를 그대로 쓴 것으로 보여 **시안대로 둔다**.
+ * 보여 다른 단계와 같은 규칙(`퍼센트 × 전체`)으로 **49.1**을 넣었다. S1은 "방금 튜토리얼 코스를
+ * 달렸다"는 뜻이라 **코스 A의 길이를 그대로** 쓴다 — 에셋을 도로에 맞춘 좌표로 바꾸면서 5.2에서
+ * **5.1**이 됐다. `5.1 / 94.4 = 5.4%`라 표시 퍼센트 4%와는 여전히 어긋나는데, 그건 시안이 정한
+ * 숫자라 그대로 둔다.
  */
 object TutorialExploreRates {
 
@@ -68,7 +70,7 @@ object TutorialExploreRates {
 
     /** 시안 네 프레임에서 읽은 값. 성수동은 [MY_DONG_CODE] 몫이라 여기 없다. */
     private val BY_STAGE: List<Map<String, Int>> = listOf(
-        // S1 — 성수동만 4%, 나머지 전부 0. "방금 5.2km 달렸다" 상태다.
+        // S1 — 성수동만 4%, 나머지 전부 0. "방금 5.1km(코스 A) 달렸다" 상태다.
         mapOf(
             "자양동" to 0, "사근동" to 0, "응봉동" to 0, "화양동" to 0, "압구정동" to 0,
             "송정동" to 0, "용답동" to 0, "행당동" to 0, "금호동" to 0, "장안동" to 0,
@@ -97,7 +99,7 @@ object TutorialExploreRates {
     /** 시안 성수동 값 — 상단 숫자이기도 하다. */
     private val MY_DONG_BY_STAGE = listOf(4, 17, 35, 52)
 
-    private val CUMULATIVE_KM_BY_STAGE = listOf(5.2, 16.0, 33.0, 49.1)
+    private val CUMULATIVE_KM_BY_STAGE = listOf(5.1, 16.0, 33.0, 49.1)
 
     /**
      * 아직 아무것도 안 달린 상태 — 25개 동이 전부 0%이고 누적도 0km다.

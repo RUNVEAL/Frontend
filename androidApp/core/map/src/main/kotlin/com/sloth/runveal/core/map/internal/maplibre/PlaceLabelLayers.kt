@@ -10,9 +10,13 @@ import org.maplibre.android.style.layers.PropertyValue
 import org.maplibre.android.style.layers.SymbolLayer
 
 /**
- * 줌 단계별로 **장소 이름**을 띄운다 — 역·공원·산·강, 학교·관공서·마트·큰길, 경기장·명소·유적·하천.
- * 어느 분류를 어느 줌부터 보일지는 공용 데이터([MapConfig.PLACE_LABEL_SPECS])가 정하고, 여기선
- * 그걸 MapLibre 레이어로 옮기기만 한다(iOS는 같은 데이터로 NSPredicate를 만든다).
+ * **장소 이름**을 띄운다 — 역·정류장·주차장, 카페·약국·병원, 공원·경기장, 음식점·은행·학교,
+ * 미술관·종교시설, 그리고 강·산·큰길.
+ *
+ * **줌 구분이 없다** — 어느 분류를 띄울지는 공용 데이터([MapConfig.PLACE_LABEL_SPECS])가 정하고
+ * 거기 `minZoom`이 전부 0이다(2026-12-03 사용자 지시). 여기선 그걸 MapLibre 레이어로 옮기기만
+ * 한다(iOS는 같은 데이터로 NSPredicate를 만든다). **줌 단계를 되살리려면 이 파일이 아니라 그
+ * 공용 데이터를 고친다.**
  *
  * **베이스 스타일(`openfreemap/dark`)에는 이 레이어들이 아예 없다.** 스타일의 심볼 레이어는
  * `water_name`·`highway_name_*`·`place_*`뿐이고, 그중 우리가 숨기는 것 말고 남는 건 호수 이름
@@ -26,6 +30,10 @@ import org.maplibre.android.style.layers.SymbolLayer
  *     배치**되는데 동 라벨은 `-탐험률`(최소 -100), 메인 동 라벨은 -1000이다. sortKey가 레이어를
  *     넘어 비교되면 우리 라벨이 이기고, 레이어 안에서만 비교되면 아무 변화도 없다.
  *
+ * **그리는 순서는 반대다** — 동 채움·테두리·빛 이미지는 [DongOverlayLayer]가 **이 레이어들 아래에**
+ * 끼워 넣어서(`addLayerBelow`) 글자를 덮지 않게 한다. 여기서 올리는 순서를 바꾸면 그쪽 앵커
+ * (`PLACE_LABEL_SPECS.first()`)가 가리키는 레이어가 달라지니 같이 봐야 한다.
+ *
  * `textAllowOverlap`은 켜지 않는다 — 켜면 "겹칠 때 탐험률 높은 동만 남긴다"는 규칙이 깨진다.
  */
 internal object PlaceLabelLayers {
@@ -34,7 +42,8 @@ internal object PlaceLabelLayers {
 
     private const val LABEL_HALO_WIDTH_DP = 1.2f
 
-    /** 스타일 로드 직후 한 번만 부르면 된다 — 줌 범위는 레이어 자체에 박혀 있어 다시 맞출 게 없다. */
+    /** 스타일 로드 직후 한 번만 부르면 된다 — 줌 범위는 레이어 자체에 박혀 있어 다시 맞출 게 없다
+     * (지금은 하한이 전부 0이라 더더욱 다시 맞출 게 없다). */
     fun show(style: Style, colors: MapColors) {
         MapConfig.PLACE_LABEL_SPECS.forEach { spec ->
             if (style.getLayer(spec.layerId) != null) return@forEach
@@ -47,6 +56,7 @@ internal object PlaceLabelLayers {
             PropertyFactory.textField(Expression.get("name")),
             PropertyFactory.textFont(LABEL_FONT),
             PropertyFactory.textSize(spec.textSizeSp.toFloat()),
+            PropertyFactory.textLetterSpacing(MapConfig.MAP_LABEL_LETTER_SPACING_EM.toFloat()),
             PropertyFactory.textColor(colors.poiLabel),
             PropertyFactory.textHaloColor(colors.poiLabelHalo),
             PropertyFactory.textHaloWidth(LABEL_HALO_WIDTH_DP),
@@ -62,6 +72,8 @@ internal object PlaceLabelLayers {
         val layer = SymbolLayer(spec.layerId, MapConfig.SOURCE_BASE_STYLE).withProperties(*props.toTypedArray())
         layer.setSourceLayer(spec.sourceLayer)
         layer.setFilter(classFilter(spec))
+        // 0이면 하한이 없는 것과 같다 — MapLibre의 기본 minzoom이 0이다. 필드를 남겨 둔 건 줌
+        // 단계를 되살릴 때 구조를 다시 만들지 않아도 되게 하기 위해서다.
         layer.minZoom = spec.minZoom.toFloat()
         return layer
     }

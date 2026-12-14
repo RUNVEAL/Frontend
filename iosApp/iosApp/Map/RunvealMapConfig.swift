@@ -42,6 +42,20 @@ enum RunvealMapConfig {
     static var sourceCourseDetailRoute: String { config.SOURCE_COURSE_DETAIL_ROUTE }
     static var sourceRecordingCourseGuide: String { config.SOURCE_RECORDING_COURSE_GUIDE }
 
+    /**
+     튜토리얼 TU_03이 코스 A·B·C를 올리는 소스 — **iOS에만 있다**(공용 `MapConfig`에는 없다).
+
+     추천 결과 화면과 같은 레이어 묶음(`RecommendedRouteLayer`)을 쓰지만 **글로우만 다르다**:
+     추천·상세는 2026-12-02에 글로우를 뺐고 튜토리얼은 **그대로 두라는 사용자 결정**이다. 같은
+     소스 ID에 화면별 설정을 걸면 규칙이 두 군데로 갈라지므로 소스를 갈랐다 — 글로우를 쓰는 소스가
+     어느 것인지는 `RunvealMap.applyLineLayers`의 호출 한 자리에서 읽힌다.
+
+     공용에 올리지 않은 이유: 이 소스를 쓰는 건 iOS 튜토리얼 화면뿐이고, Android는 자기 쪽에서
+     같은 결과를 다른 구조로 낼 수 있다(보이는 결과만 같으면 된다).
+     */
+    static let sourceTutorialRoute = "tutorial-course-route"
+
+
     static var layerVisitedRoadLine: String { config.LAYER_VISITED_ROAD_LINE }
 
     static var sourceDongFill: String { config.SOURCE_DONG_FILL }
@@ -50,6 +64,8 @@ enum RunvealMapConfig {
     static var layerDongFill: String { config.LAYER_DONG_FILL }
     static var layerDongLine: String { config.LAYER_DONG_LINE }
     static var layerDongLabel: String { config.LAYER_DONG_LABEL }
+    /// 메인 동 라벨(현위치 동)만 그리는 레이어 — 일반 라벨 레이어와 **배타 필터**로 갈린다.
+    static var layerDongLabelMain: String { config.LAYER_DONG_LABEL_MAIN }
 
     static var sourceSigunguLine: String { config.SOURCE_SIGUNGU_LINE }
     static var sourceSigunguLabel: String { config.SOURCE_SIGUNGU_LABEL }
@@ -74,6 +90,9 @@ enum RunvealMapConfig {
     static var placeLabelSpecs: [PlaceLabelSpec] { config.PLACE_LABEL_SPECS }
     /// 위 레이어들에 주는 상수 sortKey — 우리 동 라벨(음수)보다 커서 충돌 때 밀린다.
     static var placeLabelSortKey: Double { config.PLACE_LABEL_SORT_KEY }
+    /// 지도 라벨 자간(em) — **장소 이름과 동 라벨이 같이 읽는다.** 양쪽 플랫폼이 각자 숫자를
+    /// 적으면 조용히 갈리는 값이라 공용으로 둔 것이다(상수 KDoc에 네 자리 표가 있다).
+    static var mapLabelLetterSpacingEm: Double { config.MAP_LABEL_LETTER_SPACING_EM }
     static var layerBaseLandusePark: String { config.LAYER_BASE_LANDUSE_PARK }
     static var layerBaseLandcoverWood: String { config.LAYER_BASE_LANDCOVER_WOOD }
     static var layerBaseLandcoverGrass: String { config.LAYER_BASE_LANDCOVER_GRASS }

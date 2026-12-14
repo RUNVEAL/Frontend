@@ -160,7 +160,10 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
             // 숨긴 라벨 대신, 줌인에서만 보이는 역·터미널 이름을 얹는다 — 베이스 스타일에
             // 정의가 없어서 타일 소스(`poi`)로 레이어를 직접 만든다.
             PlaceLabelLayers.show(style: style, colors: colors)
-            mapView.showsUserLocation = true
+            // ⚠ **이걸 켜는 순간 OS 권한 창이 뜬다**(MapLibre가 `CLLocationManager`를 돌린다).
+            // 그래서 쓰는 쪽이 정한다 — 튜토리얼 지도는 끈다(근거는
+            // `RunvealMapState.showsCurrentLocation`). 앱 화면은 기본값 true다.
+            mapView.showsUserLocation = state.showsCurrentLocation
 
             apply(state: state, overlay: currentOverlay)
         }
@@ -350,6 +353,9 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
                 RunvealMapConfig.layerDongFill,
                 RunvealMapConfig.layerDongLine,
                 RunvealMapConfig.layerDongLabel,
+                // 메인 라벨도 같은 임계값을 따라야 한다 — 빠뜨리면 동 경계가 사라진 줌에서
+                // 가운데 큰 라벨만 남는다.
+                RunvealMapConfig.layerDongLabelMain,
             ] {
                 style.layer(withIdentifier: id)?.minimumZoomLevel = zoom
             }
@@ -411,6 +417,14 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
                 sourceId: RunvealMapConfig.sourceCourseDetailRoute,
                 geoJson: layers[RunvealMapConfig.sourceCourseDetailRoute],
                 colors: colors
+            )
+            // 튜토리얼만 글로우를 유지한다 — 그 근거는 `RunvealMapConfig.sourceTutorialRoute`에 있다.
+            RecommendedRouteLayer.apply(
+                style: style,
+                sourceId: RunvealMapConfig.sourceTutorialRoute,
+                geoJson: layers[RunvealMapConfig.sourceTutorialRoute],
+                colors: colors,
+                showsGlow: true
             )
             CourseGuideLayer.apply(
                 style: style,

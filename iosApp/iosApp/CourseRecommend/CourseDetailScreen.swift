@@ -13,6 +13,8 @@ struct CourseDetailScreen: View {
 
     @StateObject private var viewModel = CourseDetailViewModel()
     @State private var dotMarkersOwner = UUID()
+    /// 적립 기준으로 쪼갠 경로 선 — 분류가 끝나면 채워진다([loadSplitRoute]).
+    @State private var splitGeoJson: String?
     /// 손잡이를 끌기 **전** 높이 — 사양의 **530**이고, 작은 기기에서는 최대 높이에서 묶인다.
     /// 레이아웃이 정해지기 전엔 0이다. 두 곳에 쓴다: 손잡이 드래그의 **하한**, 그리고 지도 카메라
     /// 포커싱의 **아래 여백**.
@@ -94,16 +96,45 @@ struct CourseDetailScreen: View {
             contentOffset = min(contentOffset, max(maxOffset, 0))
         }
         .onChange(of: ready?.path.count) { _, _ in focusCourse() }
+        // 경로가 들어온 뒤에 분류한다(로딩 중에는 좌표가 없다).
+        .task(id: ready?.path.count) { await loadSplitRoute() }
     }
 
     // MARK: - 지도
 
+    /**
+     경로 선 — **달려본 구간은 흰색, 처음 가는 구간은 금색**이다(2026-12-02).
+
+     쪼개는 일은 적립 분류(DB)를 타서 즉시 끝나지 않으므로, 끝나기 전에는 **한 색(금색)** 으로
+     그려 두고 결과가 오면 갈아 끼운다 — 빈 지도를 보여 주는 것보다 낫고, "아직 안 달린 코스"는
+     실제로 전부 금색이라 틀린 그림도 아니다.
+     */
     private var routeLayers: [String: String] {
         guard let ready, ready.path.count >= 2 else { return [:] }
+        if let split = splitGeoJson {
+            return [RunvealMapConfig.sourceCourseDetailRoute: split]
+        }
         let route = IosRecommendedRoute(id: source.id, points: ready.path, selected: true)
         return [
             RunvealMapConfig.sourceCourseDetailRoute: IosRouteGeoJson.shared.recommendedRoutes(routes: [route])
         ]
+    }
+
+    /**
+     경로를 적립 기준으로 쪼갠 GeoJSON을 받아 둔다.
+
+     **메인 스레드 밖에서** 돈다 — 점마다 도로 구간을 DB에서 찾는 일이라 화면 경로에서 동기로 돌 자리가
+     아니다(`IosCourseList.load`와 같은 조건). 화면을 다시 열면 다시 분류한다 — 그 사이 러닝을 했으면
+     방금 달린 길이 흰색으로 바뀌어야 하므로, 오래 들고 있는 캐시를 두지 않는 쪽이 맞다.
+     */
+    private func loadSplitRoute() async {
+        guard let ready, ready.path.count >= 2 else { return }
+        let path = ready.path
+        let geoJson = await Task.detached(priority: .userInitiated) {
+            IosRouteGeoJson.shared.recommendedRoutesWithSplitSelection(selectedPath: path, otherRoutes: [])
+        }.value
+        guard !Task.isCancelled else { return }
+        splitGeoJson = geoJson
     }
 
     private var courseMarkers: [MapPin] {

@@ -23,7 +23,7 @@ class SnapshotBoundsTest {
 
     @Test
     fun expandsToMinimumSpanForASinglePoint() {
-        // 제자리 러닝(점 1개) — bbox span이 0이라 패딩만으로는 범위가 안 생긴다. 최소 300m가 적용돼야 한다.
+        // 제자리 러닝(점 1개) — bbox span이 0이라 패딩만으로는 범위가 안 생긴다. 최소 범위가 적용돼야 한다.
         val bounds = listOf(LatLon(37.5665, 126.9780)).snapshotBounds()
 
         val latSpanMeters = (bounds.north - bounds.south) * 111_320.0
@@ -44,7 +44,7 @@ class SnapshotBoundsTest {
 
     @Test
     fun boundsAreNotShrunkWhenRouteAlreadyExceedsMinimumSpan() {
-        // 변이 1도(~111km)인 경로는 이미 최소 범위(300m)를 훌쩍 넘으므로 패딩 적용 후 값 그대로여야 한다.
+        // 변이 1도(~111km)인 경로는 이미 최소 범위를 훌쩍 넘으므로 패딩 적용 후 값 그대로여야 한다.
         val bounds = listOf(LatLon(37.0, 127.0), LatLon(38.0, 128.0)).snapshotBounds()
 
         assertApproxEquals(36.88, bounds.south)

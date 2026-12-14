@@ -46,6 +46,9 @@ enum RunvealBundleAsset {
     static let koreaRegionHierarchy = Name("korea_region_hierarchy", "json")
     /// 공용 로딩 모션 — Android `res/raw/runveal_loading_common.json`.
     static let loadingMotion = Name("runveal_loading_common", "json")
+    /// 스플래시 로고 모션 — Android `res/raw/runveal_splash.json`. 360x220 캔버스 · 60fps ·
+    /// 한 바퀴 2.05초이고, 이미지 에셋 없이 벡터만 쓴다.
+    static let splashMotion = Name("runveal_splash", "json")
 
     struct Name {
         let resource: String

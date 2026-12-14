@@ -30,7 +30,10 @@ fun TutorialFinishCard(title: String, description: String, modifier: Modifier = 
 
     Column(
         modifier = modifier
-            .background(colors.surface.default, shape)
+            // 떠 있는 면이라 `surface/floating-aos`를 쓴다 — GNB·지도 버튼·토글·칩·배너·다이얼로그와
+            // 같은 계열이고, 디자인시스템 다이얼로그(`RunvealDialog`)가 쓰는 색과 같다. 이 카드만
+            // `surface/default`로 남아 있었다(2026-12-02 사용자 지적).
+            .background(colors.surface.floatingAos, shape)
             .border(1.dp, colors.border.default, shape)
             .padding(RunvealTheme.spacing.space16),
     ) {

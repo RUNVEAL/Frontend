@@ -51,7 +51,8 @@ internal object SnapshotStyleBuilder {
     fun build(
         request: SnapshotRequest,
         colors: SnapshotColors,
-        endpointRadiusDp: Float,
+        /** 출발·도착 점의 칠 반지름. dp가 아니다 — 단위는 [CourseSnapshotRendererImpl]의 계산 주석 참고. */
+        endpointRadius: Float,
         /** 동 썸네일에서 쓰는 가공된 스타일 JSON([ZoomedInSnapshotStyle]). null이면 원본 URL로 떨어진다. */
         zoomedInStyleJson: String? = null,
     ): Style.Builder {
@@ -78,11 +79,20 @@ internal object SnapshotStyleBuilder {
         // "이번에 처음 간 길"은 전체 경로를 깔고 그 위에 금색으로 덧그린다 — 경로를 새/옛 구간으로
         // 쪼개서 따로 그리면 이어지는 지점마다 선이 끊겨 보인다.
         request.highlightGeoJson?.let { highlight ->
-            builder
-                .withSource(GeoJsonSource(SnapshotConfig.HIGHLIGHT_SOURCE_ID, highlight))
+            builder.withSource(GeoJsonSource(SnapshotConfig.HIGHLIGHT_SOURCE_ID, highlight))
+            // 번짐은 **러닝 결과 카드에만** 남는다(2026-12-02 사용자 결정) — 내 코스의 큰 카드·목록
+            // 썸네일([SnapshotVariant.THUMBNAIL])에서는 빼 달라고 했다.
+            //
+            // **이 분기 때문에 "러닝 기록과 저장한 코스가 같은 그림"이라는 전제가 깨진다**
+            // ([SnapshotRequest.isTwoToneRoute] KDoc). 선 색은 여전히 같고 번짐만 갈린다 — 되돌릴
+            // 때는 이 조건을 지우면 양쪽이 다시 같아진다.
+            if (request.variant == SnapshotVariant.RESULT_CARD) {
                 // 번짐은 선 **아래**에 깔려야 하므로 먼저 얹는다(넓고 흐린 겹 → 그 절반 겹 → 선).
-                .withLayer(glowLayer(HIGHLIGHT_GLOW_OUTER_LAYER_ID, colors, GLOW_WIDTH_DP, GLOW_BLUR_DP))
-                .withLayer(glowLayer(HIGHLIGHT_GLOW_MID_LAYER_ID, colors, GLOW_WIDTH_DP / 2, GLOW_BLUR_DP / 2))
+                builder
+                    .withLayer(glowLayer(HIGHLIGHT_GLOW_OUTER_LAYER_ID, colors, GLOW_WIDTH_DP, GLOW_BLUR_DP))
+                    .withLayer(glowLayer(HIGHLIGHT_GLOW_MID_LAYER_ID, colors, GLOW_WIDTH_DP / 2, GLOW_BLUR_DP / 2))
+            }
+            builder
                 .withLayer(
                     LineLayer(SnapshotConfig.HIGHLIGHT_LAYER_ID, SnapshotConfig.HIGHLIGHT_SOURCE_ID).withProperties(
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
@@ -105,7 +115,7 @@ internal object SnapshotStyleBuilder {
                     sourceId = SnapshotConfig.END_SOURCE_ID,
                     layerId = SnapshotConfig.END_LAYER_ID,
                     point = point,
-                    radiusDp = endpointRadiusDp,
+                    radius = endpointRadius,
                     color = colors.end,
                     strokeColor = colors.endStroke,
                 )
@@ -115,7 +125,7 @@ internal object SnapshotStyleBuilder {
                     sourceId = SnapshotConfig.START_SOURCE_ID,
                     layerId = SnapshotConfig.START_LAYER_ID,
                     point = point,
-                    radiusDp = endpointRadiusDp,
+                    radius = endpointRadius,
                     color = colors.start,
                     strokeColor = colors.startStroke,
                 )
@@ -221,7 +231,7 @@ internal object SnapshotStyleBuilder {
         sourceId: String,
         layerId: String,
         point: LatLon,
-        radiusDp: Float,
+        radius: Float,
         color: Int,
         strokeColor: Int,
     ): Style.Builder = withSource(
@@ -231,9 +241,9 @@ internal object SnapshotStyleBuilder {
         ),
     ).withLayer(
         CircleLayer(layerId, sourceId).withProperties(
-            PropertyFactory.circleRadius(radiusDp),
+            PropertyFactory.circleRadius(radius),
             PropertyFactory.circleColor(color),
-            PropertyFactory.circleStrokeWidth(radiusDp * START_STROKE_RATIO),
+            PropertyFactory.circleStrokeWidth(radius * START_STROKE_RATIO),
             PropertyFactory.circleStrokeColor(strokeColor),
         ),
     )

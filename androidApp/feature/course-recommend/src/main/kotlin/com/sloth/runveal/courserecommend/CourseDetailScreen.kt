@@ -125,7 +125,17 @@ fun CourseDetailScreen(
         MapLayers(
             MapLayerSpec(
                 MapConfig.SOURCE_COURSE_DETAIL_ROUTE,
-                buildRecommendedRouteGeoJson(listOf(RecommendedRoute(id = source.id, points = readyState.path, selected = true))),
+                buildRecommendedRouteGeoJson(
+                    listOf(
+                        RecommendedRoute(
+                            id = source.id,
+                            points = readyState.path,
+                            selected = true,
+                            exploredPaths = readyState.exploredPaths,
+                            newPaths = readyState.newPaths,
+                        ),
+                    ),
+                ),
             ),
         )
     }

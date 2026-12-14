@@ -8,9 +8,12 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -33,7 +36,11 @@ import com.sloth.runveal.match.ServerRoadMatcher
 import com.sloth.runveal.network.match.MatchPurpose
 import com.sloth.runveal.network.meta.MetaApi
 import com.sloth.runveal.network.meta.MetaHolder
+import com.sloth.runveal.recording.RecordingRecoveryHolder
+import com.sloth.runveal.recording.RecordingSavePolicy
+import com.sloth.runveal.recording.RecordingJournal
 import com.sloth.runveal.recording.RecordingState
+import com.sloth.runveal.recording.RecoveredRunNotice
 import com.sloth.runveal.recording.TrackPoint
 import com.sloth.runveal.recording.TrackRecorder
 import com.sloth.runveal.result.DongRateChange
@@ -70,6 +77,13 @@ private val LIVE_MATCH_INTERVAL_MS = TimeUnit.SECONDS.toMillis(10)
  * 녹화 중엔 [LIVE_MATCH_INTERVAL_MS](10초)마다 그때까지의 점을 통째로 `/match`(LIVE)에 다시 보내
  * [LiveMatchHolder]를 갈아 끼운다 — 러닝 종료 후 최종 매칭([matchAndRecord])과 같은 호출을 여러 번
  * 반복하는 것뿐, 별도 "실시간" 전용 엔드포인트는 없다.
+ *
+ * ## 기록을 잃지 않기 위한 두 가지
+ * 포그라운드 서비스도 OEM 절전(삼성 "앱 절전" 등)이 프로세스째 재우면 같이 죽는다. 그래서
+ *  - 녹화 중엔 점을 [RecordingJournal]에 같이 적어 두고, 다음 실행에서 [recoverInterruptedRun]이
+ *    끊긴 지점까지 저장한다.
+ *  - 종료 버튼 뒤의 저장·매칭이 **끝날 때까지 포그라운드를 유지한다**([finishService] 호출 자리).
+ *    여기서 먼저 내려가면 다 뛴 러닝이 저장되기 전에 죽을 수 있다.
  */
 class TrackingService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -77,18 +91,35 @@ class TrackingService : Service() {
     private var fileStore: FileStore? = null
     private var trackLocalStore: TrackLocalStore? = null
     private var liveMatchJob: Job? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    /** 종료 처리가 이미 시작됐는지. 알림의 "종료"와 화면의 "종료하기"가 거의 동시에 눌리면
+     * ACTION_STOP이 두 번 들어오는데, 두 번째가 저장이 끝나기 전에 스냅샷을 지우고 서비스를
+     * 내려 버린다. */
+    private var isFinishing = false
 
     private val locationCallback = object : LocationCallback() {
+        /** 한 번에 점이 **여러 개** 올 수 있다 — 화면이 꺼진 동안 OS가 모아서 한꺼번에 주는 경우다.
+         * `lastLocation` 하나만 읽으면 그 사이 좌표가 전부 버려져서 경로가 직선으로 이어진다.
+         * `locations`는 오래된 것부터 정렬돼 있어, 그대로 넣으면 [com.sloth.runveal.recording.TrackFilter]의
+         * "직전 유지 점" 비교도 시간 순으로 맞는다. */
         override fun onLocationResult(result: LocationResult) {
-            val location = result.lastLocation ?: return
-            val point = TrackPoint(
-                lat = location.latitude,
-                lon = location.longitude,
-                accuracyMeters = location.accuracy,
-                speedMps = if (location.hasSpeed()) location.speed else 0f,
-                timeEpochMs = location.time,
-            )
-            TrackRecorder.addRawPoint(point)
+            if (result.locations.isEmpty()) return
+            // 녹화 중이 아니면 [TrackRecorder]가 어차피 버리는 점이다. 여기서 같이 걸러 내야
+            // 스냅샷에도 안 들어간다 — 한쪽에만 들어가면 복구한 기록이 원래 기록과 달라진다.
+            if (TrackRecorder.state.value !is RecordingState.Recording) return
+            val points = result.locations.map { location ->
+                TrackPoint(
+                    lat = location.latitude,
+                    lon = location.longitude,
+                    accuracyMeters = location.accuracy,
+                    speedMps = if (location.hasSpeed()) location.speed else 0f,
+                    timeEpochMs = location.time,
+                )
+            }
+            points.forEach { TrackRecorder.addRawPoint(it) }
+            // 메모리와 파일 둘 다에 넣는다 — 파일은 프로세스가 죽었을 때만 읽힌다.
+            RecordingJournal.appendPoints(points)
             updateNotification()
         }
     }
@@ -115,6 +146,7 @@ class TrackingService : Service() {
             ACTION_STOP -> stopTracking(saveRecord = intent.getBooleanExtra(EXTRA_SAVE_RECORD, true))
             ACTION_PAUSE -> pauseTracking()
             ACTION_RESUME -> resumeTracking()
+            ACTION_RECOVER -> recoverInterruptedRun()
             else -> startTracking()
         }
         return START_STICKY
@@ -125,6 +157,7 @@ class TrackingService : Service() {
     override fun onDestroy() {
         fusedLocationClient.removeLocationUpdates(locationCallback)
         liveMatchJob?.cancel()
+        releaseWakeLock() // stopTracking()을 안 거치고 서비스가 내려가는 경로의 백스톱.
         super.onDestroy()
     }
 
@@ -145,8 +178,21 @@ class TrackingService : Service() {
         TrackResultHolder.clear() // 이전 결과가 남아 있으면 새 결과 화면이 잠깐 옛 값을 보여준다.
         LiveMatchHolder.clear() // 지난 러닝의 매칭 선이 새 러닝 시작 직후 잠깐 겹쳐 보이지 않게.
         LiveNewRoadHolder.clear() // 같은 이유 — 새 러닝은 "새로 탐험한 길 0.00km"부터 시작해야 한다.
-        TrackRecorder.start(id = UUID.randomUUID().toString(), startedAtEpochMs = System.currentTimeMillis())
-        startForeground(NOTIFICATION_ID, buildNotification(elapsedText = "00:00", distanceText = "0.0km"))
+        val id = UUID.randomUUID().toString()
+        val startedAtEpochMs = System.currentTimeMillis()
+        TrackRecorder.start(id = id, startedAtEpochMs = startedAtEpochMs)
+        // 첫 점이 들어오기 전에 헤더를 적어 둔다 — 시작 직후 죽어도 "러닝이 있었다"는 건 남는다
+        // (점이 없으면 복구가 그냥 버린다).
+        RecordingJournal.begin(id = id, startedAtEpochMs = startedAtEpochMs)
+        startForegroundWith(
+            buildNotification(
+                title = getString(R.string.tracking_notification_title),
+                text = getString(R.string.tracking_notification_text_format, "00:00", "0.0km"),
+                withStopAction = true,
+            ),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+        )
+        acquireWakeLock()
         requestLocationUpdates()
         startLiveMatchLoop()
     }
@@ -190,41 +236,179 @@ class TrackingService : Service() {
         fusedLocationClient.requestLocationUpdates(request, locationCallback, mainLooper)
     }
 
+    /**
+     * 화면이 꺼진 동안에도 위치 콜백과 실시간 매칭이 돌게 CPU를 깨워 둔다.
+     *
+     * 포그라운드 서비스만으로는 모자라다 — 서비스가 죽지 않는 것과 CPU가 깨어 있는 건 다른 얘기다.
+     * 화면이 꺼지면 AP가 측위 사이사이 suspend되고, FLP 콜백은 oneway 바인더로 와서 wakelock을 앱에
+     * 넘겨주지 않는다. 그래서 점이 몰려 오거나 아예 밀리고, [startLiveMatchLoop]의 `delay(10초)`도
+     * 제때 깨지 않는다 — "화면 끄고 뛰면 좌표를 못 받는다"는 피드백의 원인이다.
+     *
+     * 참조 카운트를 끄고(acquire/release가 몇 번 겹쳐도 같은 결과) 타임아웃 없이 잡는다 — 러닝 길이에
+     * 상한을 두지 않기 위해서다. 새는 걱정은 없다: 프로세스가 죽으면 OS가 알아서 풀어 주고, 러닝을
+     * 멈추는 모든 경로([stopTracking]·[pauseTracking]·[onDestroy])에서 놓는다.
+     */
+    @SuppressLint("WakelockTimeout") // 위 KDoc — 러닝이 얼마나 길지 모른다.
+    private fun acquireWakeLock() {
+        val lock = wakeLock ?: getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)
+            .apply { setReferenceCounted(false) }
+            .also { wakeLock = it }
+        if (!lock.isHeld) lock.acquire()
+    }
+
+    /** 일시정지에서도 놓는다 — 받을 점도, 보낼 매칭도 없는 동안 CPU를 붙잡아 둘 이유가 없다. */
+    private fun releaseWakeLock() {
+        wakeLock?.takeIf { it.isHeld }?.release()
+    }
+
     /** [saveRecord]가 false면 100m/1분을 못 채운 러닝이라 GPX·track row를 아예 만들지 않고 버린다
      * (판단은 호출부 — `RecordingViewModel`이 [com.sloth.runveal.recording.RecordingSavePolicy]로 한다).
      * 그때는 [TrackResultHolder]도 publish하지 않는다 — 결과 화면으로 넘어가지 않으니 기다리는 쪽이 없다. */
     private fun stopTracking(saveRecord: Boolean) {
+        if (isFinishing) return
+        isFinishing = true
         fusedLocationClient.removeLocationUpdates(locationCallback)
+        releaseWakeLock()
         liveMatchJob?.cancel()
         liveMatchJob = null
         LiveMatchHolder.clear()
         LiveNewRoadHolder.clear()
         val finished = TrackRecorder.finish(finishedAtEpochMs = System.currentTimeMillis())
-        if (finished != null && saveRecord) {
-            serviceScope.launch { saveFinishedTrack(finished) }
-        }
         TrackRecorder.reset()
+
+        if (finished == null) {
+            // 끝낼 기록이 없다 — 녹화 중이던 서비스가 아니다. 스냅샷은 **건드리지 않는다**:
+            // 남아 있다면 다른(끊긴) 러닝의 것이고, 그걸 지우면 복구할 게 없어진다.
+            finishService()
+            return
+        }
+        if (!saveRecord) {
+            RecordingJournal.clear() // 사용자가 버린 러닝 — 복구할 이유가 없다.
+            finishService()
+            return
+        }
+
+        // 알림을 "저장 중"으로 바꿔 두고 **저장이 끝날 때까지** 포그라운드로 남는다. 예전엔 여기서
+        // 바로 서비스를 내리고 저장·매칭을 뒤에 돌렸는데, 그러면 사용자가 결과 화면을 보다 앱을
+        // 나가는 사이에 프로세스가 죽어 다 뛴 러닝이 사라질 수 있었다.
+        postNotification(
+            buildNotification(
+                title = getString(R.string.tracking_notification_saving_title),
+                text = getString(R.string.tracking_notification_saving_text),
+                withStopAction = false,
+            ),
+        )
+        serviceScope.launch {
+            // 저장이 성공한 **뒤에** 스냅샷을 버린다 — 저장 중에 죽으면 다음 실행이 복구해야 한다.
+            if (runCatchingSave(finished)) RecordingJournal.clear()
+            finishService()
+        }
+    }
+
+    /** 저장이 터져도 서비스를 정리하고 끝내야 한다(알림이 남으면 사용자가 끌 수도 없다). 실패하면
+     * 스냅샷을 남겨 다음 실행의 [recoverInterruptedRun]에 넘긴다. */
+    private suspend fun runCatchingSave(finished: RecordingState.Finished): Boolean = try {
+        saveFinishedTrack(finished)
+        true
+    } catch (e: Exception) {
+        android.util.Log.e(TAG, "기록 저장 실패 — 스냅샷을 남겨 다음 실행에서 다시 시도한다", e)
+        false
+    }
+
+    private fun finishService() {
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    /**
+     * 지난 실행에서 끊긴 러닝을 **정상 종료와 같은 경로로** 저장한다 — 사용자에게 묻지 않는다.
+     * 끊긴 지점까지 남기는 게 버리는 것보다 언제나 낫고, "이어서 뛰기"는 몇 시간 뒤에 앱을 열었을
+     * 때 의미가 없다. 저장했다는 사실만 [RecordingRecoveryHolder]로 알린다.
+     *
+     * 위치를 쓰지 않으므로 포그라운드 타입은 `dataSync`다 — 안 쓰는 `location`으로 올리면 OS에
+     * 거짓말을 하는 셈이고, Android 14+는 선언한 타입의 전제(위치 권한)를 실제로 요구한다.
+     */
+    private fun recoverInterruptedRun() {
+        // `startForegroundService`로 올라왔으므로 **무조건 먼저** 포그라운드로 올린다 — 올리기
+        // 전에 끝내면 OS가 "제때 안 올렸다"로 보고 앱을 죽이는 버전이 있다.
+        startForegroundWith(
+            buildNotification(
+                title = getString(R.string.tracking_notification_recovering_title),
+                text = getString(R.string.tracking_notification_recovering_text),
+                withStopAction = false,
+            ),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+        )
+        // 녹화 중에 들어오면 지금 쓰고 있는 스냅샷을 읽어 같은 러닝을 두 번 저장한다.
+        if (TrackRecorder.state.value !is RecordingState.Idle) {
+            android.util.Log.w(TAG, "기록 중에 복구 요청이 들어왔다 — 무시한다")
+            finishService()
+            return
+        }
+        serviceScope.launch {
+            val recovered = RecordingJournal.loadOrNull()
+            if (recovered == null) {
+                // 헤더가 깨졌거나 점이 하나도 없는 파일 — 시작 직후 죽은 경우다. 버린다.
+                RecordingJournal.clear()
+                finishService()
+                return@launch
+            }
+            val finished = recovered.toFinished()
+            val distanceMeters = GeoMath.totalDistanceMeters(
+                finished.filteredPoints.map { LatLon(lat = it.lat, lon = it.lon) },
+            )
+            // 100m·1분은 정상 종료에서도 버리는 기준이다([RecordingSavePolicy]) — 복구라고 다르게
+            // 두면 신호만 받아보려 몇 초 켠 러닝이 끊길 때마다 기록에 쌓인다.
+            if (!RecordingSavePolicy.isSavable(distanceMeters, finished.elapsedMs)) {
+                android.util.Log.i(TAG, "끊긴 러닝이 너무 짧아 버린다 — ${distanceMeters}m")
+                RecordingJournal.clear()
+                finishService()
+                return@launch
+            }
+            // 이미 들어가 있으면 다시 넣지 않는다 — `track` row를 넣은 **뒤** 스냅샷을 지우기
+            // 전에 죽으면 같은 파일이 그대로 남는다. 그때 또 insert하면 id가 PRIMARY KEY라
+            // 터지고, 터지면 스냅샷을 못 지워서 앱을 켤 때마다 같은 실패를 되풀이한다.
+            val alreadySaved = trackLocalStore
+                ?.database?.trackQueries?.selectById(recovered.id)?.executeAsOneOrNull() != null
+
+            if (alreadySaved || runCatchingSave(finished)) {
+                RecordingJournal.clear()
+                RecordingRecoveryHolder.publish(
+                    RecoveredRunNotice(
+                        trackId = finished.id,
+                        distanceMeters = distanceMeters,
+                        elapsedMs = finished.elapsedMs,
+                    ),
+                )
+            }
+            finishService()
+        }
     }
 
     /** 위치 수신만 멈춘다 — Foreground Service 자체는 유지(알림도 그대로, 다만 더는 갱신되지 않는다). */
     private fun pauseTracking() {
         if (TrackRecorder.state.value !is RecordingState.Recording) return
         fusedLocationClient.removeLocationUpdates(locationCallback)
-        TrackRecorder.pause(nowEpochMs = System.currentTimeMillis())
+        releaseWakeLock()
+        val now = System.currentTimeMillis()
+        RecordingJournal.markPaused(now)
+        TrackRecorder.pause(nowEpochMs = now)
     }
 
     @SuppressLint("MissingPermission") // startTracking()과 동일한 전제.
     private fun resumeTracking() {
         if (TrackRecorder.state.value !is RecordingState.Paused) return
-        TrackRecorder.resume(nowEpochMs = System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        RecordingJournal.markResumed(now)
+        TrackRecorder.resume(nowEpochMs = now)
+        acquireWakeLock()
         requestLocationUpdates()
     }
 
     /** §5 "기록 종료 시": GPX 먼저 쓰고 성공해야 `track` insert — [TrackLocalStore.saveTrack]이 그 순서를
      * 그대로 지킨다. 저장 후 §6 최종본 매칭을 이어서 돌린다. */
-    private fun saveFinishedTrack(finished: RecordingState.Finished) {
+    private suspend fun saveFinishedTrack(finished: RecordingState.Finished) {
         val store = trackLocalStore ?: return
         val distanceMeters = GeoMath.totalDistanceMeters(finished.filteredPoints.map { LatLon(lat = it.lat, lon = it.lon) })
         store.saveTrack(
@@ -237,8 +421,11 @@ class TrackingService : Service() {
             filteredGpx = buildGpx(finished.filteredPoints),
             rawGpx = buildGpx(finished.rawPoints),
             nowEpochMs = finished.finishedAtEpochMs,
+            pausedDurationMs = finished.pausedDurationMs,
         )
-        serviceScope.launch { matchAndRecord(finished, store, distanceMeters) }
+        // launch가 아니라 그대로 기다린다 — 호출부가 "저장이 끝났는지"로 포그라운드를 내릴 시점과
+        // 스냅샷을 버릴 시점을 정한다.
+        matchAndRecord(finished, store, distanceMeters)
     }
 
     /** §6 "최종본 — 전체 매칭과 저장". 점이 2000개를 넘으면 [ChunkedMatcher]가 알아서 쪼갠다. 실패해도
@@ -247,7 +434,8 @@ class TrackingService : Service() {
      * 않게 [TrackResultHolder]는 항상 publish한다. */
     private suspend fun matchAndRecord(finished: RecordingState.Finished, store: TrackLocalStore, distanceMeters: Double) {
         val points = finished.filteredPoints.map { LatLon(lat = it.lat, lon = it.lon) }
-        val elapsedMs = finished.finishedAtEpochMs - finished.startedAtEpochMs
+        // 일시정지를 뺀 시간이다 — 결과 화면과 기록 탭이 러닝 화면에 찍히던 숫자와 같아야 한다.
+        val elapsedMs = finished.elapsedMs
 
         if (points.size < 2) {
             publishResult(finished, distanceMeters, elapsedMs, newRoadMeters = 0.0, dongStats = emptyList(), routePaths = listOf(points))
@@ -404,21 +592,41 @@ class TrackingService : Service() {
         manager.createNotificationChannel(channel)
     }
 
-    private fun buildNotification(elapsedText: String, distanceText: String): android.app.Notification {
-        val stopIntent = Intent(this, TrackingService::class.java).setAction(ACTION_STOP)
-        val stopPendingIntent = android.app.PendingIntent.getService(
-            this,
-            0,
-            stopIntent,
-            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
-            .setContentTitle(getString(R.string.tracking_notification_title))
-            .setContentText(getString(R.string.tracking_notification_text_format, elapsedText, distanceText))
+    /**
+     * [withStopAction]은 녹화 중에만 켠다 — 저장·복구 중에는 누를 수 있는 "종료"가 없다(이미 끝난
+     * 러닝을 정리하는 중이라 멈출 대상이 없고, 눌리면 저장을 중간에 끊는다).
+     */
+    private fun buildNotification(title: String, text: String, withStopAction: Boolean): android.app.Notification {
+        val builder = NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
+            .setContentTitle(title)
+            .setContentText(text)
             .setSmallIcon(R.drawable.ic_notification_tracking)
             .setOngoing(true)
-            .addAction(0, "종료", stopPendingIntent)
-            .build()
+        if (withStopAction) {
+            val stopIntent = Intent(this, TrackingService::class.java).setAction(ACTION_STOP)
+            val stopPendingIntent = android.app.PendingIntent.getService(
+                this,
+                0,
+                stopIntent,
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            builder.addAction(0, getString(R.string.tracking_notification_stop), stopPendingIntent)
+        }
+        return builder.build()
+    }
+
+    /**
+     * 포그라운드로 올린다. Android 14+는 매니페스트에 선언한 타입 중 **지금 쓰는 것**을 여기서
+     * 집어 줘야 한다 — 서비스가 녹화(location)와 저장(dataSync) 두 일을 하므로 매니페스트에는
+     * 둘 다 선언돼 있다. [ServiceCompat]이 API 28에서는 타입을 무시해 준다(그 버전은 매니페스트
+     * 선언만으로 정해진다).
+     */
+    private fun startForegroundWith(notification: android.app.Notification, type: Int) {
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+    }
+
+    private fun postNotification(notification: android.app.Notification) {
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
     }
 
     private fun updateNotification() {
@@ -427,16 +635,24 @@ class TrackingService : Service() {
         val elapsedText = "%02d:%02d".format(elapsedSeconds / 60, elapsedSeconds % 60)
         val distanceKm = TrackRecorder.totalDistanceMeters() / 1000.0
         val distanceText = "%.1fkm".format(distanceKm)
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.notify(NOTIFICATION_ID, buildNotification(elapsedText, distanceText))
+        postNotification(
+            buildNotification(
+                title = getString(R.string.tracking_notification_title),
+                text = getString(R.string.tracking_notification_text_format, elapsedText, distanceText),
+                withStopAction = true,
+            ),
+        )
     }
 
     companion object {
         private const val NOTIFICATION_CHANNEL_ID = "tracking"
+        /** `PowerManager`가 요구하는 "패키지:용도" 형식 — `dumpsys power`에서 이 이름으로 보인다. */
+        private const val WAKE_LOCK_TAG = "runveal:tracking"
         private const val NOTIFICATION_ID = 1001
         private const val ACTION_STOP = "com.sloth.runveal.tracking.ACTION_STOP"
         private const val ACTION_PAUSE = "com.sloth.runveal.tracking.ACTION_PAUSE"
         private const val ACTION_RESUME = "com.sloth.runveal.tracking.ACTION_RESUME"
+        private const val ACTION_RECOVER = "com.sloth.runveal.tracking.ACTION_RECOVER"
         private const val EXTRA_SAVE_RECORD = "com.sloth.runveal.tracking.EXTRA_SAVE_RECORD"
 
         fun start(context: Context) {
@@ -452,6 +668,21 @@ class TrackingService : Service() {
         fun resume(context: Context) {
             val intent = Intent(context, TrackingService::class.java).setAction(ACTION_RESUME)
             context.startService(intent)
+        }
+
+        /**
+         * 지난 실행에서 끊긴 러닝이 남아 있으면 저장을 돌린다 — 앱 시작 때 한 번 부른다.
+         * 남은 게 없으면 아무것도 하지 않으므로(흔한 경우) 조건 없이 불러도 된다.
+         *
+         * **앱이 화면에 보이는 동안 불러야 한다** — 포그라운드 서비스를 시작하기 때문이다.
+         * 파일을 들여다보므로 **메인 스레드에서 부르지 않는다**.
+         */
+        fun recoverIfNeeded(context: Context) {
+            // 녹화 중이면 그 스냅샷은 "지금 쓰는 중"이라 복구 대상이 아니다.
+            if (TrackRecorder.state.value !is RecordingState.Idle) return
+            if (!RecordingJournal.exists()) return
+            val intent = Intent(context, TrackingService::class.java).setAction(ACTION_RECOVER)
+            context.startForegroundService(intent)
         }
 
         /** [saveRecord]가 false면 이번 러닝을 기록으로 남기지 않고 버린다(너무 짧은 러닝). */

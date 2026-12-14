@@ -37,14 +37,14 @@
     <string name="tutorial_course_unit_minute">분</string>
     <string name="tutorial_course_unit_meter">m</string>
     <string name="tutorial_my_location_content_description">내 위치</string>
-    <string name="tutorial_bubble_course_recommend">새 길로만 된 5.2km 코스예요\n코스 A로 바로 달려볼까요?</string>
+    <string name="tutorial_bubble_course_recommend">새 길로만 된 5.1km 코스예요\n코스 A로 바로 달려볼까요?</string>
 
     <!-- TU_04 러닝 중. 시안 8컷 내내 고정인 값이다 — 자라는 건 지도 위 금색 선뿐이다. -->
     <string name="tutorial_run_distance">0.00</string>
     <string name="tutorial_run_elapsed">00:00</string>
     <string name="tutorial_run_pace">0\'00″</string>
     <string name="tutorial_run_new_road_value">0.0</string>
-    <string name="tutorial_run_remaining_distance">5.2</string>
+    <string name="tutorial_run_remaining_distance">5.1</string>
 
     <string name="tutorial_bubble_running_start">화면을 터치해\n직접 만든 코스를 보며 달려보세요</string>
     <string name="tutorial_bubble_running_done">오늘 달린 새로운 길은\n노란색으로 표시돼요</string>

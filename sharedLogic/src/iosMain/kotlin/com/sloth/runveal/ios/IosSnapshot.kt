@@ -9,7 +9,7 @@ import com.sloth.runveal.map.snapshot.toSnapshotRequest
 /**
  * 지도 스냅샷 요청을 iOS에서 만들기 위한 얇은 래퍼.
  *
- * commonMain의 **최상위 확장 함수**인데(`List<LatLon>.toSnapshotRequest`), Kotlin/Native는 최상위
+ * commonMain의 **최상위 확장 함수**(`List<LatLon>.toSnapshotRequest` 등)인데, Kotlin/Native는 최상위
  * 선언을 `<파일이름>Kt` 클래스로 묶어서 내보내 Swift 쪽 이름이 파일 이름에 묶인다. 파일을 옮기거나
  * 쪼개면 Swift 호출부가 깨지므로, 이름이 안정적인 객체 하나로 감싸 둔다.
  */

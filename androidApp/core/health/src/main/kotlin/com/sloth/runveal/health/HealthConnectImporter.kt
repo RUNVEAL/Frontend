@@ -268,6 +268,9 @@ class HealthConnectImporter(
                 filteredGpx = buildGpx(reduced),
                 rawGpx = buildGpx(rawPoints),
                 nowEpochMs = System.currentTimeMillis(),
+                // 세션 전체가 운동 시간이라 뺄 일시정지가 없다 — 다른 앱이 멈춘 구간을 알려주지
+                // 않는다(ExerciseSegment를 읽지 않는다).
+                pausedDurationMs = 0,
                 source = TrackSource.HEALTH_CONNECT,
                 externalId = workout.externalId,
             )

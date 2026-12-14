@@ -283,8 +283,12 @@ class RunvealSwiftTokenGenerator(private val root: Map<String, Any?>) {
                     ?: (BigDecimal(size.toString()) * BigDecimal(v["lineHeight"].toString()))
                 val letterSpacing = dimValue(v["letterSpacing"]) ?: 0
                 sb.append(kdoc(desc(child), "    "))
+                // 글꼴 이름·크기를 `Font`로 미리 말지 않고 따로 싣는다 — iOS는 줄 상자를 맞추려고
+                // 글꼴의 자연 줄높이를 코드에서 꺼내야 하고(`UIFont(name:size:)`), SwiftUI `Font`
+                // 에서는 그 값을 되읽을 수 없다. `RunvealTextStyle`이 둘로 `font`를 만든다.
                 sb.append("    let ${ident(camel(p))} = RunvealTextStyle(\n")
-                sb.append("        font: .custom(\"$fontName\", size: ${num(size)}),\n")
+                sb.append("        fontName: \"$fontName\",\n")
+                sb.append("        fontSize: ${num(size)},\n")
                 sb.append("        lineHeight: ${num(lineHeightPx)},\n")
                 sb.append("        tracking: ${num(letterSpacing)}\n")
                 sb.append("    )\n")

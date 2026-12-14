@@ -7,6 +7,7 @@ import com.sloth.runveal.dong.DongPolygonPart
 import com.sloth.runveal.dong.Polylabel
 import com.sloth.runveal.dong.region.RegionHierarchy
 import com.sloth.runveal.map.LatLon
+import com.sloth.runveal.network.dong.CurrentDongHolder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -213,13 +214,20 @@ class DongOverlayQuery internal constructor(
  * `org.maplibre.geojson`으로 하는 일을 여기서는 kotlinx.serialization으로 한다.
  */
 /**
- * 탐험률 최고 동 라벨의 세 번째 줄 문구.
+ * 메인 동 라벨 세 번째 줄과 **홈 패널 꼬리표가 같이 쓰는 문구** — 둘이 갈리면 같은 동을 두 이름으로
+ * 부르게 된다.
  *
- * Swift `TabHomeStrings`에 두지 못한다 — 라벨은 GeoJSON `label` 속성에 **미리 구워 넣는 문자열**이라
- * 지도 레이어가 그릴 때는 이미 결정돼 있어야 한다. Android도 같은 이유로 Kotlin 쪽
- * `Expression.format`에 직접 쓴다.
+ * 지도 쪽은 Swift에 둘 수 없다 — 라벨 문구는 GeoJSON 속성에 **미리 구워 넣는 문자열**이라 지도
+ * 레이어가 그릴 때는 이미 결정돼 있어야 한다(Android도 같은 이유로 Kotlin `Expression.format`에
+ * 직접 쓴다). 그래서 **여기 두고 Swift가 읽어 간다**(`TabHomeStrings`).
  */
-private const val MY_DONG_LABEL = "내 동네"
+object IosDongLabelText {
+    /** **탐험률 1위 동**일 때 — 현위치 동이 동시에 1위여도 이쪽이다. */
+    const val MY_DONG = "내 동네"
+
+    /** 1위가 **아닌** 동에 큰 라벨이 붙었을 때(기록이 없으면 늘 이쪽이다). */
+    const val CURRENT_LOCATION = "현위치"
+}
 
 /**
  * 동 라벨 레이어의 기본 글자 크기 — Swift `DongOverlayLayer.labelSize`와 **같은 값이어야 한다.**
@@ -229,10 +237,47 @@ private const val MY_DONG_LABEL = "내 동네"
  */
 private const val BASE_LABEL_SIZE = 11.0
 
-/** 메인 라벨(시안 TU_05·TU_06의 가운데 큰 라벨) 섹션 크기 — 이름 / 숫자 / `%`. */
+/** 메인 라벨(현위치 동의 큰 라벨) 섹션 크기 — 이름 / 숫자 / `%`. 꼬리표는 기준 크기 11 그대로다. */
 private const val MAIN_LABEL_NAME_SIZE = 14.0
-private const val MAIN_LABEL_NUM_SIZE = 32.0
-private const val MAIN_LABEL_UNIT_SIZE = 20.0
+
+/**
+ * 숫자 **28** · `%` **16** — 시안의 32 / 18보다 **작다**(2026-12-03 사용자 확정:
+ * "숫자 텍스트 28px, 퍼센트 텍스트 16px").
+ *
+ * 시안 크기로 그리면 큰 숫자가 흐려진다. 원인은 **SDF 글리프 확대**다 — 지도 글꼴은
+ * **24px em**으로 구워져 있고 글리프 PBF에 **em 크기를 담는 필드가 아예 없어서**(`id`/`bitmap`/
+ * `width`/`height`/`left`/`top`/`advance`뿐) 엔진이 24를 가정한다. 32dp는 원본의 3.51배,
+ * 28dp는 3.07배 확대이고, 32일 때 전이 폭이 **지도 2.92px vs 패널 1.57px**로 번졌다
+ * (Android 글리프 디코딩 실측).
+ *
+ * **글리프를 더 큰 em으로 다시 굽는 길은 접었다** — 한글까지 넣으면 22~30MB고, 한글을 빼서
+ * 기기 글꼴로 넘기면 1MB 미만이지만 **지도 위 한글이 기기·플랫폼마다 달라진다.**
+ */
+private const val MAIN_LABEL_NUM_SIZE = 28.0
+private const val MAIN_LABEL_UNIT_SIZE = 16.0
+
+/**
+ * 일반 라벨의 **숫자** 크기 — 시안 "Noto Sans ver."(2026-12-02 확정). 이름과 `%`는 기준 크기
+ * ([BASE_LABEL_SIZE] 11)와 같아 배수가 1.0이고, **숫자만 14로 키운다.**
+ */
+private const val NORMAL_LABEL_NUM_SIZE = 14.0
+
+/**
+ * 꼬리표 줄에 **보이지 않게 끼우는 글자의 배수** — 기준 크기 11에 곱해 16.5pt가 된다.
+ *
+ * **왜 이런 게 필요한가**: 줄 간격은 `textLineHeight × 그 줄에서 가장 큰 섹션 크기`로 벌어진다.
+ * 꼬리표 줄은 11pt뿐이어서 32·28pt 숫자 줄 아래에 붙으면 **유독 좁다.** 간격을 늘리는 다른 수단은
+ * 전부 막혔다:
+ * - **줄바꿈 세그먼트에 배율을 거는 길은 안 먹는다** — 셰이퍼가 줄을 나눌 때 줄바꿈 문자를 버려서
+ *   어느 줄의 최대 크기에도 안 들어간다(Android 실측 판정: 배율을 걸어도 간격이 "배율 빠진 모델"
+ *   값으로 나왔다). **공백 문자도 trim 위험이 같다.**
+ * - **행간을 1 미만으로 내리는 길도 막혔다** — 0.47에서 줄이 무너져 꼬리표가 숫자 위로 포개졌다.
+ *
+ * 그래서 **폭이 좁은 글자(`l`)를 투명하게** 꼬리표 **양쪽에 대칭으로** 넣어 그 줄의 최대 크기만
+ * 올린다. 대칭이어야 가운데 정렬이 틀어지지 않는다. 동 라벨 레이어에는 halo가 없어서(테두리를
+ * 주지 않는다) **투명 글자가 자국을 남기지 않는다** — halo를 넣게 되면 이 수단부터 깨진다.
+ */
+private const val TAG_PAD_SCALE = 1.5
 
 object IosDongOverlayBuilder {
 
@@ -284,7 +329,14 @@ object IosDongOverlayBuilder {
         return DongOverlayGeoJsonBundle(
             dongFillGeoJson = buildFillGeoJson(dongBoundaryGeoJson, dongPercents),
             dongLineGeoJson = buildLineGeoJson(dongParts, dongPercents),
-            dongLabelGeoJson = buildDongLabelGeoJson(dongParts, dongNames, dongPercents),
+            // **홈 지도도 메인 라벨을 켠다** — 시안 홈 화면에 가운데 동이 큰 라벨로 그려져 있다
+            // (2026-12-02 확정). 튜토리얼 전용이던 자리를 홈까지 넓힌 것이다.
+            dongLabelGeoJson = buildDongLabelGeoJson(
+                dongParts,
+                dongNames,
+                dongPercents,
+                mainLabelEnabled = true,
+            ),
             sigunguLineGeoJson = sigungu.lineGeoJson,
             sigunguLabelGeoJson = sigungu.labelGeoJson,
             sidoLineGeoJson = sido.lineGeoJson,
@@ -428,6 +480,33 @@ object IosDongOverlayBuilder {
         // 지도와 패널이 같은 동을 가리킨다. `percents`는 0%인 동을 담지 않으므로 **기록이 없으면
         // null**이고, 그때는 어느 동에도 세 번째 줄이 붙지 않는다.
         val topCode = DongExploreRate.topDongCode(percents)
+        /*
+         **큰 라벨이 붙는 동 — 지금 서 있는 동**이다(2026-12-02 사용자: "행정동 크게는 지도 끄는
+         거랑 별개로 현위치 또는 내 동네만 적용되게").
+
+         - 지도를 끌어도 **따라오지 않는다** — 가운데 동이 아니라 현위치 동이다. 그래서 라벨을
+           필터로 가를 필요가 없고, 이 판단이 GeoJSON에 구워진 채로 맞다.
+         - 현위치를 못 받으면(권한 없음·서비스 지역 밖·조회 실패) **탐험률 1위 동으로 떨어진다.**
+           둘 다 없으면 메인 라벨이 없다(`mainCode`가 null이면 어느 동도 `main`이 아니다).
+         - 홀더를 직접 읽는다 — `CurrentDongHolder`는 홈 지도 오버레이가 한 번 채워 두는 전역
+           상태이고(`IosCurrentDong.fetch`), 그걸 Swift로 끌어와 다시 넘기면 배선만 길어진다.
+           ⚠ 그래서 **현위치 동이 정해지거나 바뀔 때 오버레이를 다시 만들어야** 한다 — 스플래시가
+           만들 때는 아직 비어 있다(`HomeMapDataModel`이 그 구독을 들고 있다).
+         - 튜토리얼은 현위치를 조회하지 않으므로 홀더가 비어 **1위 동(성수1가1동)** 으로 떨어진다 —
+           지금까지의 그림이 그대로다.
+         */
+        val currentCode = CurrentDongHolder.state.value?.code
+        val mainCode = currentCode ?: topCode
+        // 꼬리표 문구의 기준은 **어떻게 뽑혔는지가 아니라 그 동이 탐험률 1위인지**다
+        // (2026-12-03 사용자: "현위치의 행정동이 탐험률 1위면 그것도 그냥 내 동네로 표기").
+        // 그래서 현위치 동이 동시에 1위 동이면 **"내 동네"**이고, "현위치"는 큰 라벨이 1위가 아닌
+        // 동에 붙었을 때만 나온다(기록이 없어 `topCode`가 null인 경우가 그 대표다).
+        //
+        // **홈 패널(`HomeMapOverlayScreen`)과 같은 규칙**이다 — 패널도 1위 동에 "내 동네"를 붙인다.
+        // 기준을 "뽑힌 방식"으로 두면 같은 동을 지도는 "현위치", 패널은 "내 동네"로 불렀다.
+        val mainTag =
+            if (mainCode != null && mainCode == topCode) IosDongLabelText.MY_DONG
+            else IosDongLabelText.CURRENT_LOCATION
         val features = partsByCode.mapNotNull { (code, parts) ->
             val name = namesByCode[code] ?: return@mapNotNull null
             val anchor = labelAnchor(parts) ?: return@mapNotNull null
@@ -440,6 +519,8 @@ object IosDongOverlayBuilder {
                 // 라벨끼리 겹칠 때 탐험률 높은 쪽을 살리는 데 쓴다(라벨 레이어의 symbolSortKey).
                 // 표시용 `percentValue`는 문자열이라 계산에 못 쓴다.
                 put("percent", percent)
+                // **메인 라벨인가** — 큰 라벨과 꼬리표가 붙는 동 하나다.
+                val main = mainLabelEnabled && mainCode != null && code == mainCode
                 // 라벨은 **섹션 넷**으로 나눠 보낸다 — 이름 / 숫자 / `%` / 꼬리표.
                 //
                 // 쪼개는 이유는 **섹션마다 크기·색을 달리 줘야** 해서다. MapLibre iOS 6.x의
@@ -447,26 +528,40 @@ object IosDongOverlayBuilder {
                 // 틀린 서술이었다). 줄바꿈까지 여기 넣어 둬서 Swift는 문자열을 만지지 않는다.
                 put("labelName", name + "\n")
                 put("labelNum", percent.toString())
-                put("labelUnit", "%")
+                // **줄바꿈이 여기 붙어 있다** — 꼬리표 줄 왼쪽에 투명 글자가 먼저 와야 해서,
+                // 줄바꿈을 꼬리표 섹션에서 `%` 끝으로 옮겼다. 셰이퍼가 줄바꿈 문자를 버리므로
+                // 어느 섹션이 들고 있든 결과는 같다(Android 실측).
+                put("labelUnit", if (main) "%" + "\n" else "%")
                 // 세 번째 줄 — **색이 본문과 달라서**(`text/tertiary`) 같은 문자열에 못 섞는다.
                 // Swift가 이 속성을 **별도 섹션**으로 받아 색만 다르게 그린다
-                // (`MapExpressions.dongLabelText`). 줄바꿈까지 여기 넣어 둬서 Swift는 문자열을
-                // 만지지 않는다 — 최고 동이 아니면 **빈 문자열**이라 섹션에 글자가 없다.
+                // (`MapExpressions.dongLabelText`). 메인 라벨이 아니면 **빈 문자열**이라 섹션에
+                // 글자가 없다 — 줄바꿈은 위 `labelUnit`이 들고 있다.
                 //
-                // 문구를 Swift `TabHomeStrings`에서 못 가져온다 — GeoJSON에 미리 구워 넣는 값이라
-                // 지도 레이어가 그릴 때는 이미 결정돼 있어야 한다(Android도 `format`에 직접 쓴다).
-                put("labelTag", if (code == topCode) "\n" + MY_DONG_LABEL else "")
+                // 문구는 **[IosDongLabelText]** 한 곳에 있다 — 홈 패널 꼬리표도 그걸 읽어서,
+                // 지도와 패널이 같은 동을 같은 이름으로 부른다.
+                put("labelTag", if (main) mainTag else "")
+                // 꼬리표 줄 간격을 벌리는 **투명 글자** — 양쪽에 같은 값이 들어간다
+                // (Swift가 이 속성으로 섹션을 둘 만든다, [TAG_PAD_SCALE] 참고).
+                put("labelPad", if (main) "l" else "")
                 // **섹션별 글자 크기 배수.** 레이어 기본 크기([BASE_LABEL_SIZE])에 곱해진다 —
                 // Android 라벨 레이어도 기본이 11이라 같은 배수가 양쪽에서 같은 결과를 낸다.
                 //
-                // 평소에는 전부 1.0이고, **튜토리얼처럼 [mainLabelEnabled]를 켠 자리에서만** 최고
-                // 동이 "메인 라벨"로 커진다(시안: 이름 14 / 숫자 32 / `%` 20 / 꼬리표 11). 홈 지도는
-                // 켜지 않으므로 **지금 보이는 모양이 그대로다** — 일반 라벨 크기를 양쪽이 맞출지는
-                // 아직 안 정해진 사안이라 여기서 바꾸지 않는다.
-                val main = mainLabelEnabled && code == topCode
+                // 시안 "Noto Sans ver."(2026-12-02 확정) + 크기 조정(2026-12-03):
+                // - **메인** 이름 14 / 숫자 28 / `%` 16 / 꼬리표 11
+                // - **일반** 이름 11 / 숫자 14 / `%` 11 — 이름과 `%`가 기준 크기라 배수 1.0이다
+                // 글꼴은 **넷 다 Regular**다(시안 명시) — 메인을 굵게 하지 않는다.
+                //
+                // **라벨 레이어를 가르는 기준.** 메인과 일반은 레이어가 둘이고 서로의 여집합으로
+                // 필터한다(Swift `DongOverlayLayer`). 코드 비교를 Swift로 넘기지 않고 **여기서
+                // 판단해** 속성 하나로 보낸다 — 조건 판단은 이 파일, 그리기는 Swift라는 분담이다.
+                put("isMain", main)
                 put("scaleName", if (main) MAIN_LABEL_NAME_SIZE / BASE_LABEL_SIZE else 1.0)
-                put("scaleNum", if (main) MAIN_LABEL_NUM_SIZE / BASE_LABEL_SIZE else 1.0)
+                put(
+                    "scaleNum",
+                    if (main) MAIN_LABEL_NUM_SIZE / BASE_LABEL_SIZE else NORMAL_LABEL_NUM_SIZE / BASE_LABEL_SIZE,
+                )
                 put("scaleUnit", if (main) MAIN_LABEL_UNIT_SIZE / BASE_LABEL_SIZE else 1.0)
+                put("scalePad", if (main) TAG_PAD_SCALE else 1.0)
             }
         }
         return featureCollection(features)

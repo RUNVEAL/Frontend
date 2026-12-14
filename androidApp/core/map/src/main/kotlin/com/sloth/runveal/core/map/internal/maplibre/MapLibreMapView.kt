@@ -20,7 +20,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -34,7 +33,7 @@ import com.sloth.runveal.core.map.MapState
 import com.sloth.runveal.core.map.SidoOverlayGeoJson
 import com.sloth.runveal.core.map.SigunguOverlayGeoJson
 import com.sloth.runveal.core.map.internal.glow.DongGlowProvider
-import com.sloth.runveal.designsystem.R as DesignSystemR
+import com.sloth.runveal.designsystem.RunvealPalette
 import com.sloth.runveal.designsystem.component.map.RunvealMapMarker
 import com.sloth.runveal.designsystem.component.map.RunvealMapMarkerStyle
 import com.sloth.runveal.designsystem.theme.RunvealTheme
@@ -63,6 +62,7 @@ internal fun MapLibreMapView(
     sidoOverlay: SidoOverlayGeoJson?,
     locationPermissionGranted: Boolean,
     keepZoomedInStyle: Boolean,
+    recommendedRouteGlow: Boolean,
 ) {
     val mapView = rememberMapViewWithLifecycle()
     val context = LocalContext.current
@@ -87,10 +87,12 @@ internal fun MapLibreMapView(
             dongLabelSecondary = colors.text.secondary.toArgb(),
             dongLabelTertiary = colors.text.tertiary.toArgb(),
             sigunguLabel = colors.text.secondary.toArgb(),
-            poiLabel = colors.text.tertiary.toArgb(),
+            // 텍스트 토큰에 없는 단계다 — 왜 팔레트를 직접 쓰는지는 [MapColors.poiLabel] 주석.
+            poiLabel = RunvealPalette.neutral600.toArgb(),
             poiLabelHalo = colors.bg.map.toArgb(),
             recommendedRouteAlt = colors.map.routeAlt.toArgb(),
             recommendedRouteSelectedGlow = colors.map.roadNewHalo.toArgb(),
+            recommendedRouteSelectedExplored = colors.map.roadToday.toArgb(),
             recommendedRouteSelected = colors.map.roadNew.toArgb(),
             courseGuide = colors.text.primary.toArgb(),
             liveRunOld = colors.map.roadToday.toArgb(),
@@ -281,41 +283,67 @@ internal fun MapLibreMapView(
             )
         }
     }
+    // 달린 길 두 겹도 **가본 길과 같은 길 단위 레이어**다 — 보기 단위를 그대로 넘긴다. 러닝 중
+    // 화면은 보기 단위가 없어서(null) 예전처럼 줌인 구간에서만 보이고, 홈에서 길 단위로 깔릴
+    // 때만 줌아웃에서도 남는다(튜토리얼 TU_05가 그 경우다 — 5.1km를 다 담으면 줌이 14 아래로
+    // 내려가 선이 통째로 사라졌다).
     val liveRunOldGeoJson = state.layers[MapConfig.SOURCE_LIVE_RUN_OLD]
-    LaunchedEffect(style, liveRunOldGeoJson, mapColors) {
-        style?.let { VisitedRoadLayer.apply(it, MapConfig.SOURCE_LIVE_RUN_OLD, liveRunOldGeoJson, mapColors.liveRunOld) }
+    LaunchedEffect(style, liveRunOldGeoJson, mapColors, overlayLevel) {
+        style?.let {
+            VisitedRoadLayer.apply(it, MapConfig.SOURCE_LIVE_RUN_OLD, liveRunOldGeoJson, mapColors.liveRunOld, overlayLevel = overlayLevel)
+        }
     }
     val liveRunNewGeoJson = state.layers[MapConfig.SOURCE_LIVE_RUN_NEW]
-    LaunchedEffect(style, liveRunNewGeoJson, mapColors) {
+    LaunchedEffect(style, liveRunNewGeoJson, mapColors, overlayLevel) {
         style?.let {
-            VisitedRoadLayer.apply(it, MapConfig.SOURCE_LIVE_RUN_NEW, liveRunNewGeoJson, mapColors.liveRunNew, mapColors.liveRunNewGlow)
+            VisitedRoadLayer.apply(
+                it,
+                MapConfig.SOURCE_LIVE_RUN_NEW,
+                liveRunNewGeoJson,
+                mapColors.liveRunNew,
+                mapColors.liveRunNewGlow,
+                overlayLevel = overlayLevel,
+            )
         }
     }
     val recommendedRouteGeoJson = state.layers[MapConfig.SOURCE_RECOMMENDED_ROUTE]
-    LaunchedEffect(style, recommendedRouteGeoJson, mapColors) {
-        style?.let { RecommendedRouteLayer.apply(it, MapConfig.SOURCE_RECOMMENDED_ROUTE, recommendedRouteGeoJson, mapColors) }
+    LaunchedEffect(style, recommendedRouteGeoJson, mapColors, recommendedRouteGlow) {
+        style?.let {
+            RecommendedRouteLayer.apply(
+                it,
+                MapConfig.SOURCE_RECOMMENDED_ROUTE,
+                recommendedRouteGeoJson,
+                mapColors,
+                withGlow = recommendedRouteGlow,
+            )
+        }
     }
     val courseDetailRouteGeoJson = state.layers[MapConfig.SOURCE_COURSE_DETAIL_ROUTE]
-    LaunchedEffect(style, courseDetailRouteGeoJson, mapColors) {
-        style?.let { RecommendedRouteLayer.apply(it, MapConfig.SOURCE_COURSE_DETAIL_ROUTE, courseDetailRouteGeoJson, mapColors) }
+    LaunchedEffect(style, courseDetailRouteGeoJson, mapColors, recommendedRouteGlow) {
+        style?.let {
+            RecommendedRouteLayer.apply(
+                it,
+                MapConfig.SOURCE_COURSE_DETAIL_ROUTE,
+                courseDetailRouteGeoJson,
+                mapColors,
+                withGlow = recommendedRouteGlow,
+            )
+        }
     }
     val courseGuideGeoJson = state.layers[MapConfig.SOURCE_RECORDING_COURSE_GUIDE]
     LaunchedEffect(style, courseGuideGeoJson, mapColors) {
         style?.let { CourseGuideLayer.apply(it, MapConfig.SOURCE_RECORDING_COURSE_GUIDE, courseGuideGeoJson, mapColors) }
     }
-    // 탐험률이 가장 높은 동 라벨에 붙는 꼬리표. 디자인시스템 string resource를 그대로 쓴다 —
-    // 홈 요약 카드가 쓰는 "내 동네"와 같은 말이라 따로 만들지 않았다.
-    val myDongLabel = stringResource(DesignSystemR.string.dong_mine_tag)
-    // 메인 동이 바뀌면 라벨 크기가 옮겨가야 하므로 key에 넣는다.
+    // 메인 동과 그 꼬리표가 바뀌면 라벨이 옮겨가거나 문구가 달라지므로 둘 다 key에 넣는다.
     val regionTier = state.regionTier
-    LaunchedEffect(style, dongOverlay, mapColors, state.mainDongCode, overlayLevel, regionTier) {
+    LaunchedEffect(style, dongOverlay, mapColors, state.mainDongCode, state.mainDongTag, overlayLevel, regionTier) {
         style?.let {
             DongOverlayLayer.apply(
                 it,
                 dongOverlay,
                 mapColors,
                 state.mainDongCode,
-                myDongLabel,
+                state.mainDongTag,
                 overlayLevel,
                 regionTier,
             )

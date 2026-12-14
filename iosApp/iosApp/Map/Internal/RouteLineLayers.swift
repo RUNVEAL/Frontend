@@ -130,7 +130,28 @@ enum RecommendedRouteLayer {
 
     private static let coreWidth: Double = 4
 
-    static func apply(style: MLNStyle, sourceId: String, geoJson: String?, colors: RunvealMapColors) {
+    /**
+     선택된 코스를 **2색**으로 그린다 — 이미 달려본 구간은 흰색, 처음 가는 구간은 금색. 선택되지
+     않은 코스는 회색 한 색이다(2026-12-02 사용자 요청).
+
+     색을 가르는 근거는 피처 속성 `explored`이고, 그 값은 적립 분류가 넣는다
+     (`IosRouteGeoJson.recommendedRoutesWithSplitSelection`). 속성이 **없는** GeoJSON이 들어오면
+     어느 필터에도 안 걸려 선이 사라지므로, 한 색으로 그리는 쪽도 `explored = false`를 넣는다
+     (그쪽 주석에 적어 뒀다).
+
+     - Parameter showsGlow: 선택된 코스 아래 금색 글로우를 깔지. **튜토리얼만 true**다 —
+       추천·상세에서는 사용자가 빼라고 했고(2026-12-02), 튜토리얼은 **그대로 두라고** 했다.
+       화면마다 다른 설정을 같은 소스 ID에 걸면 규칙이 두 군데로 갈라지므로, 튜토리얼은 **소스
+       ID를 따로 쓴다**(`RunvealMapConfig.sourceTutorialRoute`) — 레이어 묶음이 소스 ID에서
+       파생되므로 그 한 자리만 보면 어느 화면이 글로우를 쓰는지 읽힌다.
+     */
+    static func apply(
+        style: MLNStyle,
+        sourceId: String,
+        geoJson: String?,
+        colors: RunvealMapColors,
+        showsGlow: Bool = false
+    ) {
         MapSourceSupport.upsertShapeSource(style: style, sourceId: sourceId, geoJson: geoJson) { source in
             addLineLayer(
                 style: style,
@@ -140,17 +161,35 @@ enum RecommendedRouteLayer {
                 width: altWidth,
                 opacity: altOpacity,
                 blur: 0,
-                selected: false
+                selected: false,
+                explored: nil
             )
+            if showsGlow {
+                addLineLayer(
+                    style: style,
+                    source: source,
+                    layerId: "\(sourceId)-selected-glow",
+                    color: colors.recommendedRouteSelectedGlow,
+                    width: glowWidth,
+                    opacity: glowOpacity,
+                    blur: glowBlur,
+                    selected: true,
+                    // 글로우는 2색을 가리지 않는다 — 선택된 코스 전체 아래에 한 겹 깐다.
+                    explored: nil
+                )
+            }
+            // **흰색을 먼저, 금색을 위에** 올린다 — 겹치는 지점에서 "새 길"이 보이는 쪽이 맞다
+            // (스냅샷도 같은 순서다).
             addLineLayer(
                 style: style,
                 source: source,
-                layerId: "\(sourceId)-selected-glow",
-                color: colors.recommendedRouteSelectedGlow,
-                width: glowWidth,
-                opacity: glowOpacity,
-                blur: glowBlur,
-                selected: true
+                layerId: "\(sourceId)-selected-explored",
+                color: colors.recommendedRouteExplored,
+                width: coreWidth,
+                opacity: 1,
+                blur: 0,
+                selected: true,
+                explored: true
             )
             addLineLayer(
                 style: style,
@@ -160,11 +199,13 @@ enum RecommendedRouteLayer {
                 width: coreWidth,
                 opacity: 1,
                 blur: 0,
-                selected: true
+                selected: true,
+                explored: false
             )
         }
     }
 
+    /// [explored]가 nil이면 `selected`만 보고 필터한다(회색·글로우처럼 2색을 가르지 않는 레이어).
     private static func addLineLayer(
         style: MLNStyle,
         source: MLNShapeSource,
@@ -173,7 +214,8 @@ enum RecommendedRouteLayer {
         width: Double,
         opacity: Double,
         blur: Double,
-        selected: Bool
+        selected: Bool,
+        explored: Bool?
     ) {
         guard style.layer(withIdentifier: layerId) == nil else { return }
         let layer = MLNLineStyleLayer(identifier: layerId, source: source)
@@ -183,7 +225,15 @@ enum RecommendedRouteLayer {
         layer.lineWidth = NSExpression(forConstantValue: width)
         layer.lineOpacity = NSExpression(forConstantValue: opacity)
         layer.lineBlur = NSExpression(forConstantValue: blur)
-        layer.predicate = NSPredicate(format: "selected == %@", NSNumber(value: selected))
+        if let explored {
+            layer.predicate = NSPredicate(
+                format: "selected == %@ AND explored == %@",
+                NSNumber(value: selected),
+                NSNumber(value: explored)
+            )
+        } else {
+            layer.predicate = NSPredicate(format: "selected == %@", NSNumber(value: selected))
+        }
         style.addLayer(layer)
     }
 }

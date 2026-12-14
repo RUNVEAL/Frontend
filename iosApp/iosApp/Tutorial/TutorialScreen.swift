@@ -41,7 +41,8 @@ enum TutorialPlayback {
     /// 재생 중. **이때 탭은 아무 일도 하지 않는다** — 2026-12-01에 "끝 그림으로 건너뛰기"를
     /// 없앴다(재생 중 탭이 단계를 넘겨 버리는 원인이었다).
     case playing
-    /// 재생이 끝났다 — 그다음 탭이 다음 단계로 간다.
+    /// 재생이 끝났다 — **끝 그림을 잠깐 보여 준 뒤 스스로 다음 단계로 간다**
+    /// (`TutorialScreen.finishPlayback`). 그 사이의 탭은 기다리지 않고 바로 넘긴다.
     case finished
 }
 
@@ -85,6 +86,11 @@ struct TutorialScreen: View {
     /// 지금 단계의 재생 상태 — 탭이 무엇을 할지가 이 값으로 갈린다([advance]).
     @State private var playback: TutorialPlayback = .none
 
+    /// 단계가 갈릴 때마다 올라가는 번호 — **자동 전환이 제 단계에서만 돌게** 가린다
+    /// ([finishPlayback] 참고). 단계를 `==`로 비교하지 않는 이유는 `TutorialStep`이 Kotlin 열거형이라
+    /// Swift에서 비교 의미가 헷갈리기 때문이다(`TutorialStepKind`를 둔 것과 같은 이유).
+    @State private var playbackToken = 0
+
     /**
      **지도는 이 화면이 하나만 들고 있다.** 무대는 자기 지도를 만들지 않고 카메라와 레이어만
      선언한다 — 단계마다 `MLNMapView`를 새로 만드는 게 전환을 끊는 원인이었다(Android 실측:
@@ -100,7 +106,12 @@ struct TutorialScreen: View {
      */
     @StateObject private var mapState = RunvealMapState(
         initialCenter: LatLon(lat: TutorialCamera.latitude, lon: TutorialCamera.longitude),
-        initialZoom: TutorialCamera.roadZoom
+        initialZoom: TutorialCamera.roadZoom,
+        // **현위치 표시를 끈다 — 켜면 그 순간 OS 권한 창이 뜬다.** 튜토리얼이 권한보다 먼저 와야
+        // 한다는 게 사용자 결정이고(2026-12-02), 튜토리얼은 현위치가 필요 없다(점을 시안 자리에
+        // 직접 그린다). 권한은 튜토리얼을 끝낸 뒤 홈에서 묻는다(`RunvealHomeShell`의
+        // `requireLocationPermission`) — Android와 같은 자리다.
+        showsCurrentLocation: false
     )
 
     /// 지금 지도에 깔 동 경계·빛 — TU_06·TU_07만 올린다. 단계가 갈릴 때(가장 어두운 지점) 비운다.
@@ -189,7 +200,7 @@ struct TutorialScreen: View {
                     mapState: mapState,
                     playback: playback,
                     onTap: advance,
-                    onPlaybackFinished: { playback = .finished }
+                    onPlaybackFinished: finishPlayback
                 )
             case .homeDong:
                 // TU_05 — 러닝을 마치고 돌아온 홈에서 "동네 단위" 토글을 가리킨다.
@@ -201,7 +212,7 @@ struct TutorialScreen: View {
                     playback: playback,
                     onDongOverlay: { dongOverlay = $0 },
                     onTap: advance,
-                    onPlaybackFinished: { playback = .finished }
+                    onPlaybackFinished: finishPlayback
                 )
             case .finish:
                 // TU_07 — 마무리. 지도는 0%로 돌아가고 가운데 카드가 선다.
@@ -260,6 +271,35 @@ struct TutorialScreen: View {
         }
     }
 
+    /**
+     재생이 끝났다 — **끝 그림을 잠깐 보여 주고 스스로 다음 단계로 간다**(2026-12-02 사용자 요청:
+     TU_04 → TU_05, TU_06 → TU_07은 터치 없이 넘어간다).
+
+     바로 넘기지 않는 이유: TU_04의 **다 자란 경로**와 TU_06의 **최종 탐험률**이 그 순간에 완성되는데,
+     그대로 전환하면 완성된 그림을 못 보고 지나간다([TutorialTiming.playbackFinishHold]).
+
+     **제 단계에서만 돈다** — 기다리는 사이에 사용자가 탭해서(또는 "건너뛰기") 단계가 갈리면
+     [playbackToken]이 올라가 이 태스크는 아무 일도 하지 않는다. 그 가림이 없으면 자동 전환이
+     한 단계 더 넘겨 버린다.
+
+     **Android는 같은 함정을 다른 수로 막는다** — 단계 진행 규칙을 ViewModel 한 곳에 두려고 탭과
+     같은 길로 쏘고, `step`이 바뀌면 그 효과가 취소된다. 여기서 토큰을 쓰는 이유는 구조가 달라서다:
+     iOS는 **단계를 화면이 쥐고**(ViewModel이 없다) **전환이 `Task` 안에서** 도므로, 취소될 효과
+     대신 "내가 걸어 둔 단계가 아직 그대로인가"를 직접 가리는 쪽이 짧다. ⚠ 한쪽을 고칠 때 다른
+     쪽을 그대로 베끼면 어긋난다.
+
+     바뀌는 건 **끝난 뒤**뿐이다 — TU_04의 첫 탭(`awaitingTap → playing`)과 재생 중 탭 무시는 그대로다.
+     */
+    private func finishPlayback() {
+        playback = .finished
+        let token = playbackToken
+        Task {
+            try? await Task.sleep(for: TutorialTiming.playbackFinishHold)
+            guard token == playbackToken else { return }
+            advance()
+        }
+    }
+
     private func advance() {
         // 전환이 도는 동안은 아무 일도 하지 않는다([tapLock] 참고 — 연타로 단계가 둘 넘어간다).
         guard !tapLock.isTransitioning else { return }
@@ -302,11 +342,31 @@ struct TutorialScreen: View {
             try? await Task.sleep(for: .seconds(TutorialTransition.stageFade))
             // 가장 어두운 지점 — 여기서 단계와 지도가 같이 갈린다. 동 오버레이는 비우고, 쓰는
             // 단계가 뜨면서 자기 것을 다시 올린다(카메라도 무대가 뜨면서 옮긴다).
+            //
+            // **선 레이어는 여기서 비우지 않는다**(2026-12-02에 넣었다 뺐다). `.runvealMapLayers`의
+            // `onDisappear`가 떠나는 무대의 소스를 **이 갱신 안에서** 이미 치우고, 아래 대기가 그
+            // 반영을 기다려 준다 — 여기서 또 비우면 **한 갱신 더 일찍 비는** 것뿐이고, 그만큼
+            // "지도가 빈" 구간만 넓어진다. Android도 비우기를 넣지 않았고 같은 이유다.
             dongOverlay = nil
             step = next
             // 새 단계는 **기본 화면**으로 시작한다 — 딤·말풍선·링 없이, 재생도 아직 없이.
             focusOpacity = 0
             playback = .none
+            // 앞 단계가 걸어 둔 자동 전환이 여기서 무효가 된다([finishPlayback]).
+            playbackToken += 1
+            // **지도가 따라잡을 틈을 준 뒤에 밝힌다** — 근거는 `TutorialTransition.stageSwapSettle`.
+            // 이 대기가 없으면 "UI는 바뀌었는데 지도만 한 박자 늦은" 프레임이 밝은 채로 보인다
+            // (옛 선이 남거나, 새 오버레이가 아직 비어 있다).
+            //
+            // **떠나는 무대의 정리가 새 무대의 등록보다 먼저 돈다**(2026-12-02에 따진 것 — 안 적어
+            // 두면 다시 찾는다). TU_04와 TU_05는 `sourceLiveRunNew`를 **공유**하는데
+            // `.runvealMapLayers`의 `onDisappear`는 소유자를 안 가리고 지운다 — 그런데도 TU_05의
+            // 금색 선이 **끝까지 남는다**(사용자 확인). TU_05의 `onChange(of: layers)`는 값이 그대로라
+            // 되살릴 경로가 없으니, 순서가 그 반대였다면 금색은 영구히 지워졌을 것이다.
+            // ⚠ `runvealMapDotMarkers` 주석의 "다음 화면이 먼저 뜨고 전환이 끝나면 이전 화면이
+            // 사라진다"는 **애니메이션이 걸린 내비게이션 전환** 이야기다 — 무대 교체는 `switch`로
+            // 즉시 갈려 순서가 반대이고, 두 관찰은 모순이 아니다.
+            try? await Task.sleep(for: TutorialTransition.stageSwapSettle)
             withAnimation(.easeIn(duration: TutorialTransition.stageFade)) {
                 stageOpacity = 1
             }
@@ -409,7 +469,7 @@ enum TutorialStrings {
      TU_04 말풍선 ② — 재생 뒷부분(시안 컷3~8). **시안은 `새로운 길`만 볼드다.**
 
      굵은 쪽은 `bodyMSemibold`로 준다 — 디자인시스템에 "볼드"가 따로 없고 **같은 14pt의
-     SemiBold**가 그 자리다. 크기가 같아서 줄 높이(폴더 규칙의 `tutorialLineHeight`)도 흔들리지
+     SemiBold**가 그 자리다. 크기가 같아서 두 스타일의 `lineHeight`(20)도 같아 줄 높이가 흔들리지
      않는다. Android는 `AnnotatedString`으로 같은 구간을 굵게 한다.
      */
     static var bubbleRunningGrow: AttributedString {
