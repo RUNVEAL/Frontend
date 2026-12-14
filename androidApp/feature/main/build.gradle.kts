@@ -17,6 +17,8 @@ android {
 
 dependencies {
     implementation(project(":androidApp:core:designsystem"))
+    // 스플래시 로고 모션 — designsystem은 lottie를 implementation으로 들고 있어 전파되지 않는다.
+    implementation(libs.lottie.compose)
     implementation(project(":androidApp:core:map"))
     implementation(project(":androidApp:core:navigation"))
     implementation(project(":androidApp:feature:home"))

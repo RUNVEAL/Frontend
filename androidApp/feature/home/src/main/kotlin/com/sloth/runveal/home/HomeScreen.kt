@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -60,16 +61,19 @@ import com.sloth.runveal.courserecommend.navigation.savedCourseDetailOverlay
 import com.sloth.runveal.data.local.FileStore
 import com.sloth.runveal.data.local.RunvealDatabaseProvider
 import com.sloth.runveal.data.local.TrackLocalStore
+import com.sloth.runveal.data.local.TrackStoreVersion
 import com.sloth.runveal.designsystem.RunvealIcons
 import com.sloth.runveal.designsystem.component.card.RunvealHomeBottomPanel
 import com.sloth.runveal.designsystem.component.card.RunvealLocationOffBanner
 import com.sloth.runveal.designsystem.component.navigation.RunvealTabBar
 import com.sloth.runveal.designsystem.component.navigation.RunvealTabBarContainer
 import com.sloth.runveal.designsystem.component.navigation.RunvealTabItemSpec
+import com.sloth.runveal.designsystem.component.overlay.RunvealDialog
 import com.sloth.runveal.designsystem.component.overlay.RunvealLocationPermissionSettingsSheet
 import com.sloth.runveal.designsystem.component.overlay.RunvealLocationPermissionSheet
 import com.sloth.runveal.designsystem.component.overlay.RunvealLocationServicesSheet
 import com.sloth.runveal.designsystem.theme.RunvealTheme
+import com.sloth.runveal.devicestate.openBatteryOptimizationSettings
 import com.sloth.runveal.devicestate.rememberLocationServicesState
 import com.sloth.runveal.feature.home.R
 import com.sloth.runveal.map.LatLon
@@ -82,12 +86,13 @@ import com.sloth.runveal.permission.LocationPermissionState
 import com.sloth.runveal.permission.RequireLocationPermission
 import com.sloth.runveal.permission.openAppSettings
 import com.sloth.runveal.permission.rememberLocationPermissionState
+import com.sloth.runveal.recording.RecordingRecoveryHolder
 import com.sloth.runveal.recording.RecordingState
 import com.sloth.runveal.recording.TrackRecorder
 import com.sloth.runveal.result.LiveMatchHolder
 import com.sloth.runveal.result.LiveNewRoadHolder
-import com.sloth.runveal.result.TrackResultHolder
 import com.sloth.runveal.running.navigation.recordingOverlay
+import com.sloth.runveal.tracking.TrackingService
 import com.sloth.runveal.running.navigation.resultOverlay
 import com.sloth.runveal.tabcourse.navigation.courseGraph
 import com.sloth.runveal.tabhome.navigation.homeMapOverlay
@@ -130,6 +135,22 @@ internal fun HomeScreen(
     val locationServicesState = rememberLocationServicesState()
     val isLocationBannerNeeded = !locationPermissionState.isGranted || !locationServicesState.isEnabled
     val context = LocalContext.current
+
+    /**
+     * 지난 실행에서 끊긴 러닝이 남아 있으면 여기서 저장을 돌린다 — 보통은 남은 게 없어 아무 일도
+     * 일어나지 않는다.
+     *
+     * **홈에서 부르는 이유**: 포그라운드 서비스를 시작하므로 앱이 화면에 보이는 동안이어야 하고,
+     * 저장됐다는 알림을 띄울 자리도 여기다(아래 recoveredRun 다이얼로그). 스플래시에서 부르면
+     * 알림을 보여 줄 화면이 아직 없다.
+     *
+     * 파일을 들여다보므로 IO로 넘긴다.
+     */
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { TrackingService.recoverIfNeeded(context) }
+    }
+    // 복구해서 저장한 러닝 — 있으면 한 번 알리고 비운다(RecordingRecoveryHolder).
+    val recoveredRun by RecordingRecoveryHolder.notice.collectAsStateWithLifecycle()
 
     /**
      * **러닝을 시작하기 전에** 위치가 준비됐는지 보고, 안 됐으면 그 자리에서 안내 바텀시트를 띄운다.
@@ -350,7 +371,7 @@ internal fun HomeScreen(
             retryScope.launch {
                 // 지금 묶음이 반영하고 있던 기록을 그대로 유지한다 — 다른 값을 넣으면 지도 레이어가
                 // 묶음을 "낡은 것"으로 보고 또 한 번 다시 만든다.
-                refreshDongOverlayFromServer(context, builtForTrackId = overlayBundle?.builtForTrackId)
+                refreshDongOverlayFromServer(context, builtForDataVersion = overlayBundle?.builtForDataVersion ?: 0L)
                 isRetryingServerData = false
             }
         }
@@ -408,7 +429,7 @@ internal fun HomeScreen(
             HomeMapLayer(
                 mapState = mapState,
                 locationPermissionState = locationPermissionState,
-                hideRegionOverlays = isCourseFlowOverMap,
+                courseFlowOverMap = isCourseFlowOverMap,
                 modifier = Modifier.fillMaxSize(),
             )
 
@@ -666,31 +687,59 @@ internal fun HomeScreen(
                     }
                 }
             }
+
+            // 끊긴 러닝을 복구해 저장했을 때 — 묻지 않고 저장해 두고 여기서 알린다. 사용자가
+            // 끝내지 않은 러닝이 기록 목록에 소리 없이 생기면 그게 더 이상하고, 원인(절전으로 앱이
+            // 종료된 것)을 짚어 설정으로 보낼 자리도 여기뿐이다.
+            recoveredRun?.let { notice ->
+                Dialog(onDismissRequest = { RecordingRecoveryHolder.consume() }) {
+                    RunvealDialog(
+                        title = stringResource(R.string.home_run_recovered_dialog_title),
+                        description = stringResource(
+                            R.string.home_run_recovered_dialog_description,
+                            "%.2f".format(notice.distanceMeters / 1000.0),
+                        ),
+                        confirmLabel = stringResource(R.string.home_run_recovered_dialog_settings),
+                        cancelLabel = stringResource(R.string.home_run_recovered_dialog_close),
+                        onConfirm = {
+                            RecordingRecoveryHolder.consume()
+                            context.openBatteryOptimizationSettings()
+                        },
+                        onCancel = { RecordingRecoveryHolder.consume() },
+                    )
+                }
+            }
         }
     }
 }
 
-/** Map Shell이 그리는 지도 자체. 위치 권한 요청도 여기서 끝낸다(지도는 항상 표시, 미승인 시 안내 바텀시트를 위에 띄움).
- * [hideRegionOverlays]는 코스 추천(만들기/결과) 흐름처럼 녹화 중이 아니어도 동/시군구/시도 레이어를
- * 숨겨야 하는 화면에서 true로 준다. */
+/**
+ * Map Shell이 그리는 지도 자체. 위치 권한 요청도 여기서 끝낸다(지도는 항상 표시, 미승인 시 안내
+ * 바텀시트를 위에 띄움).
+ *
+ * [courseFlowOverMap]은 이 지도 위에 코스 흐름(만들기·결과·상세)이 올라가 있는지만 알려준다 —
+ * 무엇을 걷을지는 여기서 정한다(`hideHomeOnlyLayers`).
+ */
 @Composable
 private fun HomeMapLayer(
     mapState: MapState,
     locationPermissionState: LocationPermissionState,
-    hideRegionOverlays: Boolean,
+    courseFlowOverMap: Boolean,
     modifier: Modifier = Modifier,
 ) {
     RequireLocationPermission(modifier = modifier, state = locationPermissionState) {
         val context = LocalContext.current
         val repository = remember { DongAssetRepository(context) }
         val trackLocalStore = remember { TrackLocalStore(RunvealDatabaseProvider.database, FileStore()) }
-        // TrackResultHolder가 매칭 완료마다 새 값을 publish하므로, 그걸 키로 "가본 길"/동별 완주율을
-        // DB에서 다시 읽어 새 기록이 반영되게 한다.
-        val latestTrackResult by TrackResultHolder.state.collectAsStateWithLifecycle()
+        // **기록이 바뀌면 다시 읽는다** — 신호는 [TrackStoreVersion]이다. 예전엔 TrackResultHolder를
+        // 썼는데 그건 앱에서 직접 뛴 러닝에만 올라와서, Health Connect로 가져온 기록은 DB에 들어가고도
+        // 홈이 그대로였다(2026-12-07 제보). 가져오기·워치 동기화처럼 기록을 쓰는 다른 경로도 같은
+        // 번호를 올리므로 여기는 더 손댈 게 없다.
+        val trackDataVersion by TrackStoreVersion.version.collectAsStateWithLifecycle()
 
         val emptyVisitedRoadGeoJson = remember { repository.buildVisitedRoadGeoJson(emptyList()) }
         var visitedRoadGeoJson by remember { mutableStateOf(emptyVisitedRoadGeoJson) }
-        LaunchedEffect(latestTrackResult) {
+        LaunchedEffect(trackDataVersion) {
             withContext(Dispatchers.IO) {
                 visitedRoadGeoJson = repository.buildVisitedRoadGeoJson(trackLocalStore.visitedRoadEdges())
             }
@@ -729,8 +778,18 @@ private fun HomeMapLayer(
                 delay(1000)
             }
         }
+        // **홈에만 있는 것**을 한 번에 걷는 조건 — 동/시군구/시도 오버레이와 "가본 길"이다.
+        //
+        // 러닝 중에는 "오늘 달린 길"이, 코스 흐름에서는 코스 선이 주인공인데 셋 다 금색 계열이라
+        // 같이 깔리면 무엇이 무엇인지 읽히지 않는다. **가본 길은 홈에서만 보인다**(2026-12-02
+        // 사용자 결정). 지도 위에 올라가는 화면이 나중에 늘어도 `isCourseFlowOverMap` 한 곳에만
+        // 더하면 여기까지 따라온다.
+        //
+        // 가본 길은 레이어를 내리지 않고 **소스를 비운다** — 레이어 추가/삭제를 오가면 그려지는
+        // 순서가 흔들려 다른 선 아래로 들어가기도 한다.
+        val hideHomeOnlyLayers = isRecordingOrPaused || courseFlowOverMap
         MapLayers(
-            MapLayerSpec(MapConfig.SOURCE_VISITED_ROAD, if (isRecordingOrPaused) emptyVisitedRoadGeoJson else visitedRoadGeoJson),
+            MapLayerSpec(MapConfig.SOURCE_VISITED_ROAD, if (hideHomeOnlyLayers) emptyVisitedRoadGeoJson else visitedRoadGeoJson),
             MapLayerSpec(MapConfig.SOURCE_LIVE_RUN_OLD, if (isRecordingOrPaused) liveRunOldGeoJson else emptyVisitedRoadGeoJson),
             MapLayerSpec(MapConfig.SOURCE_LIVE_RUN_NEW, if (isRecordingOrPaused) liveRunNewGeoJson else emptyVisitedRoadGeoJson),
         )
@@ -740,28 +799,27 @@ private fun HomeMapLayer(
         // 떠오른다. 여기선 담긴 걸 그대로 쓰고, 러닝을 끝냈을 때만(= 담긴 묶음이 그 기록을 아직 반영
         // 못 했을 때만) 다시 만들어 홀더를 갈아 끼운다.
         val overlayBundle by DongOverlayHolder.state.collectAsStateWithLifecycle()
-        LaunchedEffect(latestTrackResult) {
-            if (overlayBundle != null && overlayBundle?.builtForTrackId == latestTrackResult?.trackId) return@LaunchedEffect
-            DongOverlayHolder.publish(loadDongOverlayBundle(context, builtForTrackId = latestTrackResult?.trackId))
+        LaunchedEffect(trackDataVersion) {
+            if (overlayBundle != null && overlayBundle?.builtForDataVersion == trackDataVersion) return@LaunchedEffect
+            DongOverlayHolder.publish(loadDongOverlayBundle(context, builtForDataVersion = trackDataVersion))
         }
 
         // 기록 중이거나 코스 추천(만들기/결과) 중엔 줌아웃해도 동/시군구/시도 테두리·라벨·빛을 안
         // 보여준다 — 지금 뛰고 있는 길, 또는 지금 고르고 있는 코스에만 집중하게 한다. 같은 이유로
         // 베이스 지도도 줌아웃해도 "줌인 상태" 밝기로 고정한다(keepZoomedInStyle) — 동 경계를 안
         // 띄우니 흐리게 할 이유가 없고, 어두워지면 길이 안 보여 코스를 가늠할 수 없다.
-        val hideOverlays = isRecordingOrPaused || hideRegionOverlays
         RunvealMap(
             modifier = Modifier.fillMaxSize(),
             state = mapState,
-            dongOverlay = if (hideOverlays) null else overlayBundle?.dongOverlay,
-            dongGlowPolygonParts = if (hideOverlays) emptyMap() else overlayBundle?.glowPolygonParts.orEmpty(),
+            dongOverlay = if (hideHomeOnlyLayers) null else overlayBundle?.dongOverlay,
+            dongGlowPolygonParts = if (hideHomeOnlyLayers) emptyMap() else overlayBundle?.glowPolygonParts.orEmpty(),
             dongBoundarySourceKey = overlayBundle?.boundarySourceKey.orEmpty(),
-            sigunguOverlay = if (hideOverlays) null else overlayBundle?.sigunguOverlay,
-            sidoOverlay = if (hideOverlays) null else overlayBundle?.sidoOverlay,
+            sigunguOverlay = if (hideHomeOnlyLayers) null else overlayBundle?.sigunguOverlay,
+            sidoOverlay = if (hideHomeOnlyLayers) null else overlayBundle?.sidoOverlay,
             locationPermissionGranted = locationPermissionState.isGranted,
             // 길 단위로 보는 동안도 줌아웃해도 "줌인 상태" 밝기로 둔다 — 동 경계를 안 띄우니 흐리게
-            // 할 이유가 없고, 어두워지면 길이 안 보인다(hideOverlays와 같은 이유).
-            keepZoomedInStyle = hideOverlays || mapState.overlayLevel == MapOverlayLevel.Road,
+            // 할 이유가 없고, 어두워지면 길이 안 보인다(hideHomeOnlyLayers와 같은 이유).
+            keepZoomedInStyle = hideHomeOnlyLayers || mapState.overlayLevel == MapOverlayLevel.Road,
         )
     }
 }

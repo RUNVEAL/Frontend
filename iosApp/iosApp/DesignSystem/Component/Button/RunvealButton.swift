@@ -85,7 +85,19 @@ struct RunvealButton: View {
             case .gold:
                 content.background(colors.accent.default, in: RunvealShapes.full)
             case .secondary, .danger:
-                content.runvealGlass(RunvealShapes.full)
+                // **`runvealGlass`를 쓰지 않는다 — 지금 보이는 모양을 그대로 유지한다.**
+                //
+                // 2026-11-30 사용자 지시: `effect/glass`는 **표시한 면의 배경에만** 적용하고 그 면
+                // 안에 든 버튼 같은 내부 컴포넌트는 그대로 둔다. 이 스타일을 쓰는 자리는
+                // `RunvealButtonGroup`(바텀시트·하단 고정 버튼)과 `RunvealDialog`의 취소 버튼뿐이고
+                // **전부 어떤 면 안**이다 — 지도 위에 홀로 떠 있는 컨트롤은 `RunvealIconButton`이다.
+                //
+                // 그래서 예전 `runvealGlass` 구현(= Android 12 미만 fallback 조합)을 여기에 그대로
+                // 펼쳐 둔다. **의도된 중복이다** — 모디파이어가 시안대로 바뀌어도 이 버튼은 안 따라
+                // 가야 한다. Android도 `Button.kt`의 Secondary·Danger를 같은 이유로 떼어냈다.
+                content
+                    .background(RunvealEffects.glassFallbackSurface, in: RunvealShapes.full)
+                    .overlay(RunvealShapes.full.stroke(colors.border.subtle, lineWidth: 1))
             case .text:
                 content
             }

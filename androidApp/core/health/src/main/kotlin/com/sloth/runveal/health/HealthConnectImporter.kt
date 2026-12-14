@@ -8,6 +8,7 @@ import com.sloth.runveal.data.local.FileStore
 import com.sloth.runveal.data.local.RunvealDatabaseProvider
 import com.sloth.runveal.data.local.TrackLocalStore
 import com.sloth.runveal.data.local.TrackSource
+import com.sloth.runveal.data.local.TrackStoreVersion
 import com.sloth.runveal.external.ExternalWorkout
 import com.sloth.runveal.external.ExternalWorkoutPoint
 import com.sloth.runveal.external.ImportCheckpointStore
@@ -177,6 +178,10 @@ class HealthConnectImporter(
             )
         }
 
+        // 가져오기 **전체**가 끝난 지금 한 번만 올린다 — 행마다 올리면 홈(마이페이지를 품은 Map
+        // Shell)이 가져오는 내내 동 오버레이를 다시 만든다([TrackStoreVersion] KDoc).
+        TrackStoreVersion.bump()
+
         ImportResultHolder.publish(
             ImportResult(
                 imported = imported,
@@ -268,6 +273,9 @@ class HealthConnectImporter(
                 filteredGpx = buildGpx(reduced),
                 rawGpx = buildGpx(rawPoints),
                 nowEpochMs = System.currentTimeMillis(),
+                // 세션 전체가 운동 시간이라 뺄 일시정지가 없다 — 다른 앱이 멈춘 구간을 알려주지
+                // 않는다(ExerciseSegment를 읽지 않는다).
+                pausedDurationMs = 0,
                 source = TrackSource.HEALTH_CONNECT,
                 externalId = workout.externalId,
             )

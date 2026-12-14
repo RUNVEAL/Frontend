@@ -6,6 +6,9 @@ import UIKit
 /// 지도 위 현재 위치 마커 — Android `CurrentLocationLayer`가 쓰는 두 벡터
 /// (`map_location_dot`, `map_location_bearing`)와 **같은 모양·색·치수**로 맞춘 것.
 ///
+/// 치수와 도형은 `RunvealCurrentLocationMarker`에 모여 있다 — 튜토리얼 TU_04가 같은 마커를
+/// SwiftUI로 그리기 때문이다(`RunvealCurrentLocationMarkerView`).
+///
 /// MapLibre iOS 기본 마커는 SDK가 정한 파란 점과 큰 반투명 원, 흰 삼각형이라 디자인과 다르다.
 /// `mapView(_:viewFor:)`에서 이 뷰를 돌려주면 그 기본 마커를 대신한다.
 ///
@@ -14,25 +17,18 @@ import UIKit
 /// `RunvealIcons.polygon2`(= `design/icons/polygon2.svg`)로, Android 벡터와 같은 원본이다.
 @MainActor
 final class RunvealUserLocationAnnotationView: MLNUserLocationAnnotationView {
-    /// 점 지름 18 — 디자인시스템 `RunvealMapMarker(type: .current)`와 같은 값.
-    /// 테두리는 가운데 정렬로 그려져 반지름 8 + 선 2 = 바깥 지름 18이 된다.
-    private static let dotDiameter: CGFloat = 18
-    private static let dotBorderWidth: CGFloat = 2
-
-    /// 화살표 캔버스 — Android `map_location_bearing.xml`과 같은 56. 회전 중심도 이 한가운데다.
-    private static let canvas: CGFloat = 56
+    /// **치수와 도형은 `RunvealCurrentLocationMarker`에 모여 있다** — 튜토리얼 TU_04가 같은 마커를
+    /// SwiftUI로 그려야 해서 꺼냈다(2026-12-01). 여기서 다시 적지 않는다.
+    private static let dotDiameter = RunvealCurrentLocationMarker.dotDiameter
+    private static let dotBorderWidth = RunvealCurrentLocationMarker.dotBorderWidth
+    private static let canvas = RunvealCurrentLocationMarker.canvas
 
     /// 위치 정확도 원의 불투명도 — MapLibre Android `LocationComponentOptions.accuracyAlpha`
     /// 기본값과 같다. Android가 그 기본값을 그대로 쓰고 있어서 숫자를 맞춘다.
+    ///
+    /// 이 값만 여기 남는다 — 정확도 원은 **실제 위치의 오차**를 보여 주는 것이라 튜토리얼이 쓰지
+    /// 않는다(권한을 타지 않는다).
     private static let accuracyAlpha: CGFloat = 0.15
-
-    /// 아이콘 안에서 회전 보정의 중심이 되는 점(Android `group`의 pivot).
-    private static let arrowPivot = CGPoint(x: 8.91, y: 6.64)
-    /// 캔버스 안에서 아이콘을 놓는 자리(Android `group`의 translate).
-    private static let arrowOffset = CGPoint(x: 19.09, y: 3.09)
-    /// **아이콘이 기울어져 있어서 넣는 보정**(축이 똑바로 위에서 시계방향 6.43°). Android 쪽
-    /// TODO대로 똑바로 선 아이콘으로 다시 받으면 양쪽 다 이 값을 지운다.
-    private static let arrowSkewCorrection: CGFloat = -6.43 * .pi / 180
 
     /// 방향 화살표를 보일지 — `RunvealMapState.showsHeadingIndicator`가 정한다(러닝 중에만 켠다).
     ///
@@ -112,29 +108,17 @@ final class RunvealUserLocationAnnotationView: MLNUserLocationAnnotationView {
     }
 
     /// 화살표 도형을 캔버스 좌표로 한 번 만들어 둔다. 회전(방위)은 레이어 변환으로 따로 준다.
+    ///
+    /// 경로·색·선 두께는 전부 `RunvealCurrentLocationMarker`에서 받는다 — 변환 순서(pivot·기울기
+    /// 보정·translate)도 그쪽에 적혀 있다.
     private func setUpBearingLayer() {
         bearingLayer.bounds = CGRect(x: 0, y: 0, width: Self.canvas, height: Self.canvas)
         bearingLayer.isHidden = true
 
-        guard let spec = RunvealIcons.polygon2.layers.first,
-              case .path(let d) = spec.geometry else { return }
-
-        // Android `group`의 변환 순서를 그대로 옮긴다: pivot을 원점으로 → 기울기 보정 회전 →
-        // pivot 복귀 + translate(둘 다 평행이동이라 한 번에 더한다).
-        var transform = CGAffineTransform(translationX: -Self.arrowPivot.x, y: -Self.arrowPivot.y)
-            .concatenating(CGAffineTransform(rotationAngle: Self.arrowSkewCorrection))
-            .concatenating(
-                CGAffineTransform(
-                    translationX: Self.arrowPivot.x + Self.arrowOffset.x,
-                    y: Self.arrowPivot.y + Self.arrowOffset.y
-                )
-            )
-        guard let placed = RunvealSvgPath.path(from: d).cgPath.copy(using: &transform) else { return }
-
-        bearingLayer.path = placed
-        bearingLayer.fillColor = spec.fill.map { UIColor($0).cgColor }
-        bearingLayer.strokeColor = spec.stroke.map { UIColor($0).cgColor }
-        bearingLayer.lineWidth = spec.strokeWidth
+        bearingLayer.path = RunvealCurrentLocationMarker.arrowPath().cgPath
+        bearingLayer.fillColor = RunvealCurrentLocationMarker.arrowFill.map { UIColor($0).cgColor }
+        bearingLayer.strokeColor = RunvealCurrentLocationMarker.arrowStroke.map { UIColor($0).cgColor }
+        bearingLayer.lineWidth = RunvealCurrentLocationMarker.arrowStrokeWidth
     }
 
     /// 정확도 원의 반지름은 "미터 → 화면 pt"로 환산해 정한다 — 줌이 바뀌면 같이 커지고 작아진다.

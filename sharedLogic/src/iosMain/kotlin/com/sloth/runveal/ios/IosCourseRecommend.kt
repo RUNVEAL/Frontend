@@ -103,6 +103,18 @@ object IosCourseRecommend {
      */
     fun saveCourse(route: RouteDto, courseName: String, newRoadM: Double): String? {
         val start = route.path.firstOrNull() ?: return null
+        // **점이 2개 미만이면 저장하지 않는다.** 선 한 줄을 그릴 수 없는 데이터는 코스가 아니다 —
+        // 공용 `toSnapshotRequest`가 같은 기준(`size <= 1`)으로 스냅샷 요청을 만들지 않는데, 그러면
+        // 그 코스 카드는 **영구히 빈 칸**이 된다(요청이 없으니 다시 구울 기회도 없다). 2026-12-02에
+        // Android에서 그게 영구 스피너로 드러났고(placeholder가 로딩 모션을 끄지 못했다) 양쪽이 같은
+        // 자리에서 같은 기준으로 막는다(Android는 `CourseDetailViewModel`의 `route.path.size < 2`).
+        //
+        // TODO(저장 실패 알림): 지금은 **로그만** 남긴다 — 알림 수단과 문구는 사용자 확인이 필요해
+        //  양쪽 모두 보류 상태다. iOS만 먼저 토스트를 띄우면 그 결정이 한쪽으로 굳는다.
+        if (route.path.size < 2) {
+            println("[IosCourseRecommend] 좌표가 ${route.path.size}개뿐이라 코스를 저장하지 않는다")
+            return null
+        }
         val courseId = NSUUID().UUIDString
 
         database.courseQueries.insertCourse(

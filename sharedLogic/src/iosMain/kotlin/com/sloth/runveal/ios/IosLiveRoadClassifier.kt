@@ -27,6 +27,15 @@ class IosLiveRoadClassifier(
      * 안 부르면 앱을 켠 채 두 번째로 달릴 때 방금 달린 길이 또 처음 가는 길(금색)로 보인다 —
      * 예전에 적립 내역을 `by lazy`로 한 번만 읽어서 생겼던 문제다.
      */
+    /**
+     * 적립 상태가 달라졌는지 가리는 값 — 코스 썸네일 캐시를 언제 비울지 가리는 데 쓴다.
+     *
+     * [ExploredCoverageIndex.revision]을 그대로 내보낸다. `explored`가 private이라 Swift가 직접 못
+     * 닿아서 한 겹 둔다(`IosGeo`·`IosElevationAxis`와 같은 이유). **이미 메모리에 올린 맵에서
+     * 뽑으므로 DB를 다시 읽지 않는다** — [refreshExploredSegments] 뒤에 부르면 된다.
+     */
+    fun coverageRevision(): Long = explored.revision()
+
     fun refreshExploredSegments() {
         explored.refresh()
     }

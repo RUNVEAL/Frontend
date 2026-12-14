@@ -43,7 +43,9 @@ fun CourseSnapshotImage(
     request: SnapshotRequest?,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    placeholder: @Composable () -> Unit = { RunvealMapPlaceholder() },
+    /** 그림이 없는 동안 그 자리를 채운다. 인자는 **그릴 거리가 있는지**(요청이 만들어졌는지)로,
+     * 없으면 기다릴 것도 없으니 로딩 모션을 돌리지 않는다. */
+    placeholder: @Composable (willRender: Boolean) -> Unit = { RunvealMapPlaceholder(willRender = it) },
 ) {
     val context = LocalContext.current
     val colors = RunvealTheme.colors
@@ -67,15 +69,24 @@ fun CourseSnapshotImage(
 
     var sizePx by remember { mutableStateOf(IntSize.Zero) }
 
+    // 그릴 게 없는 요청([SnapshotRequest]를 못 만든 코스)은 **기다릴 것도 없다** — 로딩 모션을
+    // 돌리면 영원히 도는 스피너가 된다([RunvealMapPlaceholder] 주석).
+    val hasRequest = request != null
+
     val bitmap by produceState<ImageBitmap?>(initialValue = null, request, sizePx, renderer) {
         value = null
-        android.util.Log.d("CourseSnapshotDebug", "produceState request=${request != null} variant=${request?.variant} sizePx=$sizePx")
         if (request == null || sizePx.width <= 0 || sizePx.height <= 0) return@produceState
         val file = renderer.cachedFile(request, sizePx.width, sizePx.height)
             ?: renderer.getOrRender(request, sizePx.width, sizePx.height)
-        android.util.Log.d("CourseSnapshotDebug", "file=$file")
-        value = file?.let { decodeBitmap(it) }
-        android.util.Log.d("CourseSnapshotDebug", "bitmap decoded=${value != null}")
+        val decoded = file?.let { decodeBitmap(it) }
+        // **못 읽었으면 한 번만 다시 굽는다.** 캐시 파일이 그 사이 지워졌을 수 있다 — 예전엔 한
+        // 코스의 큰 카드와 목록 썸네일이 서로의 파일을 지워서 이 자리가 그대로 멈췄다
+        // (`CourseSnapshotDiskCache.deleteStaleVersions` 주석). 그 뿌리는 고쳤지만, 비슷한 경쟁이
+        // 또 나도 화면이 안 멈추게 안전망을 둔다.
+        //
+        // **한 번뿐이다.** 두 번째도 실패하면 원인이 경쟁이 아니라 그림 자체(스타일·좌표·메모리)라,
+        // 더 돌려도 같은 결과에 배터리만 쓴다. 그때는 빈 자리로 남는 게 맞다.
+        value = decoded ?: renderer.getOrRender(request, sizePx.width, sizePx.height)?.let { decodeBitmap(it) }
     }
 
     Box(modifier = modifier.onSizeChanged { sizePx = it }) {
@@ -88,7 +99,7 @@ fun CourseSnapshotImage(
                 contentScale = ContentScale.Crop,
             )
         } else {
-            placeholder()
+            placeholder(hasRequest)
         }
     }
 }
@@ -111,11 +122,17 @@ private const val LOADING_INDICATOR_DELAY_MS = 150L
  * 큰 카드에서는 작아 보인다. 비율은 Lottie가 맞춰 그린다.
  */
 @Composable
-private fun RunvealMapPlaceholder() {
+private fun RunvealMapPlaceholder(willRender: Boolean) {
     // 이 컴포저블은 그림이 없는 동안만 구성에 올라와 있다 — 그림이 오면 같이 사라지므로 이 효과도
     // 자동으로 취소된다.
+    //
+    // **[willRender]가 false면 모션을 아예 안 켠다.** 그릴 거리가 없는 코스(좌표가 모자라
+    // `SnapshotRequest`를 못 만든 경우)는 아무리 기다려도 그림이 안 오는데, 로딩 모션은 스스로
+    // 꺼지지 않아 **영원히 도는 스피너**가 된다. 그런 코스는 애초에 저장되지 않게 막는 게 본 대책이고
+    // (`CourseDetailViewModel.saveCourse`), 여기선 이미 저장된 것이 화면을 멈춘 것처럼 보이지 않게만 한다.
     var showIndicator by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(willRender) {
+        if (!willRender) return@LaunchedEffect
         delay(LOADING_INDICATOR_DELAY_MS)
         showIndicator = true
     }

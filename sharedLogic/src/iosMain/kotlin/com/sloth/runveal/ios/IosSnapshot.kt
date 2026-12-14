@@ -1,14 +1,13 @@
 package com.sloth.runveal.ios
 
 import com.sloth.runveal.map.LatLon
-import com.sloth.runveal.map.snapshot.GeoBounds
 import com.sloth.runveal.map.snapshot.SnapshotRequest
 import com.sloth.runveal.map.snapshot.SnapshotVariant
 import com.sloth.runveal.map.snapshot.toMultiPathSnapshotRequest
 import com.sloth.runveal.map.snapshot.toSnapshotRequest
 
 /**
- * 지도 스냅샷 요청·줌 계산을 iOS에서 부르기 위한 얇은 래퍼.
+ * 지도 스냅샷 요청을 iOS에서 만들기 위한 얇은 래퍼.
  *
  * commonMain의 **최상위 확장 함수**(`List<LatLon>.toSnapshotRequest` 등)인데, Kotlin/Native는 최상위
  * 선언을 `<파일이름>Kt` 클래스로 묶어서 내보내 Swift 쪽 이름이 파일 이름에 묶인다. 파일을 옮기거나

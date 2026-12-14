@@ -61,6 +61,10 @@ class TrackLocalStore(
         filteredGpx: String,
         rawGpx: String,
         nowEpochMs: Long,
+        /** 일시정지로 멈춰 있던 시간의 합. **기본값을 두지 않는다** — 빠뜨리면 경과 시간이 조용히
+         * 틀어지고(기록이 화면보다 길게 남는다) 그걸 알아챌 방법이 없다. 일시정지 개념이 없는
+         * 출처(Health Connect)는 0을 명시해서 넘긴다. */
+        pausedDurationMs: Long,
         source: TrackSource = TrackSource.LOCAL,
         externalId: String? = null,
     ) {
@@ -86,6 +90,7 @@ class TrackLocalStore(
             updated_at_epoch_ms = nowEpochMs,
             source = source.name,
             external_id = externalId,
+            paused_duration_ms = pausedDurationMs,
         )
     }
 
@@ -223,9 +228,14 @@ class TrackLocalStore(
     }
 
     /** 기록 탭 한 줄치 요약 — 라벨 포맷은 화면(ViewModel)이 맡고, 여기선 숫자/시각만 넘긴다. */
+    private fun elapsedMsOf(finishedAtEpochMs: Long, startedAtEpochMs: Long, pausedDurationMs: Long): Long =
+        (finishedAtEpochMs - startedAtEpochMs - pausedDurationMs).coerceAtLeast(0)
+
     data class TrackSummary(
         val id: String,
         val startedAtEpochMs: Long,
+        /** 일시정지를 **뺀** 경과 시간 — 러닝 화면에 찍히던 숫자와 같은 기준이다(Track.sq
+         * `paused_duration_ms` 주석). 행에서 바로 꺼내는 값이 아니라 여기서 계산한다. */
         val elapsedMs: Long,
         val distanceMeters: Double,
         /** 역지오코딩으로 채우는 장소명 — 아직 조회 전/실패면 null이라 화면이 대체 제목을 쓴다. */
@@ -241,7 +251,7 @@ class TrackLocalStore(
                 TrackSummary(
                     id = row.id,
                     startedAtEpochMs = row.started_at_epoch_ms,
-                    elapsedMs = row.finished_at_epoch_ms - row.started_at_epoch_ms,
+                    elapsedMs = elapsedMsOf(row.finished_at_epoch_ms, row.started_at_epoch_ms, row.paused_duration_ms),
                     distanceMeters = row.distance_meters,
                     placeName = row.place_name,
                 )
@@ -267,7 +277,7 @@ class TrackLocalStore(
                 TrackSummary(
                     id = row.id,
                     startedAtEpochMs = row.started_at_epoch_ms,
-                    elapsedMs = row.finished_at_epoch_ms - row.started_at_epoch_ms,
+                    elapsedMs = elapsedMsOf(row.finished_at_epoch_ms, row.started_at_epoch_ms, row.paused_duration_ms),
                     distanceMeters = row.distance_meters,
                     placeName = row.place_name,
                 )

@@ -29,14 +29,31 @@ extension View {
         self
     }
 
-    /// 글래스 표면 (현재는 블러 없는 fallback 스타일: glassFallbackSurface + border.subtle 1pt).
+    /// 글래스 표면 — **뒤 배경을 블러로 흐리고** 그 위에 반투명 면과 1pt 테두리를 얹는다.
     ///
-    /// TODO: 뒤 배경 블러(RunvealEffects.glassBlur)는 SwiftUI 기본 API로 불가.
-    ///  iOS 15+의 `.background(.ultraThinMaterial)` 같은 Material 도입 시
-    ///  surface.default + border.default + blur로 교체 검토. (Android도 같은 이유로 TODO 상태)
-    func runvealGlass<S: Shape>(_ shape: S) -> some View {
+    /// 시안 `effect/glass`: 배경 `surface/default`(#272626 **50%**) + 테두리 `border/default` 1px,
+    /// 블러 반경 13(`RunvealEffects.glassBlur`). 계속 떠 있는 요소(탭바, 지도 위 버튼, 토글, 칩,
+    /// 패널, 다이얼로그)가 이걸 쓴다 — **토스트·바텀시트는 불투명**(`surface/raised`)이라 제외다.
+    ///
+    /// **블러는 `.ultraThinMaterial`로 낸다.** SwiftUI에는 **반경을 숫자로 주는 배경 블러가 없고**
+    /// Material 단계(ultraThin~ultraThick)만 있어서 13을 그대로 넣을 자리가 없다. 위에
+    /// `surface/default`를 얹으므로 Material 자체 틴트는 가장 옅은 단계여야 한다.
+    ///
+    /// **`RunvealEffects.glassFallbackSurface`는 쓰지 않는다.** 그건 블러를 못 쓰는
+    /// **Android 12 미만**용으로 불투명도를 0.85까지 올린 대체값이고, 같은 이유로 디자이너가 준
+    /// `surface/floating-aos`도 **Android 전용**이다. iOS는 진짜 블러가 되니 시안 값 50%를 쓴다.
+    /// 토큰 생성기에 플랫폼 필터가 없어 Swift에도 그 상수들이 생기지만 **안 쓰는 값**이다.
+    ///
+    /// 테두리는 `border/default`다 — `border/subtle`의 설명이 "글래스 카드 가장자리 하이라이트"여서
+    /// 헷갈리지만, `effect/glass.blur`와 시안 `Overlay/Dialog` 둘 다 `border/default`를 가리킨다
+    /// (`RunvealDialog`가 그 값을 직접 쓰고 있었다).
+    /// - Parameter border: 테두리 색. `nil`이면 `border/default`다. 선택 상태에서 테두리만 강조색이
+    ///   되는 자리(`RunvealCourseCard`)가 있어 열어 둔다 — 그 자리도 블러는 같이 받아야 한다.
+    func runvealGlass<S: Shape>(_ shape: S, border: Color? = nil) -> some View {
         self
-            .background(RunvealEffects.glassFallbackSurface, in: shape)
-            .overlay(shape.stroke(RunvealTheme.colors.border.subtle, lineWidth: 1))
+            // `.background`는 뒤에 붙는 쪽이 **더 아래**에 깔린다 — Material이 맨 아래, 그 위에 틴트.
+            .background(RunvealTheme.colors.surface.default, in: shape)
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(shape.stroke(border ?? RunvealTheme.colors.border.default, lineWidth: 1))
     }
 }

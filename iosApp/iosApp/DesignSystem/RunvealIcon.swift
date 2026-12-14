@@ -59,7 +59,18 @@ struct RunvealIconLayer {
 /// 아이콘 하나. design/icons/*.svg에서 빌드 때 자동 생성된다
 /// (gradle/runveal-icons-swift.gradle.kts → RunvealIcons.swift).
 struct RunvealIconSpec {
-    /// 원본 SVG의 viewBox — design/icons의 모든 아이콘이 24x24다.
+    /**
+     원본 SVG의 viewBox — design/icons의 아이콘이 **거의 다** 24x24다.
+
+     ⚠ **예외가 있다.** `polygon2.svg`(현위치 마커의 진행 방향 화살표)는 실제로 **16x15**라,
+     이 값으로 비례를 잡으면 **2/3 크기로 줄어든다.** 그래서 그 아이콘을 쓰는 쪽은
+     [RunvealIcon]을 거치지 않고 경로를 직접 받아 네이티브 좌표로 그린다
+     (`RunvealCurrentLocationMarker.arrowPath`).
+
+     아이콘마다 자기 viewBox를 들게 고치는 건 **생성기(gradle/runveal-icons-swift.gradle.kts)까지
+     걸리는 디자인시스템 전역 변경**이라 여기서 하지 않았다(2026-12-01). 고칠 때는 24로 그려진
+     나머지 전부가 같이 흔들리는지 보고 한 번에 간다.
+     */
     static let viewBox: CGFloat = 24
 
     let layers: [RunvealIconLayer]

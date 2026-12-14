@@ -2,7 +2,6 @@ package com.sloth.runveal.core.map.internal.maplibre
 
 import com.sloth.runveal.designsystem.map.RunvealDong
 import com.sloth.runveal.dong.DongBoundary
-import com.sloth.runveal.dong.DongExploreRate
 import com.sloth.runveal.dong.DongPolygonPart
 import com.sloth.runveal.dong.Polylabel
 import com.sloth.runveal.dong.RingWinding
@@ -86,13 +85,9 @@ internal object DongGeoJsonBuilder {
         nameByAdmCd2: Map<String, String>,
         percents: Map<String, Int>,
     ): String {
-        // "내 동네" 꼬리표를 붙일 동 — **거리가 아니라 탐험률 기준**이고 같은 퍼센트면 코드가 작은
-        // 쪽이다(공용 [DongExploreRate.topDongCode]). 기록이 없으면 null이라 어느 동에도 안 붙는다.
-        //
-        // 지도 라벨이 "메인"으로 크게 그리는 동([DongOverlayLayer]의 mainDongCode)과는 **다른 개념**이다
-        // — 그쪽은 지도 가운데 보이는 동이고(HomeMapOverlayScreen이 centerDongCode를 넣는다) 이쪽은
-        // 가장 많이 탐험한 동이다. 둘이 같을 수도, 다를 수도 있다.
-        val topDongCode = DongExploreRate.topDongCode(percents)
+        // 꼬리표를 붙일 동을 여기서 가리지 않는다 — **메인 라벨에만** 붙으므로 레이어가 필터로
+        // 이미 가려 놓는다([DongOverlayLayer]의 `myDongEntries`). 어느 동이 메인인지는 화면이
+        // 정하는데(현위치 우선), GeoJSON은 화면보다 먼저 만들어져서 여기서는 알 수 없다.
         val features = partsByAdmCd2.mapNotNull { (admCd2, parts) ->
             val name = nameByAdmCd2[admCd2] ?: return@mapNotNull null
             val largest = parts.maxByOrNull { ringAreaAbs(it.exterior) } ?: return@mapNotNull null
@@ -101,16 +96,62 @@ internal object DongGeoJsonBuilder {
             Feature.fromGeometry(Point.fromLngLat(anchor.lon, anchor.lat)).apply {
                 addStringProperty("adm_cd2", admCd2)
                 addStringProperty("name", name)
+                // 이름을 숫자 덩어리 기준으로 쪼개 슬롯에 담는다 — 레이어가 그 사이에만 투명
+                // 스페이서를 끼워 "3동"이 붙는 걸 막는다([DongOverlayLayer.NAME_SPACER_FONT_SCALE]).
+                // 숫자가 없으면(대부분의 동) 슬롯을 **아예 안 쓴다** — 레이어가 `coalesce`로 `name`을
+                // 집어 가므로 전국 3천여 동에 빈 속성을 다섯 개씩 달지 않아도 된다.
+                val parts = splitNameAroundDigits(name)
+                if (parts.size > 1) {
+                    parts.take(NAME_PART_SLOTS).forEachIndexed { i, part -> addStringProperty(namePartKey(i), part) }
+                }
                 addNumberProperty("level", RunvealDong.levelOf(percent))
                 addStringProperty("percentValue", "$percent")
-                // 라벨에 "내 동네" 줄을 붙일지 — 레이어가 이 값으로 가른다.
-                addBooleanProperty("isTopDong", admCd2 == topDongCode)
                 // 라벨끼리 겹칠 때 탐험률 높은 쪽을 살리는 데 쓴다([DongOverlayLayer]의 symbolSortKey).
                 // 표시용 percentValue는 문자열이라 계산에 못 쓴다.
                 addNumberProperty("percent", percent)
             }
         }
         return FeatureCollection.fromFeatures(features).toJson()
+    }
+
+    /**
+     * 라벨 이름을 담는 슬롯 수 — `namePart0`..`namePart4`.
+     *
+     * [splitNameAroundDigits]가 "글자 덩어리 / 숫자 덩어리"를 번갈아 내므로 실제로는 **1개(숫자 없음)
+     * 아니면 3개**("온양3동" → 온양·3·동)다. 5는 "가1나2다"처럼 숫자 덩어리가 둘인 이름까지 받는
+     * 여유분이다. 남는 슬롯은 빈 문자열이라 아무것도 안 그린다.
+     *
+     * **표현식이 고정 구조라 슬롯 수가 필요하다** — `format`은 레이어를 만들 때 한 번 조립되므로
+     * 피처마다 섹션 수가 달라질 수 없다. 레이어 쪽 상수와 **같은 값**이어야 한다.
+     */
+    internal const val NAME_PART_SLOTS = 5
+
+    internal fun namePartKey(index: Int): String = "namePart$index"
+
+    /**
+     * 이름을 **숫자 덩어리**와 그 밖으로 번갈아 쪼갠다.
+     * ```
+     * "신사동"          -> [신사동]
+     * "온양3동"         -> [온양, 3, 동]
+     * "종로1·2·3·4가동"  -> [종로, 1·2·3·4, 가동]
+     * ```
+     * 숫자 덩어리는 **숫자로 시작해 숫자로 끝난다** — 가운뎃점 같은 구분자는 숫자 사이에 있을 때만
+     * 덩어리에 들어간다. 그래야 "3·"처럼 구분자가 꼬리에 붙지 않는다.
+     *
+     * **덩어리 안쪽(1·2·3·4)은 쪼개지 않는다.** 거기까지 벌리면 숫자열이 흩어져 보인다 —
+     * 자간 때문에 붙어 보이는 자리는 **한글과 숫자가 만나는 경계**다.
+     */
+    internal fun splitNameAroundDigits(name: String): List<String> {
+        val digits = Regex("[0-9](?:[0-9·ㆍ・]*[0-9])?")
+        val out = mutableListOf<String>()
+        var last = 0
+        digits.findAll(name).forEach { m ->
+            if (m.range.first > last) out += name.substring(last, m.range.first)
+            out += m.value
+            last = m.range.last + 1
+        }
+        if (last < name.length) out += name.substring(last)
+        return if (out.isEmpty()) listOf(name) else out
     }
 
     private fun Feature.withLevelProperties(admCd2: String, percents: Map<String, Int>): Feature {

@@ -14,7 +14,6 @@ enum TabCourseStrings {
     static let more = "더보기"
     static let startWithThisCourse = "이 코스로 러닝 시작"
     static let startNow = "바로 시작"
-    static let courseDetail = "코스 상세"
     static let moreRename = "이름 수정"
     static let moreExportGpx = "GPX 내보내기"
     static let moreDelete = "삭제"
@@ -27,6 +26,10 @@ enum TabCourseStrings {
     static let renameInputPlaceholder = "코스 이름을 입력하세요"
     static let renameCancel = "취소"
     static let renameConfirm = "저장"
+    // 저장한 코스를 다 달렸을 때 — "다음에 달려볼 코스" 카드 자리에 새 코스를 권한다.
+    static let allRunTitle = "저장한 코스를 모두 달렸어요"
+    static let allRunDescription = "새로운 길로 코스를 만들어볼까요?"
+    static let allRunAction = "코스 만들기"
     static let notReady = "아직 개발 중입니다"
 }
 
@@ -35,58 +38,49 @@ enum TabCourseStrings {
 /// 탭을 나갔다 들어올 때마다 다시 불러온다 — 그 사이 새로 저장한 코스가 반영돼야 한다.
 struct CourseScreen: View {
     let onCreateCourseClick: () -> Void
-    /// 줄 오른쪽 아이콘을 누르면 코스 상세로 — 값은 id만 넘기고 화면이 로컬 DB에서 다시 읽는다.
-    /// 줄 전체를 누르는 건 상세로 가지 않고 위 큰 카드를 그 코스로 바꾸는 동작이라, 화면 안에서 끝낸다.
+    /// 줄 전체를 누르면 코스 상세로 — 값은 id만 넘기고 화면이 로컬 DB에서 다시 읽는다.
+    /// 줄 오른쪽 아이콘은 그 코스로 **바로 시작**이라 화면 안에서 끝낸다([start]).
     let onCourseClick: (SavedCourseItem) -> Void
 
     @State private var courses: [SavedCourseItem] = []
     @State private var isLoading = true
-    /// 목록에서 고른 코스의 ID — 위 큰 카드가 이걸 띄운다([featuredCourse]).
-    @State private var selectedCourseId: String?
     /// 더보기에서 고른 코스 — 이름 수정 시트/삭제 다이얼로그가 어떤 코스인지 들고 있는다.
     @State private var renameTarget: SavedCourseItem?
     @State private var deleteTarget: SavedCourseItem?
     @State private var isNotReadyToastVisible = false
     /// 떠 있는 더보기 메뉴 — 어느 코스의 어느 자리인지. nil이면 안 떠 있다.
     @State private var moreMenu: CourseMoreMenuTarget?
+    /// 메뉴를 띄울 좌표 공간의 높이. 아래로 띄우면 탭바에 가리는지 재는 기준이다.
+    @State private var menuSpaceHeight: CGFloat = 0
+    /// 떠 있는 메뉴의 높이. 항목 수에 따라 달라져서 그릴 때 재 둔다.
+    @State private var menuHeight: CGFloat = 0
 
     /**
-     위 큰 카드에 띄울 코스 — 목록에서 고른 것, 아직 아무것도 안 골랐으면 가장 최근에 저장한
-     코스(목록 첫 줄, `최근 저장순`)다.
+     "다음에 달려볼 코스" 카드에 띄울 코스 — **아직 안 달린** 코스 중 가장 최근에 저장한 것.
 
-     **ID로** 들고 있는 이유: 목록은 이름을 바꾸거나 코스를 지울 때마다 다시 불러오면서(`reload`)
-     항목을 새로 만든다 — 객체를 들고 있으면 이름을 바꾼 뒤에도 카드에 옛 제목이 남는다. 고른
-     코스를 지웠으면 ID를 못 찾으니 기본값으로 돌아간다(Android `CourseScreen`과 같은 방식).
+     [courses]가 이미 저장 최신순이라 앞에서부터 처음 걸리는 안 달린 코스가 그 코스다. 전부
+     달렸으면 nil — 그때는 카드 자리에 새 코스를 만들라고 권하는 안내를 띄운다.
      */
-    private var featuredCourse: SavedCourseItem? {
-        if let id = selectedCourseId, let found = courses.first(where: { $0.id == id }) {
-            return found
-        }
-        return courses.first
-    }
+    private var featuredCourse: SavedCourseItem? { courses.first { !$0.hasRun } }
 
     /// 더보기 아이콘 자리를 재는 기준 좌표 공간 — 화면 루트에 이름을 붙여 둔다.
     private static let menuSpace = "course-more-menu"
-    /// 아이콘과 메뉴 사이 간격. 아이콘을 가리지 않게 **아래로** 띄운다.
+    /// 아이콘과 메뉴 사이 간격. 아이콘을 가리지 않게 띄운다.
     private static let menuGap: CGFloat = 4
+    /// 하단 플로팅 탭바가 덮는 높이 — 목록이 탭바를 피할 때 쓰는 값과 같다. 메뉴도 여기까지만 내려간다.
+    /// 목록 아래 여백 — 탭바 위로 16을 띄운다(지금까지 쓰던 `sizeTabBar + 24`와 같은 값이다).
+    private static let tabBarInset: CGFloat =
+        RunvealTabBarLayout.contentBottomPadding(gap: RunvealSpacing.space16)
+
+    /// 상단 히어로 크기(시안 `Graphic/My Course`). 기록 탭(`RecordScreen`)과 **같은 값**이다 —
+    /// 같은 그래픽이 탭마다 다른 크기로 보이지 않게 맞췄다.
+    private static let heroWidth: CGFloat = 480
+    private static let heroHeight: CGFloat = 136
 
     var body: some View {
         let colors = RunvealTheme.colors
         ZStack(alignment: .top) {
             colors.bg.canvas.ignoresSafeArea()
-
-            // 화면 맨 위부터 깔리는 히어로 이미지 — 원본 비율(1920:544)대로 보여준다.
-            //
-            // **`.fill`을 쓰면 안 된다.** SwiftUI의 fill은 제안된 공간을 *덮도록* 키우는데, ZStack이
-            // 화면 세로 전체를 제안하므로 비율을 맞추려고 가로로 수천 pt까지 커진다(가운데만 보여
-            // 화면을 몇 배 확대한 꼴이 된다). `.fit`이면 가로에 맞춰 들어가고 높이가 비율대로
-            // 정해진다 — Android의 `fillMaxWidth().aspectRatio(...)`와 같은 결과다.
-            RunvealImages.myCourse
-                .resizable()
-                .aspectRatio(1920.0 / 544.0, contentMode: .fit)
-                .frame(maxWidth: .infinity)
-                .ignoresSafeArea(edges: .top)
-                .allowsHitTesting(false)
 
             ScrollView {
                 VStack(spacing: 0) {
@@ -97,17 +91,34 @@ struct CourseScreen: View {
                         CourseTopBarActionButton(onClick: onCreateCourseClick)
                     }
 
-                    if let featured = featuredCourse {
-                        CourseRecommendationCard(
-                            badgeLabel: TabCourseStrings.recommendBadge,
-                            course: featured,
-                            menuSpace: Self.menuSpace,
-                            onMoreTap: { anchor in
-                                moreMenu = CourseMoreMenuTarget(course: featured, anchor: anchor)
-                            },
-                            onStartClick: { start(course: featured) }
-                        )
-                        .padding(.horizontal, RunvealLayout.marginScreen)
+                    // 카드 조건과 목록 조건을 **나눈다** — 전부 달려서 띄울 코스가 없을 때도
+                    // (featuredCourse == nil) 저장한 코스 목록 자체는 그대로 보여야 한다.
+                    if !courses.isEmpty {
+                        if let featured = featuredCourse {
+                            CourseRecommendationCard(
+                                badgeLabel: TabCourseStrings.recommendBadge,
+                                course: featured,
+                                menuSpace: Self.menuSpace,
+                                onMoreTap: { anchor in
+                                    moreMenu = CourseMoreMenuTarget(course: featured, anchor: anchor)
+                                },
+                                onStartClick: { start(course: featured) },
+                                // 카드를 누르면 코스 상세로 — 목록 줄을 누른 것과 같은 자리로 간다.
+                                onClick: { onCourseClick(featured) }
+                            )
+                            .padding(.horizontal, RunvealLayout.marginScreen)
+                        } else {
+                            // 저장한 코스를 다 달렸다 — 카드 자리에 새 코스를 만들라고 권한다.
+                            // TODO: 전용 시안이 나오면 교체한다. 지금은 빈 상태 컴포넌트를 그대로 쓴다.
+                            RunvealEmptyState(
+                                title: TabCourseStrings.allRunTitle,
+                                description: TabCourseStrings.allRunDescription,
+                                actionLabel: TabCourseStrings.allRunAction,
+                                onActionClick: onCreateCourseClick
+                            )
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, RunvealLayout.marginScreen)
+                        }
 
                         SavedCourseSectionHeader(
                             title: TabCourseStrings.sectionTitle,
@@ -125,8 +136,8 @@ struct CourseScreen: View {
                                     onMoreTap: { anchor in
                                         moreMenu = CourseMoreMenuTarget(course: course, anchor: anchor)
                                     },
-                                    onClick: { selectedCourseId = course.id },
-                                    onDetailClick: { onCourseClick(course) }
+                                    onClick: { onCourseClick(course) },
+                                    onStartClick: { start(course: course) }
                                 )
                             }
                         }
@@ -135,7 +146,31 @@ struct CourseScreen: View {
                 }
                 .frame(maxWidth: .infinity)
                 // 하단 플로팅 탭바에 가리지 않게 — 탭바 높이 + 위아래 여백만큼 띄운다.
-                .padding(.bottom, RunvealLayout.sizeTabBar + RunvealSpacing.space24)
+                .padding(.bottom, Self.tabBarInset)
+            }
+            // **상단 배경 그래픽을 형제가 아니라 배경으로 깐다**(시안 `Graphic/My Course`, 480x136).
+            // **상태바·앱바 뒤**까지 올라간다.
+            //
+            // **형제로 두면 화면이 깨진다.** `ZStack`은 가장 큰 자식에 맞춰 크기가 정해지므로, 390
+            // 화면에 480짜리 형제를 넣으면 ZStack이 480 폭이 되고 그 안의 앱바·제목·목록·탭바가
+            // 480 기준으로 배치된다 — 왼쪽이 잘리고 전체가 밀려 보인다(실제로 그렇게 깨졌다).
+            // **배경은 레이아웃에 영향을 주지 않아** 그 문제가 없다.
+            //
+            // **같은 480 글로우를 `ResultScreen`이 이미 배경으로 깔고 있다** — 거기 주석에 같은
+            // 증상("닫기 버튼이 사라지고 글자가 양옆으로 잘리던 원인")과 해법이 적혀 있다. 이 파일을
+            // 먼저 고칠 때 그걸 못 보고 형제로 뒀다가 같은 함정에 걸렸다. **셋이 같은 수법을 쓴다.**
+            //
+            // Android는 `requiredSize`로 같은 일을 한다 — 부모 제약을 무시하면서 부모 크기에는
+            // 영향을 주지 않는다. SwiftUI `.frame`에는 그 성질이 없어서 배경으로 돌린다.
+            //
+            // `RunvealImages`는 에셋 카탈로그가 아니라 **번들 PNG**를 그대로 읽어서(배율 메타데이터가
+            // 없다) 크기는 쓰는 쪽이 정해야 한다 — 생성 파일 주석에도 그렇게 적혀 있다.
+            .background(alignment: .top) {
+                RunvealImages.myCourse
+                    .resizable()
+                    .frame(width: Self.heroWidth, height: Self.heroHeight)
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
             }
 
             if courses.isEmpty && !isLoading {
@@ -154,11 +189,14 @@ struct CourseScreen: View {
             }
 
             if isNotReadyToastVisible {
+                // 시안은 토스트를 **하단**에 둔다(`Overlay/Toast`: "하단 GNB(또는 하단 버튼) 위 8").
+                // 그 8은 **탭바의 보이는 모서리에서 재는 빈 간격**이다 — 전에는 `sizeTabBar + 8`로
+                // 적어서 탭바 컨테이너의 위쪽 여백 8 안에 들어가 **딱 붙어** 보였다(2026-12-01 수정).
                 VStack {
+                    Spacer()
                     RunvealToast(message: TabCourseStrings.notReady)
                         .padding(.horizontal, RunvealLayout.marginScreen)
-                        .padding(.vertical, RunvealSpacing.space16)
-                    Spacer()
+                        .padding(.bottom, RunvealTabBarLayout.contentBottomPadding(gap: RunvealSpacing.space8))
                 }
             }
 
@@ -166,6 +204,14 @@ struct CourseScreen: View {
         }
         // 더보기 아이콘이 자기 자리를 재는 기준 — 메뉴를 띄우는 자리와 같은 공간이어야 한다.
         .coordinateSpace(name: Self.menuSpace)
+        // 그 공간이 얼마나 높은지도 같이 재 둔다 — 메뉴를 위로 뒤집을지 여기서 갈린다.
+        .background(
+            GeometryReader { geometry in
+                Color.clear
+                    .onAppear { menuSpaceHeight = geometry.size.height }
+                    .onChange(of: geometry.size.height) { _, next in menuSpaceHeight = next }
+            }
+        )
         .task { await reload() }
         // 토스트 자체는 타이머를 모르는 순수 컴포넌트라 사라지는 건 여기서 재운다.
         .task(id: isNotReadyToastVisible) {
@@ -218,7 +264,8 @@ struct CourseScreen: View {
     /// 카드 안에서 그리면 `clipShape`에 잘리고 러닝 시작 버튼이 위를 덮는다. 여기서 그리면 둘 다
     /// 없어지고, 바깥을 눌러 닫는 것도 같이 붙는다(Android `DropdownMenu`와 같은 동작).
     ///
-    /// 자리는 아이콘 **바로 아래**다 — 아이콘을 가리지 않아야 어느 줄의 메뉴인지 보인다.
+    /// 자리는 아이콘 **바로 아래**다 — 아이콘을 가리지 않아야 어느 줄의 메뉴인지 보인다. 다만
+    /// 목록 끝 줄처럼 아래로 띄우면 하단 플로팅 탭바에 덮이는 자리에서는 위로 뒤집는다([menuTop]).
     @ViewBuilder
     private var moreMenuOverlay: some View {
         if let target = moreMenu {
@@ -247,19 +294,48 @@ struct CourseScreen: View {
                         deleteTarget = target.course
                     }
                 )
-                // 오른쪽 끝을 아이콘에 맞추고, 아이콘 아래로 내린다. 가로는 메뉴 폭만큼 되돌려야
-                // 오른쪽 정렬이 된다.
+                // 항목 수에 따라 높이가 달라져서 그릴 때 재 둔다 — 위로 뒤집을지 이 높이로 가린다.
+                .background(
+                    GeometryReader { geometry in
+                        Color.clear
+                            .onAppear { menuHeight = geometry.size.height }
+                            .onChange(of: geometry.size.height) { _, next in menuHeight = next }
+                    }
+                )
+                // 재기 전 한 프레임은 자리를 모른다 — 아래에 잠깐 떴다가 올라가는 게 보이지 않게 숨긴다.
+                .opacity(menuHeight > 0 ? 1 : 0)
+                // 오른쪽 끝을 아이콘에 맞춘다. 가로는 메뉴 폭만큼 되돌려야 오른쪽 정렬이 된다.
                 .alignmentGuide(.leading) { dimension in -(target.anchor.maxX - dimension.width) }
-                .alignmentGuide(.top) { _ in -(target.anchor.maxY + Self.menuGap) }
+                .alignmentGuide(.top) { _ in -menuTop(anchor: target.anchor) }
             }
         }
+    }
+
+    /// 메뉴 위쪽 모서리가 놓일 자리(좌표 공간 기준).
+    ///
+    /// 기본은 아이콘 **바로 아래**다. 거기로 내리면 하단 플로팅 탭바에 덮이는 줄 — 목록 끝 쪽 —
+    /// 에서만 아이콘 **위로** 뒤집는다(Android `MenuBelowAnchorPositionProvider`와 같은 규칙).
+    private func menuTop(anchor: CGRect) -> CGFloat {
+        let below = anchor.maxY + Self.menuGap
+        // 아직 못 잰 동안은 기본 자리 — 어차피 `menuHeight`가 0이면 메뉴를 숨겨 둔다.
+        guard menuHeight > 0, menuSpaceHeight > 0 else { return below }
+        guard below + menuHeight > menuSpaceHeight - Self.tabBarInset else { return below }
+        let above = anchor.minY - Self.menuGap - menuHeight
+        // 위로도 자리가 모자라면(화면이 아주 짧은 경우) 아래 그대로 둔다 — 잘려 나가는 것보단 낫다.
+        return above >= 0 ? above : below
     }
 
     private func reload() async {
         let loaded = await Task.detached(priority: .userInitiated) {
             IosCourseList.shared.load()
         }.value
-        courses = loaded
+        // **목록을 화면에 올리기 전에** 비운다 — 뒤에 하면 카드가 옛 그림을 한 프레임 띄운다.
+        // 적립이 그대로면 아무 일도 하지 않으므로 목록을 읽을 때마다 불러도 된다.
+        CourseSnapshotRenderer.shared.invalidateCourseThumbnailsIfCoverageChanged(
+            revision: loaded.coverageRevision,
+            ownerIds: loaded.items.map(\.id)
+        )
+        courses = loaded.items
         isLoading = false
     }
 
@@ -284,7 +360,8 @@ struct CourseScreen: View {
     /// 그리는 데 쓴다. 순환 코스는 도착 핀을 생략해야 해서 isLoop도 같이 넘긴다.
     private func start(course: SavedCourseItem) {
         RunvealAnalyticsLogger.logCourseStart(fromRecommend: false)
-        SelectedCourseHolder.shared.publish(path: course.path, isLoop: course.isLoop)
+        // 저장된 코스라 id가 있다 — 러닝이 끝나 기록이 저장되면 이 코스를 "달림"으로 적는다.
+        SelectedCourseHolder.shared.publish(path: course.path, isLoop: course.isLoop, courseId: course.id)
         // 탭 화면에서는 기록 화면으로 직접 못 가므로, 홈 셸이 보는 홀더에 담아 두고 탭을 홈으로
         // 돌린 뒤 기록 흐름으로 들어간다 — Android는 탭 NavHost가 같은 그래프라 바로 navigate한다.
         RunvealPendingCourseRun.shared.request()
@@ -333,6 +410,9 @@ private struct CourseRecommendationCard: View {
     let menuSpace: String
     let onMoreTap: (CGRect) -> Void
     let onStartClick: () -> Void
+    /// 카드(버튼 바깥)를 눌렀을 때 — 코스 상세로 간다. 안쪽 버튼이 먼저 이벤트를 받으므로
+    /// 더보기·바로 시작을 눌러도 여기가 같이 불리지 않는다.
+    let onClick: () -> Void
 
     private static let mapHeight: CGFloat = 160
 
@@ -354,11 +434,11 @@ private struct CourseRecommendationCard: View {
                     .background(colors.surface.raised, in: RunvealShapes.full)
                     .padding(RunvealSpacing.space12)
 
-                RunvealShapes.full
-                    .fill(colors.accent.glow)
-                    .overlay { RunvealShapes.full.stroke(colors.bg.map, lineWidth: 2) }
-                    .frame(width: 18, height: 18)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                // **카드 가운데에 점을 그리지 않는다**(2026-12-01 제거). 현재 위치 마커와 같은 치수
+                // (지름 18 + 테두리 2)로 **정가운데**에 금색 점을 그리고 있었는데, 스냅샷 카메라는
+                // **코스 bbox**에 맞춰져 있어 그 지점이 사용자 위치가 아니었다 — 아무것도 가리키지
+                // 않는 점이었고, 경로 위 출발 마커(겉지름 12.8)보다 1.6배 커서 그쪽이 작아 보였다.
+                // 출발·도착 점은 스냅샷이 그린다(`CourseSnapshotRenderer`). Android에도 없다.
             }
             .frame(height: Self.mapHeight)
 
@@ -411,6 +491,10 @@ private struct CourseRecommendationCard: View {
         .background(colors.surface.default, in: RunvealShapes.radius24)
         .overlay { RunvealShapes.radius24.stroke(colors.border.default, lineWidth: 1) }
         .clipShape(RunvealShapes.radius24)
+        // 카드 전체가 눌리되 안쪽 버튼(더보기·바로 시작)이 먼저 받는다 — Button으로 감싸면 그
+        // 버튼들이 묻히므로 탭 제스처를 쓴다(`SavedCourseListItem`과 같다).
+        .contentShape(RunvealShapes.radius24)
+        .onTapGesture(perform: onClick)
     }
 }
 
@@ -448,14 +532,10 @@ private struct SavedCourseListItem: View {
     let course: SavedCourseItem
     let menuSpace: String
     let onMoreTap: (CGRect) -> Void
-    /// 줄 전체를 눌렀을 때 — 위 큰 카드를 이 코스로 바꾼다.
+    /// 줄 전체를 눌렀을 때 — 코스 상세로 간다.
     let onClick: () -> Void
-    /// 오른쪽 원형 아이콘을 눌렀을 때 — 코스 상세로 간다.
-    ///
-    /// 아이콘은 재생(▶) 그대로다. 줄에서 바로 달리기 시작하던 자리였는데, 줄 탭이 "위 카드 바꾸기"가
-    /// 되면서 상세로 들어갈 자리가 필요해져 이쪽으로 옮겼다 — 달리기 시작은 위 큰 카드의 같은
-    /// 아이콘(`CourseRecommendationCard`)이 맡는다.
-    let onDetailClick: () -> Void
+    /// 오른쪽 재생(▶) 아이콘을 눌렀을 때 — 이 코스로 바로 러닝을 시작한다.
+    let onStartClick: () -> Void
 
     var body: some View {
         let colors = RunvealTheme.colors
@@ -489,7 +569,7 @@ private struct SavedCourseListItem: View {
 
             CourseMoreMenuButton(coordinateSpace: menuSpace, onTap: onMoreTap)
 
-            Button(action: onDetailClick) {
+            Button(action: onStartClick) {
                 RunvealIcon(RunvealIcons.play, tint: colors.accent.default, size: 16)
                     .frame(width: 44, height: 44)
                     .background(colors.surface.default, in: RunvealShapes.full)
@@ -497,11 +577,11 @@ private struct SavedCourseListItem: View {
                     .contentShape(RunvealShapes.full)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(TabCourseStrings.courseDetail)
+            .accessibilityLabel(TabCourseStrings.startNow)
         }
         .padding(.vertical, RunvealSpacing.space12)
         .frame(maxWidth: .infinity)
-        // 줄 전체가 눌리되 안쪽 버튼(더보기·코스 상세)이 먼저 받는다 — Button으로 감싸면 그
+        // 줄 전체가 눌리되 안쪽 버튼(더보기·바로 시작)이 먼저 받는다 — Button으로 감싸면 그
         // 버튼들이 묻히므로 탭 제스처를 쓴다.
         .contentShape(Rectangle())
         .onTapGesture(perform: onClick)
