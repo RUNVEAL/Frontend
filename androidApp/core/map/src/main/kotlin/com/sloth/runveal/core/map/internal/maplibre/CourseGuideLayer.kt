@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import com.sloth.runveal.map.MapConfig
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
@@ -35,6 +36,10 @@ import org.maplibre.geojson.FeatureCollection
  *    러닝 화면이 이미 `CourseProgressTracker`로 "코스를 실제로 지나간 만큼"을 세고 있어
  *    (`RecordingScreen`) 그 값을 쓰면 된다. **유력한 쪽이다.**
  *  - **(나) `iconOffset`으로 화살표를 선 옆으로 밀어** 두 겹을 떼어 놓는다.
+ *
+ * 2026-12-14에 화살표가 2색이 됐지만 **(가)는 그대로 미해결이다.** 색이 갈리면 포개진 자리를
+ * 눈으로 가를 여지가 생기긴 하는데, 같은 길을 두 번 지나는 코스는 두 겹이 **같은 구간이라 같은
+ * 색**이다 — 애초에 문제가 되던 그 자리에서는 색이 단서가 되지 않는다.
  */
 internal object CourseGuideLayer {
     private const val LINE_WIDTH_DP = 3f
@@ -42,18 +47,27 @@ internal object CourseGuideLayer {
     /** `lineWidth`의 배수 단위 — [대시, 간격]. 일반 점선보다 살짝 긴 대시, 간격은 촘촘하게. */
     private val LINE_DASH_PATTERN = arrayOf(1.4f, 0.5f)
 
-    /** 스타일에 등록하는 화살표 이미지 이름 — 소스와 무관하게 하나만 둔다. */
-    private const val ARROW_IMAGE_ID = "course-guide-arrow"
+    /**
+     * 스타일에 등록하는 화살표 이미지 이름 — 소스와 무관하게 **색마다 하나씩** 둔다.
+     *
+     * 이미지를 둘 등록하는 건 MapLibre가 심볼을 색 expression으로 틴트할 수 없어서다. 대신
+     * `iconImage`를 피처의 `explored` 속성으로 가른다 — 소스를 둘로 쪼개지 않은 이유는 안내선
+     * GeoJSON이 이미 [com.sloth.runveal.core.map.buildRecommendedRouteGeoJson]으로 만들어져
+     * 구간마다 `explored`가 실려 오기 때문이다. 추천 결과 화면의 2색 선이 보는 속성과 **같은
+     * 속성·같은 근거**(`LiveRoadClassifier`)라, 같은 코스가 두 화면에서 다르게 갈릴 수 없다.
+     */
+    private const val ARROW_IMAGE_ID_NEW = "course-guide-arrow-new"
+    private const val ARROW_IMAGE_ID_EXPLORED = "course-guide-arrow-explored"
 
     /**
-     * 화살표 하나의 한 변(dp) — 14dp면 안내선(3dp)보다 또렷하면서 선을 덮지 않는다.
+     * 화살표 하나의 한 변(dp).
      *
-     * 획 두께는 **viewBox(24) 기준**이다. 시안 `chevron`은 1.5인데, 24에서 14로 줄이면 화면에서
-     * 0.9dp가 되어 실처럼 얇아진다. 그래서 2.5로 굵혔다 — 리스트에서 24dp로 쓰던 아이콘을 지도 위
-     * 작은 심볼로 옮긴 값이다.
+     * **14는 chevron 시절에 고른 값을 그대로 둔 것이다.** 그때 근거는 "획 1.5를 2.5로 굵혀야
+     * 24 viewBox에서 14dp로 줄여도 실처럼 안 얇아진다"였는데, 지금 쓰는
+     * `design/icons/direction_arrow.svg`는 **속이 찬 네 점짜리 다트**라 획이라는 개념이 없다 —
+     * 그 근거가 그대로 옮겨지지 않는다. 같은 14dp여도 더 묵직해 보일 수 있어 확정값이 아니다.
      */
     private const val ARROW_SIZE_DP = 14f
-    private const val ARROW_STROKE_VIEW_BOX = 2.5f
 
     /**
      * 화살표 사이 간격(dp) — **기기에서 보고 고른 값이다.**
@@ -114,11 +128,22 @@ internal object CourseGuideLayer {
     private fun ensureArrowLayer(style: Style, sourceId: String, colors: MapColors, density: Float, above: String) {
         val layerId = "$sourceId-arrow"
         if (style.getLayer(layerId) != null) return
-        if (style.getImage(ARROW_IMAGE_ID) == null) {
-            style.addImage(ARROW_IMAGE_ID, arrowBitmap(colors.courseGuide, density))
+        if (style.getImage(ARROW_IMAGE_ID_NEW) == null) {
+            style.addImage(ARROW_IMAGE_ID_NEW, arrowBitmap(colors.courseGuideArrowNew, density))
+        }
+        if (style.getImage(ARROW_IMAGE_ID_EXPLORED) == null) {
+            style.addImage(ARROW_IMAGE_ID_EXPLORED, arrowBitmap(colors.courseGuideArrowExplored, density))
         }
         val layer = SymbolLayer(layerId, sourceId).withProperties(
-            PropertyFactory.iconImage(ARROW_IMAGE_ID),
+            // 구간마다 실려 오는 `explored`로 두 이미지를 가른다 — 속성이 없는 피처는 새 길로 본다
+            // (적립이 없는 사용자는 코스 전체가 새 길이고, 그게 맞는 표시다).
+            PropertyFactory.iconImage(
+                Expression.switchCase(
+                    Expression.eq(Expression.get("explored"), Expression.literal(true)),
+                    Expression.literal(ARROW_IMAGE_ID_EXPLORED),
+                    Expression.literal(ARROW_IMAGE_ID_NEW),
+                ),
+            ),
             PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_LINE),
             // 지도를 돌려도 화살표가 선을 따라 눕는다 — viewport 정렬이면 지도 회전과 따로 논다.
             PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
@@ -130,9 +155,16 @@ internal object CourseGuideLayer {
     }
 
     /**
-     * 시안 `chevron`(`design/icons/chevron.svg`)을 그대로 그린 비트맵 — 24x24 viewBox의
-     * `M9 4.5 L16.5 12 L9 19.5`다. 벡터 에셋을 따로 만들지 않고 여기서 그리는 건 획 세 점짜리
-     * 도형이라서다(러닝 마커처럼 결이 있는 그림이면 drawable을 썼다).
+     * 시안 `direction_arrow`(`design/icons/direction_arrow.svg`)를 그대로 그린 비트맵 —
+     * 6x6 viewBox의 네 점짜리 **속이 찬 다트**다. 벡터 에셋을 따로 만들지 않고 여기서 그리는 건
+     * 점 네 개짜리 도형이라서다(러닝 마커처럼 결이 있는 그림이면 drawable을 썼다). 시안 파일의
+     * `fill`은 gold500이지만 색은 [colorInt]로 받는다 — 같은 모양을 두 색으로 등록해야 한다.
+     *
+     * **그 svg는 `design/icons/`에 커밋하지 않는다.** 그 폴더는 양쪽 아이콘 생성기가 같이 집어
+     * 가는데, iOS 쪽(`gradle/runveal-icons-swift.gradle.kts`)이 "전부 24x24"를 전제로 뷰박스를
+     * 안 읽는다 — viewBox 6짜리를 넣으면 **생성은 되고 컴파일도 통과하는데 그릴 때 1/4 크기로
+     * 구석에 박힌다.** Android 생성기는 viewBox를 읽어서 멀쩡하지만, 폴더를 공유하니 넣는 순간
+     * iOS가 끌려간다. 그래서 좌표를 아래에 직접 적어 둔다(iOS도 같은 이유로 같게 했다).
      *
      * **오른쪽을 가리키는 모양이어야 한다** — MapLibre가 선의 진행 방향을 0도로 보고 눕히므로,
      * 위나 아래를 가리키는 아이콘을 쓰면 화살표가 90도 틀어진다.
@@ -149,21 +181,20 @@ internal object CourseGuideLayer {
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val scale = size / VIEW_BOX
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = ARROW_STROKE_VIEW_BOX * scale
-            strokeJoin = Paint.Join.ROUND
-            strokeCap = Paint.Cap.ROUND
+            style = Paint.Style.FILL
             color = colorInt
         }
         val path = Path().apply {
-            moveTo(9f * scale, 4.5f * scale)
-            lineTo(16.5f * scale, 12f * scale)
-            lineTo(9f * scale, 19.5f * scale)
+            moveTo(0.152606f * scale, 5.82849f * scale)
+            lineTo(0.000015f * scale, -0.000810f * scale)
+            lineTo(5.21514f * scale, 2.60812f * scale)
+            lineTo(2.03207f * scale, 3.19365f * scale)
+            close()
         }
         Canvas(bitmap).drawPath(path, paint)
         return bitmap
     }
 
-    /** `chevron.svg`의 viewBox 한 변. */
-    private const val VIEW_BOX = 24f
+    /** `direction_arrow.svg`의 viewBox 한 변. */
+    private const val VIEW_BOX = 6f
 }

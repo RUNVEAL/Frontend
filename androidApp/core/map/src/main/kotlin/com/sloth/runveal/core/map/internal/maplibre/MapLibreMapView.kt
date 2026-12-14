@@ -95,6 +95,9 @@ internal fun MapLibreMapView(
             recommendedRouteSelectedExplored = colors.map.roadToday.toArgb(),
             recommendedRouteSelected = colors.map.roadNew.toArgb(),
             courseGuide = colors.text.primary.toArgb(),
+            // 지도 토큰에 없는 단계다 — 왜 팔레트를 직접 쓰는지는 [MapColors.courseGuideArrowNew] 주석.
+            courseGuideArrowNew = RunvealPalette.gold500.toArgb(),
+            courseGuideArrowExplored = RunvealPalette.neutral400.toArgb(),
             liveRunOld = colors.map.roadToday.toArgb(),
             liveRunNew = colors.map.roadNew.toArgb(),
             liveRunNewGlow = colors.map.roadNewHalo.toArgb(),

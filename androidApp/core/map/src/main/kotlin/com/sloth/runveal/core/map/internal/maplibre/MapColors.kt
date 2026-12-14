@@ -70,6 +70,18 @@ internal data class MapColors(
     val recommendedRouteSelectedExplored: Int,
     val recommendedRouteSelected: Int,
     val courseGuide: Int,
+    /**
+     * 러닝 안내선 위 진행 방향 화살표 두 색 — 아직 안 가본 구간은 gold500, 이미 가본 구간은
+     * neutral400이다([CourseGuideLayer]). 안내선(LineLayer) 자체는 흰 점선 하나 그대로고
+     * ([courseGuide]) 화살표만 갈린다.
+     *
+     * **지도 시맨틱 토큰에 이 두 단계가 없어 팔레트를 직접 쓴다**([poiLabel]과 같은 사정).
+     * `map.roadNew`는 gold100이라 시안(`design/icons/direction_arrow.svg`의 `fill="#AD9F64"`
+     * = gold500)보다 밝고, neutral400을 가진 지도 토큰은 `map.roadUnexploredFocus`뿐인데 그건
+     * 뜻이 다르다 — 그 이름을 빌려 쓰면 나중에 한쪽을 고칠 때 다른 쪽이 같이 끌려간다.
+     */
+    val courseGuideArrowNew: Int,
+    val courseGuideArrowExplored: Int,
     /** 러닝 중 실시간 선 — 이미 가본 구간(흰색, glow 없음). */
     val liveRunOld: Int,
     /** 러닝 중 실시간 선 — 처음 가보는 구간(금색 코어 + glow). */
