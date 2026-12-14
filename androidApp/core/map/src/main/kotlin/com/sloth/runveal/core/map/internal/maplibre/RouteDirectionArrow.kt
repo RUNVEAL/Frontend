@@ -35,6 +35,31 @@ internal object RouteDirectionArrow {
     private const val VIEW_BOX = 6f
 
     /**
+     * 화살표가 **돌고 놓이는 기준점**(viewBox 좌표). MapLibre는 아이콘 **이미지의 중심**을 축으로
+     * 돌리고 그 점을 선 위에 놓으므로, 비트맵을 구울 때 이 점이 이미지 중심에 오게 맞춘다.
+     *
+     * **bbox 중심이 아니라 면적 무게중심이다.** 이 다트는 오른쪽으로 길게 뻗은 얇은 뾰족부 때문에
+     * 면적이 왼쪽에 쏠려 있어 둘이 꽤 다르다(shoelace로 잰 값):
+     * ```
+     *  면적 무게중심 (1.5720, 2.4704)
+     *  bbox 중심     (2.6076, 2.9138)
+     *  차이          (+1.0356, +0.4435)  = 폭의 17.3%, 14dp 환산 (+2.42dp, +1.03dp)
+     * ```
+     * 처음엔 bbox 중심을 썼는데 "화살표의 **우측 하단**이 센터로 잡힌다"는 지적이 나왔다
+     * (2026-12-14) — 그 어긋난 방향이 정확히 위 차이값이다.
+     *
+     * **무게중심이 정답이라는 보장은 없다.** 눈이 느끼는 중심은 뾰족부 쪽으로 조금 더 앞일 수도
+     * 있다 — "더 앞으로/뒤로"가 나오면 이 두 숫자만 고치면 된다. 캔버스는 [bitmap]이 이 값에서
+     * 역산하므로 다른 곳은 안 건드려도 된다.
+     */
+    private const val PIVOT_X = 1.5720f
+    private const val PIVOT_Y = 2.4704f
+
+    /** 캔버스 네 변에 두는 여백(viewBox 단위) — 안티에일리어싱이 가장자리에서 잘리지 않게. 사방이
+     * 같은 값이라 [PIVOT_X]/[PIVOT_Y]가 중심에 오는 건 그대로다. */
+    private const val CANVAS_PADDING = 0.25f
+
+    /**
      * 화살표 하나의 한 변(dp).
      *
      * **14는 chevron을 쓰던 시절에 고른 값을 그대로 둔 것이다.** 그때 근거는 "획 1.5를 2.5로
@@ -74,10 +99,14 @@ internal object RouteDirectionArrow {
      * **오른쪽을 가리키는 모양이어야 한다** — MapLibre가 선의 진행 방향을 0도로 보고 눕히므로,
      * 위나 아래를 가리키는 아이콘을 쓰면 화살표가 90도 틀어진다.
      *
-     * **도형을 bbox 기준으로 상자 가운데에 맞춘다.** viewBox 좌표를 그대로 쓰면 도형이 x 0~5.215만
-     * 채워 오른쪽 0.785가 비는데, MapLibre는 **이미지 중심**을 축으로 돌리므로 회전축이 글리프
-     * 중심에서 (+0.392, +0.086)만큼 밀린 자리에 잡힌다 — 곡선에서 흔들려 보이고 선 위 위치도
-     * 밀린다. 재중심을 넣으면 그 기준이 iOS(같은 처리를 한다)와도 같아진다.
+     * **[PIVOT_X]/[PIVOT_Y]가 이미지 중심에 오도록 캔버스를 잡는다.** viewBox 6x6을 그대로 쓰면
+     * 회전축이 글리프의 무게중심에서 (+1.04, +0.44)만큼 오른쪽 아래로 밀린 자리에 잡힌다 —
+     * 화살표가 제 몸이 아닌 점을 돌고, 선 위에서도 그만큼 밀려 보인다.
+     *
+     * 캔버스를 **글리프보다 크게** 잡아 해결한다. 기준점이 가운데 오려면 반쪽 크기가 양쪽 중 먼
+     * 쪽에 맞춰져야 해서 가로 7.79 × 세로 7.22(여백 포함)가 되고, 비트맵은 14dp·density 2.625
+     * 기준 48×44px이 된다. **[scale]은 그대로라 글리프가 화면에 그려지는 크기는 안 바뀐다** —
+     * 캔버스만 커지고 [SIZE_DP]의 뜻(viewBox 한 변이 14dp)도 유지된다.
      *
      * **비트맵만 [density]를 직접 곱한다.** 같은 레이어의 `lineWidth`·`symbolSpacing`은 MapLibre가
      * 화면 배율을 곱해 줘서 dp처럼 쓰면 되지만, `addImage`로 넣는 비트맵은 **물리 픽셀 그대로**
@@ -87,15 +116,21 @@ internal object RouteDirectionArrow {
      * 양쪽 코드를 나란히 놓고 "왜 한쪽만 density를 곱하나" 싶을 때 여기를 보면 된다.
      */
     private fun bitmap(colorInt: Int, density: Float): Bitmap {
-        val size = (SIZE_DP * density).toInt().coerceAtLeast(1)
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val scale = size / VIEW_BOX
+        val scale = SIZE_DP * density / VIEW_BOX
         val minX = POINTS.minOf { it.first }
         val maxX = POINTS.maxOf { it.first }
         val minY = POINTS.minOf { it.second }
         val maxY = POINTS.maxOf { it.second }
-        val offsetX = (VIEW_BOX - (maxX - minX)) / 2f - minX
-        val offsetY = (VIEW_BOX - (maxY - minY)) / 2f - minY
+        // 기준점이 중심에 오려면 반쪽이 먼 쪽에 맞춰져야 한다 — 가까운 쪽엔 그만큼 빈자리가 남는다.
+        val halfWidth = maxOf(PIVOT_X - minX, maxX - PIVOT_X) + CANVAS_PADDING
+        val halfHeight = maxOf(PIVOT_Y - minY, maxY - PIVOT_Y) + CANVAS_PADDING
+        val offsetX = halfWidth - PIVOT_X
+        val offsetY = halfHeight - PIVOT_Y
+        val bitmap = Bitmap.createBitmap(
+            (2f * halfWidth * scale).toInt().coerceAtLeast(1),
+            (2f * halfHeight * scale).toInt().coerceAtLeast(1),
+            Bitmap.Config.ARGB_8888,
+        )
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
