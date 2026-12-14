@@ -287,10 +287,12 @@ enum CourseGuideLayer {
      화살표 도형 — `design/icons/direction_arrow.svg`의 경로다. 속이 **찬** 네 점짜리 다트이고
      (예전 `chevron`은 획이었다) 오른쪽을 가리켜 회전 보정이 필요 없다.
 
-     ⚠ **viewBox가 24가 아니라 6이다.** 그래서 이 아이콘은 `design/icons` 파이프라인에 넣지 않고
-     경로를 여기 적어 둔다 — 생성기(`gradle/runveal-icons-swift.gradle.kts`)는 viewBox를 **읽지
-     않고** 소비하는 쪽이 전역 상수 `RunvealIconSpec.viewBox`(24)를 쓴다. 6짜리를 그 폴더에 넣으면
-     `RunvealIcon`으로 그릴 때 1/4 크기로 구석에 박힌다. 넣지 마라.
+     ⚠ **viewBox가 24가 아니라 6이다.** 그래서 이 아이콘은 `design/icons`에 넣지 않고 경로를 여기
+     적어 둔다 — **iOS 생성기**(`gradle/runveal-icons-swift.gradle.kts`)가 viewBox를 **읽지 않고**
+     소비하는 쪽이 전역 상수 `RunvealIconSpec.viewBox`(24)를 쓰기 때문이다. 6짜리를 그 폴더에 넣으면
+     생성·컴파일은 멀쩡히 통과하고 `RunvealIcon`으로 그릴 때만 **1/4 크기로 구석에 박힌다**(조용한
+     함정이다). Android 생성기(`gradle/runveal-icons.gradle.kts`)는 viewBox를 캔버스 크기로 제대로
+     읽지만 **폴더가 양쪽 공용**이라 결론은 같다 — 넣지 마라.
      */
     private static let arrowPathData =
         "M0.152606 5.82849L1.5378e-05 -0.000809968L5.21514 2.60812L2.03207 3.19365L0.152606 5.82849Z"
@@ -408,8 +410,20 @@ enum CourseGuideLayer {
         // 다른 심볼(장소 이름 등)이 이 자리를 차지했다고 화살표를 빼지 않는다 — Android도 같이 켰다.
         layer.iconIgnoresPlacement = NSExpression(forConstantValue: true)
         // 2색을 가르는 자리 — 선 레이어(`RecommendedRouteLayer`)가 쓰는 것과 **같은 속성·같은 idiom**이다.
-        // 피처에 `explored`가 없으면 어느 쪽에도 안 걸려 화살표가 통째로 사라진다 —
-        // 그래서 `IosRouteGeoJson.courseGuide`가 가르지 않을 때도 false를 넣는다.
+        //
+        // ⚠⚠ **`IosRouteGeoJson`이 넣는 `explored = false`를 지우지 마라 — iOS에서만 화살표가 통째로
+        // 사라진다.** 레이어가 두 장(`explored == true` / `== false`)이라 **속성이 없는 피처는 어느
+        // 필터에도 안 걸린다.** 가르지 않는 경로(`courseGuide(path:)`, 튜토리얼 TU_04)도 반드시 값을
+        // 넣어야 한다.
+        //
+        // **Android는 구조가 다르다 — 통일하지 마라.** 거기는 레이어 **한 장**에 `iconImage`를
+        // expression으로 갈랐다(`switchCase(eq(get("explored"), true) → 회색, else → 금색)`).
+        // 그쪽은 속성이 없으면 `else`로 떨어져 금색이 되므로 위 보장이 필요 없다. 대신 iOS 쪽
+        // 두 장 구조는 **쌓는 순서를 통제할 수 있다**(가본 길 먼저, 새 길 위 — `apply` 참고).
+        // iOS가 expression을 안 쓴 이유는 이 묶음이 이미 처음 쓰는 MapLibre API를 셋
+        // (`mlnSymbolPlacement`·`predicate`·`iconImageName`) 들고 있고 전부 CI 미검증이라,
+        // 거기에 네 번째를 더 얹지 않기로 한 것이다. 차이가 눈에 보이는 건 금색과 회색이 정확히
+        // 같은 픽셀에 놓이는 경계 한 점뿐이다.
         layer.predicate = NSPredicate(format: "explored == %@", NSNumber(value: explored))
         style.insertLayer(layer, above: belowLayer)
         return layer
