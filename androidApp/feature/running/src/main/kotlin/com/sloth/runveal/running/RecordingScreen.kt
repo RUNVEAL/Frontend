@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.sloth.runveal.core.map.LiveRoadClassifier
 import com.sloth.runveal.core.map.LocalMapState
 import com.sloth.runveal.core.map.MapDotMarkers
 import com.sloth.runveal.core.map.MapLayerSpec
@@ -43,7 +42,6 @@ import com.sloth.runveal.designsystem.component.map.RunvealNavigationBanner
 import com.sloth.runveal.designsystem.component.overlay.RunvealDialog
 import com.sloth.runveal.designsystem.theme.RunvealTheme
 import com.sloth.runveal.feature.running.R
-import com.sloth.runveal.data.local.RunvealDatabaseProvider
 import com.sloth.runveal.map.LatLon
 import com.sloth.runveal.map.MapConfig
 import com.sloth.runveal.permission.RequestNotificationPermissionOnce
@@ -57,9 +55,7 @@ import com.sloth.runveal.running.contract.RecordingIntent
 import com.sloth.runveal.running.contract.RecordingPhase
 import com.sloth.runveal.tracking.TrackingService
 import com.sloth.runveal.ui.mvi.CollectEffect
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 
 private const val COURSE_GUIDE_TICKER_INTERVAL_MS = 1000L
 
@@ -169,35 +165,13 @@ fun RecordingScreen(
         }
         MapDotMarkers(courseMarkers)
 
-        // 안내선 위 진행 방향 화살표를 2색으로 가르려고 코스를 "이미 가본 구간 / 아직 안 가본
-        // 구간"으로 나눈다([CourseGuideLayer]) — 추천 결과 화면의 2색 선과 **같은 근거**
-        // ([LiveRoadClassifier])라, 같은 코스가 추천 화면과 러닝 화면에서 다르게 갈릴 수 없다.
-        // 러닝 진행률([CourseProgressTracker])과는 다른 축이다 — 섞지 마라.
-        //
-        // DB를 읽어서 IO에서 코스당 한 번만 돌린다. 끝나기 전 몇 프레임은 분할이 비어 있어 화살표가
-        // 전부 "새 길" 색으로 보이는데, 적립이 없는 사용자의 정상 표시와 같은 상태라 튀지 않는다.
-        var courseSplit by remember(selectedCoursePath) { mutableStateOf<LiveRoadClassifier.Result?>(null) }
-        LaunchedEffect(selectedCoursePath) {
-            courseSplit = withContext(Dispatchers.IO) {
-                LiveRoadClassifier(RunvealDatabaseProvider.database)
-                    .also { it.refreshExploredSegments() }
-                    .classify(selectedCoursePath)
-            }
-        }
-
         // 코스가 바뀌지 않는 한 안내선도 그대로다 — 매초 다시 만들 이유가 없다.
-        val courseGuideGeoJson = remember(selectedCoursePath, courseSplit) {
-            buildRecommendedRouteGeoJson(
-                listOf(
-                    RecommendedRoute(
-                        id = "selected-course",
-                        points = selectedCoursePath,
-                        selected = true,
-                        exploredPaths = courseSplit?.oldRuns.orEmpty(),
-                        newPaths = courseSplit?.newRuns.orEmpty(),
-                    ),
-                ),
-            )
+        //
+        // 2색 분할(`LiveRoadClassifier`)은 안 돌린다 — 안내선 위 화살표가 보류되면서
+        // ([CourseGuideLayer]) 쓸 데가 없는데 러닝 진입 때 DB를 훑는 비용만 남는다. 되살릴 땐
+        // 추천 화면이 쓰는 `CourseRouteSplitter`와 같은 근거로 가르면 된다.
+        val courseGuideGeoJson = remember(selectedCoursePath) {
+            buildRecommendedRouteGeoJson(listOf(RecommendedRoute(id = "selected-course", points = selectedCoursePath, selected = true)))
         }
         // 진행률은 "달린 거리"가 아니라 **코스를 실제로 지나간 만큼**으로 센다([CourseProgressTracker]).
         // 달린 거리로 세면 코스와 상관없는 곳을 달려도 진행률이 오르고, 코스를 다 안 돌았는데 거리만

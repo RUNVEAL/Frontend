@@ -5,6 +5,7 @@ import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.FeatureCollection
 
@@ -42,21 +43,38 @@ internal object RecommendedRouteLayer {
 
     private val EMPTY_FEATURE_COLLECTION_JSON = FeatureCollection.fromFeatures(emptyList()).toJson()
 
-    /** [withGlow]는 튜토리얼만 켠다 — 위 주석 참고. */
-    fun apply(style: Style, sourceId: String, routeGeoJson: String?, colors: MapColors, withGlow: Boolean) {
+    /**
+     * [withGlow]는 튜토리얼만 켠다 — 위 주석 참고.
+     *
+     * [withArrows]는 선택된 코스 위에 진행 방향 화살표([RouteDirectionArrow])를 얹을지다. 화살표
+     * 레이어는 **소스를 처음 만들 때만** 생기므로([ensureLayers]) 글로우처럼 매번 가시성을 다시
+     * 정한다 — 같은 스타일에 여러 화면이 번갈아 와도 마지막 [apply]가 이긴다.
+     */
+    fun apply(
+        style: Style,
+        sourceId: String,
+        routeGeoJson: String?,
+        colors: MapColors,
+        withGlow: Boolean,
+        withArrows: Boolean,
+        density: Float,
+    ) {
         var source = style.getSourceAs<GeoJsonSource>(sourceId)
         if (source == null) {
             source = GeoJsonSource(sourceId)
             style.addSource(source)
-            ensureLayers(style, sourceId, colors)
+            ensureLayers(style, sourceId, colors, density)
         }
         source.setGeoJson(routeGeoJson ?: EMPTY_FEATURE_COLLECTION_JSON)
         style.getLayer("$sourceId-selected-glow")?.setProperties(
             PropertyFactory.visibility(if (withGlow) Property.VISIBLE else Property.NONE),
         )
+        style.getLayer("$sourceId-selected-arrow")?.setProperties(
+            PropertyFactory.visibility(if (withArrows) Property.VISIBLE else Property.NONE),
+        )
     }
 
-    private fun ensureLayers(style: Style, sourceId: String, colors: MapColors) {
+    private fun ensureLayers(style: Style, sourceId: String, colors: MapColors, density: Float) {
         addLineLayerIfMissing(
             style = style,
             sourceId = sourceId,
@@ -105,6 +123,52 @@ internal object RecommendedRouteLayer {
             selected = true,
             explored = false,
         )
+        ensureArrowLayer(style, sourceId, colors, density)
+    }
+
+    /**
+     * 선택된 코스 선을 따라 반복되는 진행 방향 화살표. 선 위에 얹으므로 마지막에 더한다.
+     *
+     * **방향은 좌표 순서가 정한다** — MapLibre가 `symbolPlacement = line`에서 심볼을 선의 진행
+     * 방향으로 눕히므로, 코스 GeoJSON이 출발→도착 순서여야 화살표가 갈 길을 가리킨다.
+     *
+     * **색은 `explored`로 가른다.** 레이어를 둘로 나누지 않고 `iconImage`를 expression으로 가르는
+     * 이유는, 속성이 없는 피처가 **두 필터 어디에도 안 걸려 화살표가 통째로 사라지는** 사고를
+     * 막기 위해서다 — 이 방식은 속성이 없으면 `else`로 떨어져 새 길(금색)이 된다. 적립이 없는
+     * 사용자는 코스 전체가 새 길이고 그게 맞는 표시다.
+     *
+     * **`iconAllowOverlap`을 켠다.** 같은 길을 두 번 지나는 코스에서 두 겹의 화살표가 거의 같은
+     * 자리에 서로 다른 방향으로 놓이는데, 끄면 MapLibre가 둘 중 하나만 남겨 어느 쪽 차례인지 알 수
+     * 없게 된다 — 그 자리를 읽히게 하려고 넣은 화살표라 둘 다 보여야 한다.
+     *
+     * **코너에서 틀어지는 건 아직 안 풀렸다.** `symbolPlacement = line`은 심볼이 꺾이는 지점 근처에
+     * 놓이면 두 세그먼트의 평균 방향으로 눕힌다 — 러닝 화면 스크린샷을 픽셀로 재 보니 직선 구간은
+     * 선과 ±3.3° 안이었는데 꺾이는 자리는 35° 벌어졌다(2026-12-14). 풀려면 `symbolPlacement = point`
+     * 로 바꿔 화살표 자리와 `bearing`을 코드에서 미리 계산해야 하는데, 그러면 간격이 화면 픽셀이
+     * 아니라 월드 좌표 기준이 되어 줌에 따라 뭉치거나 벌어진다. 거슬리는지 보고 정할 일이다.
+     */
+    private fun ensureArrowLayer(style: Style, sourceId: String, colors: MapColors, density: Float) {
+        val layerId = "$sourceId-selected-arrow"
+        if (style.getLayer(layerId) != null) return
+        RouteDirectionArrow.ensureImages(style, colors, density)
+        val layer = SymbolLayer(layerId, sourceId).withProperties(
+            PropertyFactory.iconImage(
+                Expression.switchCase(
+                    Expression.eq(Expression.get("explored"), Expression.literal(true)),
+                    Expression.literal(RouteDirectionArrow.IMAGE_ID_EXPLORED),
+                    Expression.literal(RouteDirectionArrow.IMAGE_ID_NEW),
+                ),
+            ),
+            PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_LINE),
+            // 지도를 돌려도 화살표가 선을 따라 눕는다 — viewport 정렬이면 지도 회전과 따로 논다.
+            PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+            PropertyFactory.symbolSpacing(RouteDirectionArrow.SPACING_DP),
+            PropertyFactory.iconAllowOverlap(true),
+            PropertyFactory.iconIgnorePlacement(true),
+        )
+        // 비선택 코스(회색 한 줄)에는 안 찍는다 — 고른 코스의 갈 길만 읽히면 된다.
+        layer.setFilter(Expression.eq(Expression.get("selected"), Expression.literal(true)))
+        style.addLayer(layer)
     }
 
     private fun addLineLayerIfMissing(
