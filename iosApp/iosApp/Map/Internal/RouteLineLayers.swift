@@ -309,9 +309,11 @@ enum RouteArrowLayer {
      **확정값과 근거**는 아래 각 상수 주석에 있다(14pt / 간격 56 — Android 실기 판정값).
      배치는 [addArrowLayer], 이미지는 [arrowImage]에 근거까지 적어 뒀다.
 
-     2026-12-14에 아이콘이 **`direction_arrow.svg`(속이 찬 다트)로 바뀌었다** — 그때 획 두께 2.5는
-     없어졌다(획이 없는 도형이다). 크기 14는 그대로 뒀다: 묵직해 보일 수 있지만 iOS는 눈으로 확인할
-     수단이 없어 임의로 바꾸지 않는다. Android 실기 판정이 나오면 양쪽 같이 바꾼다.
+     아이콘은 두 번 바뀌었다. 2026-12-14에 `chevron`(획) → `direction_arrow.svg`(속이 찬 다트)로
+     가면서 **획 두께 2.5가 없어졌고**, 2026-12-16에 `new_direction_arrow.svg`/
+     `visited_direction_arrow.svg`(색까지 나뉜 삼각 다트)로 다시 바뀌었다 — 이때부터 **에셋이
+     위를 가리켜** 굽는 단계에서 90도 돌린다([arrowImage]). 크기 14는 내내 그대로다: 묵직해
+     보일 수 있지만 iOS는 눈으로 확인할 수단이 없어 임의로 바꾸지 않는다. 실기는 사용자가 보고 정한다.
 
      ⚠ **미해결 — 다시 집을 때 여기서 시작할 것.** 두 겹이 **거의 포개지는** 자리에서 →, ←가 번갈아
      찍혀 **오히려 헷갈린다**(2026-12-02 Android 실기). 겹침 허용을 끄면 한쪽만 남아 "어느 쪽
@@ -345,23 +347,31 @@ enum RouteArrowLayer {
     private static let arrowImageNameExplored = "runveal-course-guide-arrow-explored"
 
     /**
-     화살표 도형 — `design/icons/direction_arrow.svg`의 경로다. 속이 **찬** 네 점짜리 다트이고
-     (예전 `chevron`은 획이었다) 오른쪽을 가리켜 회전 보정이 필요 없다.
+     화살표 도형 — `design/icons/new_direction_arrow.svg`·`visited_direction_arrow.svg`의 경로다.
+     **두 파일의 도형이 완전히 같고 fill만 다르다**(`#AD9F64` = gold500 / `#A79C98` = neutral400,
+     둘 다 토큰 값과 정확히 일치한다). 그래서 경로는 하나만 두고 색만 갈아 끼워 두 번 굽는다
+     ([RouteArrowLayer.apply]) — 파일의 fill을 하드코딩하지 않고 `routeArrowNew`/`routeArrowExplored`
+     토큰을 쓴다.
 
-     ⚠ **viewBox가 24가 아니라 6이다.** 그래서 이 아이콘은 `design/icons`에 넣지 않고 경로를 여기
-     적어 둔다 — **iOS 생성기**(`gradle/runveal-icons-swift.gradle.kts`)가 viewBox를 **읽지 않고**
-     소비하는 쪽이 전역 상수 `RunvealIconSpec.viewBox`(24)를 쓰기 때문이다. 6짜리를 그 폴더에 넣으면
-     생성·컴파일은 멀쩡히 통과하고 `RunvealIcon`으로 그릴 때만 **1/4 크기로 구석에 박힌다**(조용한
-     함정이다). Android 생성기(`gradle/runveal-icons.gradle.kts`)는 viewBox를 캔버스 크기로 제대로
-     읽지만 **폴더가 양쪽 공용**이라 결론은 같다 — 넣지 마라.
+     속이 **찬** 네 점짜리 삼각 다트다: 팁 `(3,0)`, 밑변 `(0,5.0004)`·`(6,5.0004)`, 노치 `(3,3.786)`.
+     **`x = 3` 좌우 대칭**이라 무게중심(3, 2.9288)과 bbox 중심(3, 2.5002)이 **가로로는 어긋나지
+     않는다**(차이 0). 세로 차이 0.4286은 진행 방향 축 **위**라 앞뒤로 1pt 밀릴 뿐 옆으로 비끼지
+     않는다 — 예전 `chevron`이 `x 9~16.5`로 치우쳐 앵커가 도형 밖에 잡히던 문제가 이 에셋엔 없다.
+
+     ⚠ **`design/icons`에 커밋하지 마라 — iOS 빌드가 깨진다.** 둘 다 `<g clip-path>`로 감싸져 있는데
+     iOS 생성기(`gradle/runveal-icons-swift.gradle.kts`)는 문서 루트의 `path`/`circle`만 지원하고
+     그 외 엘리먼트를 만나면 **`error(...)`로 빌드를 멈춘다.** viewBox도 `0 0 6 5`라 24를 전제한
+     `RunvealIconSpec.viewBox`와 안 맞는다(그쪽은 조용한 함정, 이쪽은 즉시 실패). 그래서 경로를 여기
+     적어 둔다. Android 생성기는 viewBox를 제대로 읽지만 **폴더가 양쪽 공용**이라 결론은 같다.
      */
-    private static let arrowPathData =
-        "M0.152606 5.82849L1.5378e-05 -0.000809968L5.21514 2.60812L2.03207 3.19365L0.152606 5.82849Z"
+    private static let arrowPathData = "M0 5.0004L3 0L6 5.0004L3 3.786L0 5.0004Z"
 
-    /// [arrowPathData]의 좌표계 한 변 — 이 아이콘만 6이다(위 ⚠ 참고).
+    /// [arrowPathData]의 좌표계 기준 — **viewBox 6단위가 [arrowSize]pt**다. 세로는 5단위짜리
+    /// 상자지만(`0 0 6 5`) 스케일 기준은 가로 6으로 잡는다.
     private static let arrowViewBox: CGFloat = 6
 
-    /// 화살표 한 변(pt) — Android 실기 판정값 14dp와 같다(2026-12-02 `490985c`).
+    /// 화살표 크기 — viewBox 6단위에 대응하는 pt다(돌린 뒤 글리프는 11.67 x 14pt라 정사각형이
+    /// 아니다). Android 실기 판정값 14dp와 같다(2026-12-02 `490985c`).
     private static let arrowSize: CGFloat = 14
 
     /**
@@ -441,9 +451,9 @@ enum RouteArrowLayer {
 
      `symbolSpacing`은 양쪽 다 보정이 없다 — 스타일 스펙의 길이 단위가 이미 밀도 독립이다.
 
-     아이콘은 `design/icons/direction_arrow.svg`의 다트이고 **오른쪽을 가리킨다** — 좌표를 보면
-     왼쪽 위(0, 0)·왼쪽 아래(0.15, 5.83)에서 오른쪽 끝(5.22, 2.61)으로 모인다. 진행 방향이 화면에서
-     오른쪽일 때 그대로 맞는 모양이라 회전 보정이 없다(예전 `chevron`도 같은 성질이었다).
+     아이콘은 `new_direction_arrow.svg`/`visited_direction_arrow.svg`의 다트이고 **위를 가리킨다** —
+     그래서 [arrowImage]가 굽는 단계에서 시계방향 90도 돌려 오른쪽을 보게 만든다(그 이유와 근거는
+     거기 적어 뒀다). MapLibre 쪽에는 회전값을 주지 않는다.
 
      `iconAllowsOverlap`을 켜 둔다 — **겹치는 구간에서 두 방향 화살표가 다 보여야** 하는 게 이
      기능의 목적이다. 지저분해 보이면 그때 끈다(그 판정도 Android 실기에 올라가 있다).
@@ -487,41 +497,55 @@ enum RouteArrowLayer {
     }
 
     /**
-     [arrowPathData]를 [arrowSize] 크기의 [color] 이미지로 굽는다 — 심볼 레이어는 이름으로 등록된
-     이미지만 쓸 수 있어서(벡터를 바로 못 넘긴다) 한 번 래스터로 만든다. **색마다 한 번씩** 부른다.
+     [arrowPathData]를 [color]로 칠한 이미지로 굽는다 — 심볼 레이어는 이름으로 등록된 이미지만 쓸 수
+     있어서(벡터를 바로 못 넘긴다) 한 번 래스터로 만든다. **색마다 한 번씩** 부른다.
 
-     **채운다, 긋지 않는다.** `direction_arrow.svg`가 `fill`인 닫힌 다트다(예전 `chevron`은 획이라
-     `strokePath`에 두께를 줬다). 그래서 획 두께 상수가 없어졌다.
+     **채운다, 긋지 않는다.** 에셋이 `fill`인 닫힌 다트라 획 두께 개념이 없다(예전 `chevron`은 획이라
+     `strokePath`에 두께를 줬고, 그래서 그 상수가 없어졌다).
 
-     **도형을 이미지 가운데로 옮긴다.** 경로가 좌표계 안에서 한쪽에 치우쳐 있으면 심볼 앵커(이미지
-     중심)가 도형 밖에 잡혀 화살표가 선에서 비켜 앉는다. 실제 외곽(`boundingRect`)을 재서 가운데로
-     옮기므로 아이콘이 바뀌어도 따라간다.
+     ## ⚠ 시계방향 90도 — 에셋이 **위**를 가리킨다
+
+     `symbolPlacement = .line`일 때 MapLibre는 **이미지의 오른쪽을 0°로 보고** 선이 나아가는 쪽에
+     맞춰 돌린다. 그 전제는 추측이 아니라 **실측으로 확인됐다** — 2026-12-14 Android 스크린샷에서
+     직선 구간 다섯 곳의 "화살표 축 − 선 방향" 차이가 `+0.6 / +3.2 / +1.9 / -3.3 / +1.7°`로
+     **±3.3도 안**이었다(그때 쓰던 에셋은 오른쪽을 가리켰다).
+
+     그런데 지금 에셋은 **위**를 가리킨다(팁 `(3,0)`, 노치 `(3,3.786)`). 그대로 쓰면 **전부 90도
+     틀어진다.** 그래서 굽는 단계에서 경로를 시계방향 90도 돌린다. 화면 좌표(y가 아래로 증가)에서
+     `CGAffineTransform(rotationAngle: .pi / 2)`가 곧 `(x, y) → (−y, x)`라 **위가 오른쪽**이 된다 —
+     돌린 뒤 팁 `(0, 3)`이 노치 `(−3.786, 3)`의 **오른쪽**에 온다(그게 맞게 돌았는지 보는 눈금이다).
+
+     **MapLibre 쪽에 회전값을 주지 않는다.** `iconRotate`로 보정하면 앵커 기준이 플랫폼마다 달라
+     같은 숫자가 다른 결과를 낸다 — 도형 자체를 눕혀 두면 그 변수가 사라진다.
+
+     ## 캔버스는 돌린 글리프에 딱 맞춘다
+
+     돌리고 나면 글리프 상자가 `6 × 5.0004` → **`5.0004 × 6`**(단위)으로 바뀐다. 캔버스를 그 크기로
+     잡아 여백을 남기지 않는다 — 그러면 심볼 앵커(이미지 중심)가 곧 글리프 bbox 중심이고, 이 도형은
+     **진행 방향 축 대칭**이라 그 중심이 축 위에 놓인다(가로 어긋남 0). 무게중심으로 잡으면 축을 따라
+     1pt 앞으로 갈 뿐이라 굳이 바꾸지 않는다 — 근거는 [arrowPathData] 주석에 있다.
 
      ⚠ `RunvealIcon`·`RunvealIcons`를 쓰지 않는다 — 전자는 SwiftUI 뷰이고(여기 필요한 건 `UIImage`다),
-     후자는 viewBox 24를 전제한 생성 파이프라인이라 6짜리인 이 아이콘이 못 들어간다
-     ([arrowPathData]의 ⚠). 경로 문자열만 가져와 [RunvealSvgPath]로 푼다 — 그 파서는 이 경로가 쓰는
-     지수 표기(`1.5378e-05`)도 읽는다.
+     후자는 이 에셋을 아예 못 받는다([arrowPathData]의 ⚠). 경로 문자열만 [RunvealSvgPath]로 푼다.
      */
     private static func arrowImage(color: UIColor) -> UIImage {
         let format = UIGraphicsImageRendererFormat.default()
         // **배율을 명시한다.** `UIImage.scale`이 곧 MapLibre가 쓰는 pixelRatio라, 이 값이 맞으면
         // 아래 `arrowSize`가 **pt로** 해석된다(단위 함정 설명은 [addArrowLayer] 참고).
         format.scale = UIScreen.main.scale
-        let canvas = CGSize(width: arrowSize, height: arrowSize)
-        let renderer = UIGraphicsImageRenderer(size: canvas, format: format)
         let scale = arrowSize / arrowViewBox
-        let scaled = RunvealSvgPath.path(from: arrowPathData)
+        let rotated = RunvealSvgPath.path(from: arrowPathData)
+            .applying(CGAffineTransform(rotationAngle: .pi / 2))
             .applying(CGAffineTransform(scaleX: scale, y: scale))
-        let bounds = scaled.boundingRect
-        let centered = scaled.applying(
-            CGAffineTransform(
-                translationX: (canvas.width - bounds.width) / 2 - bounds.minX,
-                y: (canvas.height - bounds.height) / 2 - bounds.minY
-            )
+        // 돌리면 좌표가 음수로 가므로(위 주석의 `(x, y) → (−y, x)`) 원점으로 당겨 캔버스에 앉힌다.
+        let bounds = rotated.boundingRect
+        let placed = rotated.applying(
+            CGAffineTransform(translationX: -bounds.minX, y: -bounds.minY)
         )
+        let renderer = UIGraphicsImageRenderer(size: bounds.size, format: format)
         return renderer.image { context in
             let cgContext = context.cgContext
-            cgContext.addPath(centered.cgPath)
+            cgContext.addPath(placed.cgPath)
             cgContext.setFillColor(color.cgColor)
             cgContext.fillPath()
         }
