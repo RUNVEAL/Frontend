@@ -124,11 +124,27 @@ enum RecommendedRouteLayer {
     private static let altWidth: Double = 3
     private static let altOpacity: Double = 0.7
 
-    private static let glowWidth: Double = 12
+    /**
+     선택된 코스 본선 폭 — **화살표 직각 폭과 같게** [RouteArrowLayer.arrowSize]에서 파생한다
+     (2026-12-17 사용자 결정: "선이 화살표 끝에 딱 붙어야 한다").
+
+     **숫자로 박지 마라.** 화살표를 90도 눕히면 직각 폭이 viewBox 6단위이고 스케일 기준이
+     "6단위 = `arrowSize`"라, 직각 폭과 `arrowSize`가 **정확히 같다**. 따로 박아 두면 화살표 크기를
+     바꾼 날 선만 그대로 남아 어긋난다.
+     */
+    private static let coreWidth: Double = Double(RouteArrowLayer.arrowSize)
+
+    /**
+     글로우 폭 — 본선에서 **+8** 파생이다. 우연한 숫자가 아니라 **원래 관계를 복원한 식**이다:
+     본선 4 / 글로우 12이던 시절의 차이가 8이었다.
+
+     ⚠ **본선보다 좁아지면 글로우가 통째로 안 보인다.** 상수로 박아 두면 본선을 올릴 때마다 그
+     사고가 난다 — 글로우를 켜는 건 **튜토리얼 하나뿐**이라(`showsGlow`) 조용히 사라지는 자리다.
+     */
+    private static let glowWidth: Double = coreWidth + 8
     private static let glowOpacity: Double = 0.5
     private static let glowBlur: Double = 10
 
-    private static let coreWidth: Double = 4
 
     /**
      선택된 코스를 **2색**으로 그린다 — 이미 달려본 구간은 흰색, 처음 가는 구간은 금색. 선택되지
@@ -306,7 +322,7 @@ enum RouteArrowLayer {
      차례인지"** 를 읽을 수 없다. 안내는 흰 점선 한 겹이 전부이고 턴바이턴이 없다. 같은 길을 두 번
      지나는 코스에서 선만 보고는 방향을 모른다.
 
-     **확정값과 근거**는 아래 각 상수 주석에 있다(14pt / 간격 56 — Android 실기 판정값).
+     **확정값과 근거**는 아래 각 상수 주석에 있다(크기 6 · 간격 24 — 2026-12-17 확정, 그전엔 14 · 56이었다).
      배치는 [addArrowLayer], 이미지는 [arrowImage]에 근거까지 적어 뒀다.
 
      아이콘은 두 번 바뀌었다. 2026-12-14에 `chevron`(획) → `direction_arrow.svg`(속이 찬 다트)로
@@ -355,7 +371,7 @@ enum RouteArrowLayer {
 
      속이 **찬** 네 점짜리 삼각 다트다: 팁 `(3,0)`, 밑변 `(0,5.0004)`·`(6,5.0004)`, 노치 `(3,3.786)`.
      **`x = 3` 좌우 대칭**이라 무게중심(3, 2.9288)과 bbox 중심(3, 2.5002)이 **가로로는 어긋나지
-     않는다**(차이 0). 세로 차이 0.4286은 진행 방향 축 **위**라 앞뒤로 1pt 밀릴 뿐 옆으로 비끼지
+     않는다**(차이 0). 세로 차이 0.4286은 진행 방향 축 **위**라 앞뒤로 0.43pt(스케일 1:1) 밀릴 뿐 옆으로 비끼지
      않는다 — 예전 `chevron`이 `x 9~16.5`로 치우쳐 앵커가 도형 밖에 잡히던 문제가 이 에셋엔 없다.
 
      ⚠ **`design/icons`에 커밋하지 마라 — iOS 빌드가 깨진다.** 둘 다 `<g clip-path>`로 감싸져 있는데
@@ -370,17 +386,28 @@ enum RouteArrowLayer {
     /// 상자지만(`0 0 6 5`) 스케일 기준은 가로 6으로 잡는다.
     private static let arrowViewBox: CGFloat = 6
 
-    /// 화살표 크기 — viewBox 6단위에 대응하는 pt다(돌린 뒤 글리프는 11.67 x 14pt라 정사각형이
-    /// 아니다). Android 실기 판정값 14dp와 같다(2026-12-02 `490985c`).
-    private static let arrowSize: CGFloat = 14
+    /**
+     화살표 크기 — **viewBox 6단위에 대응하는 pt**다. 6이면 스케일이 1:1이라 피그마 원본 치수
+     그대로 나간다(2026-12-17 사용자 결정, 전에는 14였다).
+
+     돌린 뒤 글리프는 **진행 방향 5.0 x 직각 폭 6.0pt**다. 세로 5단위짜리 상자(`0 0 6 5`)가 90도
+     누우면서 진행 방향 길이가 되고, 가로 6단위가 직각 폭이 된다.
+
+     **`private`이 아니다** — `RecommendedRouteLayer.coreWidth`가 이 값에서 파생한다. 선이 화살표
+     끝에 딱 맞아야 해서(사용자 결정) 선 폭을 따로 박지 않고 여기서 가져간다. 스케일 기준이
+     "viewBox 6단위 = 이 값"이라 **직각 폭이 정확히 이 값과 같아지는** 게 그 파생의 근거다.
+     */
+    static let arrowSize: CGFloat = 6
 
     /**
-     화살표 간격(pt) — Android 실기 판정값 **56dp**다(2026-12-02).
+     화살표 간격(pt) — **24**다(2026-12-17).
 
-     근거: 러닝 중 줌에서 화면을 가로지르는 코스 한 줄에 **8~9개**가 들어온다. 더 촘촘하면 안내선
-     점선 대시와 뒤섞여 지저분하고, 두 배로 띄우면 짧은 구간에 화살표가 하나도 안 걸린다.
+     **실측이 아니라 비례 계산이다**: 화살표가 작아진 만큼(진행 방향 길이 11.67 -> 5.0pt) 간격도
+     줄였다 — `56 x 5.0 / 11.67 = 24`. 앞선 56은 Android 실기 판정값이었고(2026-12-02, 러닝 중
+     줌에서 화면을 가로지르는 한 줄에 8~9개), 크기만 바뀌었으니 같은 밀도를 유지하는 쪽으로 환산했다.
+     Android도 같은 식으로 계산했다 — **다시 실기에서 보면 바뀔 수 있는 값이다.**
      */
-    private static let arrowSpacing: Double = 56
+    private static let arrowSpacing: Double = 24
 
 
     /**
@@ -442,10 +469,10 @@ enum RouteArrowLayer {
 
      ## ⚠ 단위 — iOS에는 보정이 **없어도** 된다
 
-     Android는 `addImage`로 넣는 비트맵만 **물리 픽셀 그대로**여서 14를 넘기면 14px(≈5dp)짜리 점이
+     Android는 `addImage`로 넣는 비트맵만 **물리 픽셀 그대로**여서 크기를 그대로 넘기면 그만큼의 px(≈1/3dp)짜리 점이
      되고, 그래서 비트맵에만 density를 곱했다(2026-12-02). iOS는 `UIImage`가 **`scale`을 들고 다니고**
-     MapLibre가 그 값을 이미지의 pixelRatio로 쓴다 — 그래서 scale 3 기기에서 42px 비트맵에
-     `scale = 3`이 붙어 있으면 지도는 **14pt**로 그린다. [arrowImage]가 `UIGraphicsImageRendererFormat`
+     MapLibre가 그 값을 이미지의 pixelRatio로 쓴다 — 그래서 scale 3 기기에서 3배 크기 비트맵에
+     `scale = 3`이 붙어 있으면 지도는 그 1/3인 **pt 크기**로 그린다. [arrowImage]가 `UIGraphicsImageRendererFormat`
      의 `scale`을 화면 배율로 **명시**하는 것이 그 전제다(기본값도 화면 배율이지만, 이 값이 틀리면
      화살표 크기가 배율만큼 어긋나므로 기대지 않고 적어 둔다).
 
@@ -523,7 +550,7 @@ enum RouteArrowLayer {
      돌리고 나면 글리프 상자가 `6 × 5.0004` → **`5.0004 × 6`**(단위)으로 바뀐다. 캔버스를 그 크기로
      잡아 여백을 남기지 않는다 — 그러면 심볼 앵커(이미지 중심)가 곧 글리프 bbox 중심이고, 이 도형은
      **진행 방향 축 대칭**이라 그 중심이 축 위에 놓인다(가로 어긋남 0). 무게중심으로 잡으면 축을 따라
-     1pt 앞으로 갈 뿐이라 굳이 바꾸지 않는다 — 근거는 [arrowPathData] 주석에 있다.
+     0.43pt 앞으로 갈 뿐이라 굳이 바꾸지 않는다 — 근거는 [arrowPathData] 주석에 있다.
 
      ⚠ `RunvealIcon`·`RunvealIcons`를 쓰지 않는다 — 전자는 SwiftUI 뷰이고(여기 필요한 건 `UIImage`다),
      후자는 이 에셋을 아예 못 받는다([arrowPathData]의 ⚠). 경로 문자열만 [RunvealSvgPath]로 푼다.
