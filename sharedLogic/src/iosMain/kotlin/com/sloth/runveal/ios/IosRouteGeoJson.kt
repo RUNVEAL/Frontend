@@ -100,8 +100,27 @@ object IosRouteGeoJson {
         return featureCollection(features)
     }
 
-    /** 러닝 중 코스 안내선(흰 점선) — 한 줄뿐이라 속성이 없다. */
-    fun courseGuide(path: List<LatLon>): String = lines(listOf(path))
+    /**
+     * 러닝 중 코스 안내선(흰 점선) — 한 줄짜리이고 `explored`는 **전부 false**다.
+     *
+     * ⚠ **이 `explored = false`를 지우지 마라 — 화살표가 통째로 사라진다.** 선 자체는 속성을 안
+     * 보지만(한 색이다) 그 위에 깔리는 **진행 방향 화살표**는 레이어가 **두 장**이고 각각
+     * `explored == true` / `== false`로 필터링한다(`CourseGuideLayer.addArrowLayer`). 속성이 없는
+     * 피처는 **어느 쪽에도 안 걸린다.** `selected`에 같은 함정이 있어 [recommendedRoutes]도 같은
+     * 처방을 쓴다.
+     *
+     * Android는 한 레이어에 `iconImage` expression으로 갈라서 속성이 없으면 기본값(금색)으로
+     * 떨어진다 — **이 보장이 필요한 건 iOS뿐이다**(그쪽 주석에 구조 차이를 적어 뒀다).
+     *
+     * 전부 false("처음 가는 길")가 맞는 자리다 — 러닝 안내선과 튜토리얼 TU_04 둘 다 적립 분류를
+     * 타지 않는다.
+     */
+    fun courseGuide(path: List<LatLon>): String =
+        featureCollection(
+            listOf(path).filter { it.size >= 2 }.map { points ->
+                lineFeature(points) { put("explored", false) }
+            },
+        )
 
     private fun lineFeature(
         points: List<LatLon>,
