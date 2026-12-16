@@ -32,12 +32,25 @@ import org.maplibre.geojson.FeatureCollection
  * 막 그린 선을 지워버리는 경합이 생기지 않게 한다. 레이어 ID는 소스 ID에서 그대로 파생시킨다.
  */
 internal object RecommendedRouteLayer {
+    /** 비선택 코스 두께(dp) — **선택된 코스를 20으로 굵힌 뒤에도 3 그대로 간다(2026-12-16 확정).**
+     * 6.7배 차이지만 그게 의도다. [CORE_WIDTH_DP]를 줄일 때 비례해서 같이 줄이지 마라. */
     private const val ALT_WIDTH_DP = 3f
     private const val ALT_OPACITY = 0.7f
 
-    private const val CORE_WIDTH_DP = 4f
+    /**
+     * 선택된 코스 본선 두께(dp) — **선 위에 얹는 화살표([RouteDirectionArrow])에 맞춘 값이다.**
+     *
+     * 화살표의 진행 방향 직각 폭이 14dp라, 20이면 선 폭의 70%(양옆 3dp씩 여백)가 된다. 화살표 색
+     * (gold500/neutral400)이 선 색(gold100/roadToday)보다 **어두워서 선 안에 들어가야 보인다** —
+     * 선 밖으로 나가면 어두운 지도 배경 위라 묻힌다. 그래서 이 값은 14보다 충분히 커야 한다.
+     *
+     * 20은 **위에서 내려오며 고르는 출발점**이지 확정값이 아니다(2026-12-16).
+     */
+    private const val CORE_WIDTH_DP = 20f
 
-    private const val GLOW_WIDTH_DP = 12f
+    /** 글로우는 본선에서 파생시킨다 — 본선보다 좁아지면 뒤로 숨어 안 보인다. 추천 결과 화면은
+     * 글로우를 안 켜지만 **튜토리얼이 켜서**, 따라 올리지 않으면 거기서 조용히 사라진다. */
+    private const val GLOW_WIDTH_DP = CORE_WIDTH_DP + 8f
     private const val GLOW_OPACITY = 0.5f
     private const val GLOW_BLUR_DP = 10f
 
