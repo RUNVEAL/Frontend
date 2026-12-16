@@ -43,6 +43,21 @@ struct RunvealMapColors {
     /// (`dongLabelTertiary`와 같은 이유).
     let recommendedRouteExplored: UIColor
     let courseGuide: UIColor
+    /**
+     진행 방향 화살표 — **처음 가는 구간은 `gold500`, 이미 달려본 구간은 `neutral400`**이다
+     (2026-12-14 사용자 지시). 추천 코스 경로 위에 찍히는 화살표 전용이다 — 경로선 2색(`recommendedRouteSelected`/`recommendedRouteExplored`)과 **다른 값**이다.
+
+     **팔레트를 직접 쓴다.** 둘 다 경로용 맵 토큰에 없는 단계다 — `map/road-new`는 gold100,
+     `map/road-explored`는 gold200으로 **더 밝고**, neutral400은 `map/road-unexplored-focus`와
+     `text/tertiary`에만 있어 뜻이 안 맞는다. [poiLabel]과 같은 처방이다. 이름을 따로 둔 이유는
+     [dongLabelTertiary]와 같다 — 다른 화면 색을 조정할 때 화살표가 따라 움직이면 안 된다.
+
+     시안 파일(`design/icons/direction_arrow.svg`)의 fill `#AD9F64`가 곧 gold500이라, 그 값이
+     "처음 가는 길" 쪽 색으로 확인된다.
+     */
+    let routeArrowNew: UIColor
+    /// 진행 방향 화살표 — 이미 달려본 구간(neutral400). 근거는 [routeArrowNew].
+    let routeArrowExplored: UIColor
     /// 러닝 중 실시간 선 — 이미 가본 구간(흰색, glow 없음).
     let liveRunOld: UIColor
     /// 러닝 중 실시간 선 — 처음 가보는 구간(금색 코어 + glow).
@@ -68,6 +83,8 @@ struct RunvealMapColors {
         recommendedRouteSelected = UIColor(colors.map.roadNew)
         recommendedRouteExplored = UIColor(colors.map.roadToday)
         courseGuide = UIColor(colors.text.primary)
+        routeArrowNew = UIColor(RunvealPalette.gold500)
+        routeArrowExplored = UIColor(RunvealPalette.neutral400)
         liveRunOld = UIColor(colors.map.roadToday)
         liveRunNew = UIColor(colors.map.roadNew)
         liveRunNewGlow = UIColor(colors.map.roadNewHalo)

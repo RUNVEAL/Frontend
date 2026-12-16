@@ -410,7 +410,11 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
                 style: style,
                 sourceId: RunvealMapConfig.sourceRecommendedRoute,
                 geoJson: layers[RunvealMapConfig.sourceRecommendedRoute],
-                colors: colors
+                colors: colors,
+                // 진행 방향 화살표는 **추천 결과 화면에만** 켜 둔다(2026-12-14).
+                // 코스 상세·튜토리얼은 사용자 답을 기다리는 중이라 false다 — 소스 ID가
+                // 화면마다 달라 레이어도 따로 놀아가므로 한 줄씩만 바꾸면 된다.
+                showsArrows: true
             )
             RecommendedRouteLayer.apply(
                 style: style,
