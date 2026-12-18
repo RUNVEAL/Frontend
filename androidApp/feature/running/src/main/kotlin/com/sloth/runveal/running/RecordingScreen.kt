@@ -38,10 +38,11 @@ import com.sloth.runveal.designsystem.RunvealIcons
 import com.sloth.runveal.designsystem.component.button.RunvealButtonGroupEqual
 import com.sloth.runveal.designsystem.component.button.RunvealRunPauseButton
 import com.sloth.runveal.designsystem.component.map.RunvealMapMarkerType
-import com.sloth.runveal.designsystem.component.map.RunvealNavigationBanner
 import com.sloth.runveal.designsystem.component.overlay.RunvealDialog
 import com.sloth.runveal.designsystem.theme.RunvealTheme
 import com.sloth.runveal.feature.running.R
+import com.sloth.runveal.guide.CourseGuidance
+import com.sloth.runveal.guide.CourseGuideEngine
 import com.sloth.runveal.map.LatLon
 import com.sloth.runveal.map.MapConfig
 import com.sloth.runveal.permission.RequestNotificationPermissionOnce
@@ -49,7 +50,9 @@ import com.sloth.runveal.recording.CourseProgressTracker
 import com.sloth.runveal.recording.TrackRecorder
 import com.sloth.runveal.running.component.CourseProgress
 import com.sloth.runveal.running.component.RecordingNewRoadBadge
+import com.sloth.runveal.running.component.RecordingBannerSlot
 import com.sloth.runveal.running.component.RecordingOverlay
+import com.sloth.runveal.running.component.resolveRecordingBanner
 import com.sloth.runveal.running.contract.RecordingEffect
 import com.sloth.runveal.running.contract.RecordingIntent
 import com.sloth.runveal.running.contract.RecordingPhase
@@ -149,6 +152,11 @@ fun RecordingScreen(
     // 코스를 바꾸지 않는다. 매초 남은 거리·진행률([CourseProgress])만 따로 계산해서 패널에 넘긴다.
     val selectedCoursePath = state.selectedCoursePath
     var courseProgress by remember { mutableStateOf<CourseProgress?>(null) }
+    // 길안내 판정 결과(C0-1) — 코스를 켜고 달릴 때만 채워진다. 자유 러닝에서는 셋 다 비어 있어
+    // 배너가 GPS 약함·일시정지만 고른다([resolveRecordingBanner]).
+    var courseGuidance by remember { mutableStateOf<CourseGuidance?>(null) }
+    var isOffCourse by remember { mutableStateOf(false) }
+    var hasReachedDestination by remember { mutableStateOf(false) }
     if (selectedCoursePath != null && selectedCoursePath.size >= 2) {
         // 코스 전체가 보이게 카메라를 맞추지는 않는다 — 러닝 중 카메라는 현재 위치를 따라가는 게
         // 우선이라(위 추적 블록) 코스에 맞춰 봐도 곧 현재 위치로 끌려간다. 코스는 안내선으로만
@@ -174,6 +182,16 @@ fun RecordingScreen(
         // 채워도 100%가 됐다. 순환 코스는 출발점과 도착점이 같은 자리라 "현위치에서 가장 가까운 점"
         // 방식도 못 쓴다 — 출발하자마자 도착점이 잡혀서 100%로 튄다.
         val progressTracker = remember(selectedCoursePath) { CourseProgressTracker(selectedCoursePath) }
+        // 회전 산출·이탈 판정·"잠시 후" 히스테리시스는 전부 공용 엔진이 끝낸다 — 양쪽 플랫폼이
+        // 같은 화면을 내야 해서다. 화면은 결과를 문구로 바꾸기만 한다([RecordingBannerSlot]).
+        // 코스가 바뀌면 새로 만든다 — 회전 목록과 통과 상태가 그 코스에 묶여 있다.
+        val guideEngine = remember(selectedCoursePath) { CourseGuideEngine(selectedCoursePath) }
+
+        // 일시정지 중에는 판정을 멈추고, 재개하면 유효 위치가 들어온 시점부터 다시 잰다(설계서 8번).
+        LaunchedEffect(guideEngine, state.phase) {
+            guideEngine.onPausedChanged(state.phase == RecordingPhase.PAUSED)
+        }
+
         LaunchedEffect(selectedCoursePath) {
             var consumedPointCount = 0
             while (true) {
@@ -184,7 +202,29 @@ fun RecordingScreen(
                         filteredPoints.drop(consumedPointCount).map { LatLon(lat = it.lat, lon = it.lon) },
                     )
                     consumedPointCount = filteredPoints.size
+                    // 길안내는 **가장 최근 위치 하나**로 판정한다 — 진행률처럼 놓친 구간을 메울
+                    // 필요가 없고, 이탈 5초 연속은 "측정 시각 기준"이라 과거 점을 몰아 넣으면
+                    // 같은 틱 안에서 5초가 채워져 버린다.
+                    filteredPoints.lastOrNull()?.let { latest ->
+                        guideEngine.onLocation(
+                            point = LatLon(lat = latest.lat, lon = latest.lon),
+                            accuracyMeters = latest.accuracyMeters,
+                            nowMs = latest.timeEpochMs,
+                            passedMeters = progressTracker.passedMeters,
+                            isCourseComplete = progressTracker.isComplete,
+                        )
+                    }
                 }
+                // 위치가 없어도 도착 배너의 5초는 흘러야 한다.
+                guideEngine.onTick(System.currentTimeMillis())
+
+                // 일시정지 중에는 길안내·이탈 안내를 띄우지 않는다(설계서 8번) — 판정도 멈춘 상태라
+                // 마지막 값이 그대로 남아 있어서, 여기서 비워 줘야 재개 전까지 안 보인다.
+                val paused = state.phase == RecordingPhase.PAUSED
+                courseGuidance = if (paused) null else guideEngine.guidance
+                isOffCourse = !paused && guideEngine.isOffCourse
+                hasReachedDestination = guideEngine.hasReachedDestination
+
                 courseProgress = CourseProgress(
                     remainingDistanceLabel = "%.2f".format(progressTracker.remainingMeters / 1000.0),
                     progressPercent = progressTracker.progressPercent,
@@ -205,24 +245,18 @@ fun RecordingScreen(
                     .padding(horizontal = RunvealTheme.layout.marginScreen, vertical = RunvealTheme.spacing.space16),
                 verticalArrangement = Arrangement.spacedBy(RunvealTheme.spacing.space12),
             ) {
-                // 일시정지 중에는 기록이 멈췄다는 걸 지도 위에서도 알린다(시안 C0-1) — 하단 패널의
-                // 숫자가 멈춘 것만으로는 멈췄는지 느린지 알기 어렵다.
-                if (state.phase == RecordingPhase.PAUSED) {
-                    RunvealNavigationBanner(
-                        icon = RunvealIcons.Pause,
-                        instruction = stringResource(R.string.recording_paused_banner_title),
-                        description = stringResource(R.string.recording_paused_banner_description),
-                    )
-                }
-                // 신호가 약하면 기록이 끊길 수 있다는 걸 알린다 — 나중에 결과에서 거리가 짧게 나왔을 때
-                // 이유를 알 수 있어야 한다. 일시정지 중에는 어차피 기록을 안 하므로 띄우지 않는다.
-                if (state.isGpsWeak && state.phase == RecordingPhase.RECORDING) {
-                    RunvealNavigationBanner(
-                        icon = RunvealIcons.Alert,
-                        instruction = stringResource(R.string.recording_weak_gps_banner_title),
-                        description = stringResource(R.string.recording_weak_gps_banner_description),
-                    )
-                }
+                // **배너는 하나만 뜬다**(설계서 11번). 예전에는 일시정지·GPS 약함이 각자 `if`로
+                // 그려져 세로로 쌓이는 구조였는데, 길안내·이탈·도착이 붙으면서 고르는 자리를
+                // [resolveRecordingBanner] 한 곳으로 모았다 — 우선순위는 거기에만 적힌다.
+                RecordingBannerSlot(
+                    resolveRecordingBanner(
+                        phase = state.phase,
+                        isGpsWeak = state.isGpsWeak,
+                        isOffCourse = isOffCourse,
+                        hasReachedDestination = hasReachedDestination,
+                        guidance = courseGuidance,
+                    ),
+                )
                 RecordingNewRoadBadge(distanceLabel = state.newRoadLabel)
             }
         }
