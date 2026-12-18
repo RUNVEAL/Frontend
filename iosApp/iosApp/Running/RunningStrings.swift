@@ -66,20 +66,20 @@ enum RunningStrings {
     static func towardRoad(_ name: String) -> String { "\(name) 방면" }
 
     /// 15m 이하 — 거리 대신 "잠시 후"다(설계서 10번).
-    static func guidanceSoon(_ kind: CourseGuidance.Kind) -> String {
+    static func guidanceSoon(_ kind: CourseTurnKind) -> String {
         "잠시 후 \(guidanceNoun(kind))"
     }
 
     /// 15m 초과 — 10m 단위로 반올림된 거리를 앞세운다. 반올림은 공용 쪽에서 끝내 온다.
-    static func guidanceDistance(_ kind: CourseGuidance.Kind, meters: Int) -> String {
+    static func guidanceDistance(_ kind: CourseTurnKind, meters: Int) -> String {
         "\(meters)m 앞 \(guidanceNoun(kind))"
     }
 
     /// 두 문구가 **같은 명사**를 쓰므로 한 곳에서 낸다 — "잠시 후 좌회전"과 "50m 앞 좌회전".
-    private static func guidanceNoun(_ kind: CourseGuidance.Kind) -> String {
+    private static func guidanceNoun(_ kind: CourseTurnKind) -> String {
         switch kind {
-        case .turnLeft: return "좌회전"
-        case .turnRight: return "우회전"
+        case .left: return "좌회전"
+        case .right: return "우회전"
         case .uTurn: return "유턴"
         case .arrival: return "도착"
         }

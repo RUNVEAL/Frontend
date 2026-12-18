@@ -90,28 +90,47 @@ enum RecordingBanner: Equatable {
 }
 
 /**
- 지금 안내할 회전·도착 예정 하나 — 공용 산출(`commonMain`)이 돌려주는 값을 그대로 담는다.
+ 안내 종류 — 공용 `CourseTurnKind`(`LEFT`/`RIGHT`/`U_TURN`/`ARRIVAL`)와 **같은 자리**다.
+
+ 공용 타입이 `dev-ios`로 넘어오면 이 enum을 지우고 그걸 쓴다. 그래서 **중첩하지 않고 최상위**에
+ 뒀다 — Kotlin 쪽도 `CourseGuidance` 밖의 독립 enum이라 중첩으로 두면 갈아끼울 때 참조가 전부 바뀐다.
+
+ ⚠ **케이스 철자는 아직 확정이 아니다.** Kotlin enum 항목이 Swift에 어떤 이름으로 나오는지
+ (특히 `U_TURN`) **컴파일로 확인하지 못했다** — 공용 브랜치가 버릴 브랜치라 `dev`를 거쳐 오지
+ 않았다. 실제 타입이 오면 여기부터 대조해라.
+ */
+enum CourseTurnKind: Equatable {
+    case left
+    case right
+    /// 순환 코스 반환점. ⚠ **아이콘이 아직 없다** — `CourseGuidance.icon` 주석 참고.
+    case uTurn
+    /// 도착 예정 — **코스 마지막 구간에서만**. 출발지와 도착지가 같아도 출발 때는 안 띄운다
+    /// (설계서 5번). 그 판정은 공용 `CourseGuideEngine`이 한다.
+    case arrival
+}
+
+/**
+ 지금 안내할 회전·도착 예정 하나 — 공용 `com.sloth.runveal.guide.CourseGuidance`와 **필드까지 같게**
+ 맞춰 둔 자리다(`kind` / `distanceMeters` / `roadName`). 공용 타입이 오면 이걸 지우고 그대로 바꿔 끼운다.
 
  **거리 반올림까지 끝난 값을 받는다.** 설계서 10번의 "15m 초과는 10m 단위 반올림 / 15m 이하는
  `잠시 후`"와 그 히스테리시스("`잠시 후`를 띄운 뒤에는 거리가 늘어도 되돌리지 않는다")는
- **양쪽이 같아야 하는 규칙**이라 공용 쪽에서 정한다 — 여기서 다시 계산하면 두 플랫폼이 갈린다.
+ **양쪽이 같아야 하는 규칙**이라 공용 `CourseGuideEngine`이 정한다 — 여기서 다시 계산하면 갈린다.
+
+ ⚠ **갈아끼울 때 두 군데가 걸린다**(컴파일로 아직 확인 못 했다):
+ - `distanceMeters`가 Swift에서 **`KotlinInt?`**로 온다 — `Int?`가 아니라서 `.intValue` 변환이 붙는다
+ - 위 [CourseTurnKind]의 케이스 철자
  */
 struct CourseGuidance: Equatable {
-    enum Kind: Equatable {
-        case turnLeft
-        case turnRight
-        /// 순환 코스 반환점. ⚠ **아이콘이 아직 없다** — [icon] 주석 참고.
-        case uTurn
-        /// 도착 예정 — **코스 마지막 구간에서만**. 출발지와 도착지가 같아도 출발 때는 안 띄운다
-        /// (설계서 5번). 그 판정도 공용 쪽이다.
-        case arrival
-    }
-
-    let kind: Kind
+    let kind: CourseTurnKind
     /// 반올림까지 끝난 남은 거리. **nil이면 "잠시 후"**(15m 이하).
     let distanceMeters: Int?
-    /// 회전 뒤 진입하는 구간의 도로명(`milestones.name`). 모르는 구간이면 nil이라 생략한다.
-    /// 좌·우회전에만 붙는다(설계서 2·3번).
+    /**
+     회전 뒤 진입하는 구간의 도로명(`milestones.name`) — 좌·우회전에만 붙는다(설계서 2·3번).
+
+     ⚠ **1차에는 항상 nil이다**(2026-12-18 사용자 확정: 도로명은 2차). 그래서 지금은 보조 문구가
+     아예 안 뜬다 — 배선과 문구(`RunningStrings.towardRoad`)는 2차에 바로 쓰도록 남겨 둔다.
+     */
     let roadName: String?
 
     /**
@@ -125,8 +144,8 @@ struct CourseGuidance: Equatable {
      */
     var icon: RunvealIconSpec {
         switch kind {
-        case .turnLeft: return RunvealIcons.turnLeft
-        case .turnRight: return RunvealIcons.turnRight
+        case .left: return RunvealIcons.turnLeft
+        case .right: return RunvealIcons.turnRight
         case .uTurn: return RunvealIcons.turnLeft
         case .arrival: return RunvealIcons.pin
         }
