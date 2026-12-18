@@ -30,5 +30,30 @@ object GeoMath {
         return total
     }
 
+    /**
+     * [from]에서 [to]로 향하는 **초기 방위각**(도, 북쪽 0에서 시계방향 0..360).
+     *
+     * 길안내가 회전을 찾을 때 쓴다 — 두 방위각의 차이가 그 지점의 꺾임이다
+     * (`com.sloth.runveal.guide.CourseTurnDetector`).
+     */
+    fun bearingDegrees(from: LatLon, to: LatLon): Double {
+        val lat1 = toRadians(from.lat)
+        val lat2 = toRadians(to.lat)
+        val dLon = toRadians(to.lon - from.lon)
+        val y = sin(dLon) * cos(lat2)
+        val x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon)
+        val degrees = atan2(y, x) / kotlin.math.PI * 180.0
+        return (degrees + 360.0) % 360.0
+    }
+
+    /**
+     * 방위각 [fromDegrees]로 들어와 [toDegrees]로 나갈 때의 **부호 있는 꺾임각**(−180..180).
+     * 양수가 오른쪽(시계방향), 음수가 왼쪽이다.
+     */
+    fun turnAngleDegrees(fromDegrees: Double, toDegrees: Double): Double {
+        val diff = (toDegrees - fromDegrees + 540.0) % 360.0 - 180.0
+        return diff
+    }
+
     private fun toRadians(degrees: Double): Double = degrees / 180.0 * kotlin.math.PI
 }
