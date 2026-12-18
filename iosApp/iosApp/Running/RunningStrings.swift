@@ -48,6 +48,42 @@ enum RunningStrings {
     // GPS 신호 약함 안내 — 기록이 끊길 수 있다는 걸 러닝 중에 알린다.
     static let weakGpsBannerTitle = "GPS 신호가 약해요"
     static let weakGpsBannerDescription = "일부 구간이 기록되지 않을 수 있어요."
+
+    // MARK: - 코스 길안내 배너 (설계서 C0-1 §2)
+
+    /// ⚠ **설계서에 문구가 없다.** 2026-12-18 설계서의 배너 표에서 "코스 이탈"만 문구 칸이 비어
+    /// 있다(일시정지·GPS 약함은 기존 문구를 쓰라는 뜻의 빈칸이지만, 이탈은 새 배너라 쓸 게 없다).
+    /// 아래는 **확정 전 임시 문구**다 — 사용자 확인이 오면 바꾼다. 내가 지어낸 copy라는 걸
+    /// 알아볼 수 있게 여기 적어 둔다.
+    static let offCourseBannerTitle = "코스에서 벗어났어요"
+    static let offCourseBannerDescription = "코스로 돌아가면 안내를 다시 시작해요."
+
+    /// 완주 — 최초 노출부터 5초만 띄운다(설계서 9번).
+    static let destinationReachedBannerTitle = "목적지에 도착했어요"
+    static let destinationReachedBannerDescription = "설정한 코스를 완주했어요."
+
+    /// 회전 뒤 진입하는 도로 이름 — 보조 문구로 붙는다. 모르는 구간이면 호출부가 생략한다.
+    static func towardRoad(_ name: String) -> String { "\(name) 방면" }
+
+    /// 15m 이하 — 거리 대신 "잠시 후"다(설계서 10번).
+    static func guidanceSoon(_ kind: CourseGuidance.Kind) -> String {
+        "잠시 후 \(guidanceNoun(kind))"
+    }
+
+    /// 15m 초과 — 10m 단위로 반올림된 거리를 앞세운다. 반올림은 공용 쪽에서 끝내 온다.
+    static func guidanceDistance(_ kind: CourseGuidance.Kind, meters: Int) -> String {
+        "\(meters)m 앞 \(guidanceNoun(kind))"
+    }
+
+    /// 두 문구가 **같은 명사**를 쓰므로 한 곳에서 낸다 — "잠시 후 좌회전"과 "50m 앞 좌회전".
+    private static func guidanceNoun(_ kind: CourseGuidance.Kind) -> String {
+        switch kind {
+        case .turnLeft: return "좌회전"
+        case .turnRight: return "우회전"
+        case .uTurn: return "유턴"
+        case .arrival: return "도착"
+        }
+    }
 }
 
 /// 경과 시간·페이스 포맷 — 기록 화면과 결과 화면, 기록 탭이 같은 공식을 써야 한다

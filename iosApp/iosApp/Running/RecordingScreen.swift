@@ -24,28 +24,49 @@ struct RecordingScreen: View {
     /// 배율이 멋대로 되돌아간다("내 위치" 버튼도 같은 이유로 줌을 안 건드린다).
     @State private var isFirstStart = true
 
+    /**
+     길안내·이탈 판정의 **주입 자리** — 아직 비어 있다.
+
+     산출 알고리즘·상수·`CourseProgressTracker` 변경이 전부 `commonMain`이라 **Android가 먼저
+     만들고 `dev`를 거쳐 넘어온다**(CLAUDE.md: 공용 코드는 한쪽에서 하고 `dev`를 거쳐 반대쪽으로).
+     그래서 UI 구조만 먼저 세우고 값은 바깥에서 받는 모양으로 비워 뒀다 — 공용 쪽이 오면 이 셋만
+     거기에 연결하면 배너가 돈다.
+
+     ⚠ **여기서 판정을 다시 짜지 마라.** 거리 반올림(15m 경계)과 그 히스테리시스, 이탈 40m/복귀
+     25m의 5초 연속 판정은 **양쪽이 같아야 하는 규칙**이다(설계서 10·6번). iOS에서 따로 계산하면
+     두 플랫폼이 조용히 갈린다.
+     */
+    @State private var isOffCourse = false
+    /// 완주 배너를 띄울 시간인지 — 최초 노출부터 5초(설계서 9번). **가려져 있어도 타이머는
+    /// 초기화하지 않는다**고 했으므로, 타이머는 배너가 보이는지와 무관하게 돌아야 한다.
+    @State private var hasReachedDestination = false
+    @State private var courseGuidance: CourseGuidance?
+
+    /// 지금 띄울 배너 하나 — 우선순위는 [RecordingBanner.resolve]에만 있다.
+    private var currentBanner: RecordingBanner? {
+        RecordingBanner.resolve(
+            phase: viewModel.state.phase,
+            isGpsWeak: viewModel.state.isGpsWeak,
+            isOffCourse: isOffCourse,
+            hasReachedDestination: hasReachedDestination,
+            guidance: courseGuidance
+        )
+    }
+
     private static let courseGuideTickerInterval: Duration = .seconds(1)
 
     var body: some View {
         ZStack(alignment: .top) {
             if viewModel.state.phase != .idle {
                 VStack(alignment: .leading, spacing: RunvealSpacing.space12) {
-                    // 일시정지 중에는 기록이 멈췄다는 걸 지도 위에서도 알린다(시안 C0-1) — 하단
-                    // 패널의 숫자가 멈춘 것만으로는 멈췄는지 느린지 알기 어렵다(Android와 같다).
-                    if viewModel.state.phase == .paused {
+                    // **배너는 한 번에 하나만** 그린다(설계서 C0-1 "화면 상단에 1개만 표시").
+                    // 어느 것을 띄울지와 그 우선순위는 전부 [RecordingBanner.resolve]에 있다 —
+                    // 여기에 `if`를 늘리면 규칙이 두 군데로 갈라지고, 전처럼 세로로 쌓인다.
+                    if let banner = currentBanner {
                         RunvealNavigationBanner(
-                            icon: RunvealIcons.pause,
-                            instruction: RunningStrings.pausedBannerTitle,
-                            description: RunningStrings.pausedBannerDescription
-                        )
-                    }
-                    // 신호가 약하면 기록이 끊길 수 있다는 걸 알린다 — 나중에 결과에서 거리가 짧게
-                    // 나왔을 때 이유를 알 수 있어야 한다. 일시정지 중에는 기록을 안 하므로 띄우지 않는다.
-                    if viewModel.state.isGpsWeak, viewModel.state.phase == .recording {
-                        RunvealNavigationBanner(
-                            icon: RunvealIcons.alert,
-                            instruction: RunningStrings.weakGpsBannerTitle,
-                            description: RunningStrings.weakGpsBannerDescription
+                            icon: banner.icon,
+                            instruction: banner.instruction,
+                            description: banner.description
                         )
                     }
                     NewRoadBadge(distanceLabel: viewModel.state.newRoadLabel)
