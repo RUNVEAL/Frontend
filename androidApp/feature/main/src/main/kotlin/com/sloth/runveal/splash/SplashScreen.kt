@@ -1,7 +1,15 @@
 package com.sloth.runveal.splash
 
+import android.provider.Settings
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
@@ -13,14 +21,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
@@ -28,21 +41,34 @@ import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.sloth.runveal.designsystem.theme.RunvealTheme
 import com.sloth.runveal.feature.main.R
+import com.sloth.runveal.splash.SplashMotionSpec as Spec
 import com.sloth.runveal.designsystem.R as DesignSystemR
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
- * 시안(L0-1 스플래시)의 금빛 번짐 — 오른쪽 위에서 왼쪽 아래로 흐르는 대각선 그라데이션이다.
- * CSS `linear-gradient(212.83deg, …)` 값을 그대로 옮겼다: 각도는 "위쪽"을 0도로 시계방향이라,
- * 방향 벡터는 (sin θ, -cos θ)다(화면 y축이 아래로 향해서 부호가 이렇게 된다).
+ * 시안(L0-1 스플래시)의 금빛 번짐 — 오른쪽 위 **화면 밖에서** 왼쪽 아래로 흐른다.
+ *
+ * **각도 + stop에서 비율 좌표로 바꿨다**(2026-12-17 모션 지시서 §2). 예전에는 CSS
+ * `linear-gradient(212.83deg, …)`를 각도(212.828°)와 stop(0.0349, 0.6258)으로 옮겼는데, 시안이
+ * 모션과 함께 **시작·끝 좌표를 화면 크기 대비 비율로** 다시 줬다. 두 방식은 같지 않다 — 고정
+ * 각도는 화면비와 무관하게 일정하지만 비율 좌표는 **화면비를 따라 각도가 조금씩 달라진다**
+ * (9:20에서 약 214.0°, 1080x2340에서 약 214.7°). 시안 기준이 비율이라 그쪽을 따른다.
+ *
+ * 색·좌표는 전부 [Spec]에서 온다 — iOS와 같은 숫자를 써야 해서 여기 다시 적지 않는다.
  */
-private const val SPLASH_GLOW_ANGLE_DEGREES = 212.82791553699082
-private val SPLASH_GLOW_START_COLOR = Color(0xFFFBEFBC).copy(alpha = 0.3f)
-private val SPLASH_GLOW_END_COLOR = Color(0xFF958E70).copy(alpha = 0f)
-private const val SPLASH_GLOW_START_STOP = 0.034881f
-private const val SPLASH_GLOW_END_STOP = 0.62583f
+private val SPLASH_GLOW_START_COLOR = Color(Spec.GRADIENT_START_ARGB)
+private val SPLASH_GLOW_END_COLOR = Color(Spec.GRADIENT_END_ARGB)
+
+/** 스플래시 배경 — 앱 캔버스(`bg.canvas` #0E0E0E)가 아니라 스플래시 전용 검정이다. OS 스플래시
+ * (`runveal_splash_background`)와 같은 값이라야 런처에서 넘어오는 경계가 안 보인다. */
+private val SPLASH_BACKGROUND_COLOR = Color(Spec.BACKGROUND_ARGB)
+
+/** 들어오는 모션 전부. */
+private val EaseOutCubic: Easing =
+    CubicBezierEasing(Spec.EASE_OUT_CUBIC_X1, Spec.EASE_OUT_CUBIC_Y1, Spec.EASE_OUT_CUBIC_X2, Spec.EASE_OUT_CUBIC_Y2)
+
+/** 나가는 모션과 숨쉬기. */
+private val EaseInOut: Easing =
+    CubicBezierEasing(Spec.EASE_IN_OUT_X1, Spec.EASE_IN_OUT_Y1, Spec.EASE_IN_OUT_X2, Spec.EASE_IN_OUT_Y2)
 
 /**
  * 로고 모션 캔버스 비율 — 360x220. 시안이 **화면 폭을 꽉 채우고 배율 100%** 로 쓰라고 해서
@@ -151,15 +177,73 @@ private val SPLASH_BLOCK_OFFSET_FROM_CENTER = 23.dp
 @Composable
 internal fun SplashScreen(
     modifier: Modifier = Modifier,
+    isExiting: Boolean = false,
     onMotionFinished: () -> Unit = {},
+    onExitFinished: () -> Unit = {},
 ) {
+    val motion = rememberSplashMotion()
+    // 번짐 진행도 0..1 — 투명도·위치·크기를 **하나의 progress로 묶는다**(셋이 같은 tween이라
+    // 따로 돌리면 프레임이 어긋날 수 있다).
+    val glow = remember { Animatable(0f) }
+    // 숨쉬기 배율 — 그라디언트 레이어의 최종 투명도는 "번짐 x 숨쉬기"다.
+    val breath = remember { Animatable(Spec.BREATH_ALPHA_FROM) }
+    // 문구 진행도 0..1 — 투명도와 위로 이동을 같이 쓴다.
+    val copy = remember { Animatable(0f) }
+    // 화면 전체 투명도 — 홈으로 넘어갈 때만 내려간다.
+    val screen = remember { Animatable(1f) }
+
+    LaunchedEffect(motion) {
+        glow.animateTo(1f, motion.incoming(Spec.GLOW_DURATION_MS, Spec.GLOW_DELAY_MS))
+        // **번짐이 끝난 뒤에** 숨쉬기를 시작한다 — 겹치면 들어오는 동안 깜빡인다.
+        // 모션 줄이기면 아예 시작하지 않는다.
+        if (!motion.reduceMotion) {
+            breath.animateTo(
+                targetValue = Spec.BREATH_ALPHA_TO,
+                animationSpec = infiniteRepeatable(
+                    // Spec은 **왕복** 길이다 — Reverse 한 번(편도)은 그 절반이다.
+                    animation = tween(durationMillis = Spec.BREATH_ROUND_TRIP_MS / 2, easing = EaseInOut),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+            )
+        }
+    }
+
+    LaunchedEffect(motion) {
+        copy.animateTo(1f, motion.incoming(Spec.TEXT_DURATION_MS, Spec.TEXT_DELAY_MS))
+    }
+
+    LaunchedEffect(isExiting) {
+        if (!isExiting) return@LaunchedEffect
+        // **숨쉬기는 멈추지 않는다** — 1로 되돌리면 나가는 순간 그라디언트가 번쩍인다.
+        screen.animateTo(0f, motion.outgoing(Spec.EXIT_DURATION_MS))
+        onExitFinished()
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(RunvealTheme.colors.bg.canvas)
-            .splashGlow(),
+            .graphicsLayer { alpha = screen.value }
+            .background(SPLASH_BACKGROUND_COLOR),
         contentAlignment = Alignment.Center,
     ) {
+        // 그라디언트는 배경 위·로고 아래의 제 레이어다. 투명도·위치·크기가 전부 여기 걸린다 —
+        // 로고와 문구는 같이 움직이면 안 되므로 루트가 아니라 이 Box에만 건다.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = glow.value * breath.value
+                    translationX = motion.glowOffsetX(glow.value).toPx()
+                    translationY = motion.glowOffsetY(glow.value).toPx()
+                    val glowScale = motion.glowScale(glow.value)
+                    scaleX = glowScale
+                    scaleY = glowScale
+                    // 빛이 들어오는 쪽(우상단)을 고정해야 번지는 방향이 유지된다.
+                    transformOrigin = TransformOrigin(Spec.SCALE_ORIGIN_X, Spec.SCALE_ORIGIN_Y)
+                }
+                .splashGlow(),
+        )
+
         val lottieHeight = maxWidth.value / SPLASH_LOGO_ASPECT_RATIO
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -172,10 +256,68 @@ internal fun SplashScreen(
                 style = RunvealTheme.typography.heading2,
                 color = RunvealTheme.colors.text.secondary,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = RunvealTheme.layout.marginScreen),
+                modifier = Modifier
+                    .offset(y = motion.textOffsetY(copy.value))
+                    .graphicsLayer { alpha = copy.value }
+                    .padding(horizontal = RunvealTheme.layout.marginScreen),
             )
         }
     }
+}
+
+/**
+ * 모션 줄이기 판정과 그에 따른 값 선택을 **한 곳에** 모은다 — 호출부마다 `if (reduceMotion)`을
+ * 뿌리면 한 군데를 빠뜨렸을 때 조용히 어긋난다.
+ *
+ * 줄이기가 켜지면 **애니메이션을 끄는 게 아니라 변위를 0으로** 만든다(이동·확대 없음, 투명도만
+ * [SplashMotionSpec.REDUCED_MOTION_DURATION_MS]). 끄면 "투명도만 200ms"가 안 나온다.
+ *
+ * 시작 지연([SplashMotionSpec.TEXT_DELAY_MS])은 줄이기에서도 그대로 둔다 — 순서(번짐 → 문구)는
+ * 모션이 아니라 구성이고, 최소 노출 2200 안에 충분히 들어온다.
+ */
+@Composable
+private fun rememberSplashMotion(): SplashMotion {
+    val context = LocalContext.current
+    return remember(context) {
+        // OS 애니메이션 배율이 0이면 tween이 **즉시** 끝나 버려 "투명도만 200ms"가 되지 않는다.
+        // 그래서 배율에 맡기지 않고 직접 읽어 분기한다.
+        val animatorScale = Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        )
+        SplashMotion(reduceMotion = animatorScale == 0f)
+    }
+}
+
+private class SplashMotion(val reduceMotion: Boolean) {
+    /** 들어오는 모션 — 줄이기면 길이만 짧아지고 이징은 그대로다. */
+    fun incoming(durationMs: Int, delayMs: Int = 0) = tween<Float>(
+        durationMillis = if (reduceMotion) Spec.REDUCED_MOTION_DURATION_MS else durationMs,
+        delayMillis = delayMs,
+        easing = EaseOutCubic,
+    )
+
+    /** 나가는 모션. */
+    fun outgoing(durationMs: Int) = tween<Float>(
+        durationMillis = if (reduceMotion) Spec.REDUCED_MOTION_DURATION_MS else durationMs,
+        easing = EaseInOut,
+    )
+
+    /** [progress] 0 → 1 동안 시작 변위에서 0으로. 줄이기면 처음부터 0이다. */
+    fun glowOffsetX(progress: Float) = lerpToZeroDp(Spec.GLOW_OFFSET_X_FROM_DP, progress)
+    fun glowOffsetY(progress: Float) = lerpToZeroDp(Spec.GLOW_OFFSET_Y_FROM_DP, progress)
+    fun textOffsetY(progress: Float) = lerpToZeroDp(Spec.TEXT_OFFSET_Y_FROM_DP, progress)
+
+    /** 줄이기면 확대 없이 1 고정. */
+    fun glowScale(progress: Float): Float = if (reduceMotion) {
+        Spec.GLOW_SCALE_TO
+    } else {
+        Spec.GLOW_SCALE_FROM + (Spec.GLOW_SCALE_TO - Spec.GLOW_SCALE_FROM) * progress
+    }
+
+    private fun lerpToZeroDp(fromDp: Float, progress: Float) =
+        if (reduceMotion) 0.dp else (fromDp * (1f - progress)).dp
 }
 
 /**
@@ -228,24 +370,25 @@ private fun SplashLogoMotion(onFinished: () -> Unit) {
 }
 
 /**
- * 화면 전체에 까는 금빛 대각선 그라데이션. CSS와 같은 방식으로 **실제 크기에서** 그라데이션 선을
- * 계산한다 — 360x800 시안 좌표를 그대로 박으면 화면 비율이 다른 기기에서 빛이 엉뚱한 데로 간다.
+ * 화면 전체에 까는 금빛 대각선 그라데이션. 시작·끝은 **실제 크기 대비 비율**이라 화면 비율이
+ * 달라도 빛이 같은 자리에서 흐른다 — 360x800 시안 좌표를 그대로 박으면 엉뚱한 데로 간다.
+ *
+ * 시작 x가 1을 넘는 건(1.10) 오타가 아니라 **화면 밖에서 시작**한다는 뜻이다.
  */
 private fun Modifier.splashGlow(): Modifier = drawBehind {
-    val radians = Math.toRadians(SPLASH_GLOW_ANGLE_DEGREES)
-    val direction = Offset(sin(radians).toFloat(), -cos(radians).toFloat())
-    // CSS 그라데이션 선의 길이 — 그 각도로 사각형을 완전히 덮는 길이다.
-    val lineLength = abs(size.width * direction.x) + abs(size.height * direction.y)
-    val center = Offset(size.width / 2f, size.height / 2f)
-    val half = direction * (lineLength / 2f)
     drawRect(
         brush = Brush.linearGradient(
-            colorStops = arrayOf(
-                SPLASH_GLOW_START_STOP to SPLASH_GLOW_START_COLOR,
-                SPLASH_GLOW_END_STOP to SPLASH_GLOW_END_COLOR,
-            ),
-            start = center - half,
-            end = center + half,
+            colors = listOf(SPLASH_GLOW_START_COLOR, SPLASH_GLOW_END_COLOR),
+            start = Offset(size.width * Spec.GRADIENT_START_X, size.height * Spec.GRADIENT_START_Y),
+            end = Offset(size.width * Spec.GRADIENT_END_X, size.height * Spec.GRADIENT_END_Y),
         ),
     )
+}
+
+@Preview
+@Composable
+private fun SplashScreenPreview() {
+    RunvealTheme {
+        SplashScreen(isExiting = false)
+    }
 }

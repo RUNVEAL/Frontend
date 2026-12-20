@@ -6,7 +6,11 @@ enum TabCourseStrings {
     static func metaLabel(_ count: Int) -> String { "저장한 코스 \(count)개" }
     static let recommendBadge = "다음에 달려볼 코스"
     static let sectionTitle = "저장한 코스"
-    static let sortLabel = "최근 저장순"
+    // 정렬 기준 — 섹션 헤더 레이블과 정렬 메뉴 항목이 같은 문구를 쓴다(`CourseSortOption.label`).
+    static let sortRecent = "최근 저장순"
+    static let sortNewRoad = "새 길 많은 순"
+    static let sortMostRun = "자주 달린 순"
+    static let sortMenuLabel = "정렬 기준"
     static let emptyTitle = "아직 저장한 코스가 없어요"
     static let emptyDescription = "만든 코스를 저장하면\n여기서 바로 달릴 수 있어요"
     static let emptyAction = "코스 만들기"
@@ -54,19 +58,65 @@ struct CourseScreen: View {
     @State private var menuSpaceHeight: CGFloat = 0
     /// 떠 있는 메뉴의 높이. 항목 수에 따라 달라져서 그릴 때 재 둔다.
     @State private var menuHeight: CGFloat = 0
+    /// 목록 정렬 기준. **세션 안에서만** 산다 — 앱을 다시 켜면 기본값으로 돌아온다.
+    @State private var sortOption: CourseSortOption = .recentlySaved
+    /// 떠 있는 정렬 메뉴 — 섹션 헤더의 정렬 버튼이 차지한 자리. nil이면 안 떠 있다.
+    @State private var sortMenu: CGRect?
+    /// 떠 있는 정렬 메뉴의 높이 — 더보기 메뉴와 **따로** 잰다(둘이 한 값을 쓰면 서로 엉킨다).
+    @State private var sortMenuHeight: CGFloat = 0
 
     /**
      "다음에 달려볼 코스" 카드에 띄울 코스 — **아직 안 달린** 코스 중 가장 최근에 저장한 것.
 
      [courses]가 이미 저장 최신순이라 앞에서부터 처음 걸리는 안 달린 코스가 그 코스다. 전부
      달렸으면 nil — 그때는 카드 자리에 새 코스를 만들라고 권하는 안내를 띄운다.
+
+     **[sortedCourses]가 아니라 [courses]에서 고른다.** 사용자가 고른 정렬이 섞이면 "앞에서부터
+     처음"이 더 이상 "가장 최근에 저장한"이 아니라서, 정렬만 바꿔도 추천 코스가 바뀐다.
      */
     private var featuredCourse: SavedCourseItem? { courses.first { !$0.hasRun } }
 
+    /**
+     목록에 그릴 순서 — [courses]에 고른 정렬([sortOption])을 적용한 것.
+
+     **원본 [courses]는 저장 최신순 그대로 둔다.** 정렬은 **목록 표시용**이고, 추천 카드는 저장
+     최신순을 전제로 고른다([featuredCourse]).
+     */
+    private var sortedCourses: [SavedCourseItem] { sortOption.sorted(courses) }
+
     /// 더보기 아이콘 자리를 재는 기준 좌표 공간 — 화면 루트에 이름을 붙여 둔다.
     private static let menuSpace = "course-more-menu"
-    /// 아이콘과 메뉴 사이 간격. 아이콘을 가리지 않게 띄운다.
+    /// 아이콘과 메뉴 사이 간격. 아이콘을 가리지 않게 띄운다. **더보기(⋯) 메뉴 몫이다** — 정렬
+    /// 메뉴는 [sortMenuGap]을 따로 쓴다.
     private static let menuGap: CGFloat = 4
+    /**
+     정렬 Row 아래 → 정렬 메뉴 top 간격. 사용자가 정한 **보이는 8pt**다.
+
+     ```
+      8   이 상수
+    + 0   정렬 Row 아래 남는 몫 (없다)
+    ─────
+      8   보이는 간격
+     ```
+     남는 몫이 0인 이유: 메뉴는 `SavedCourseSectionHeader`의 정렬 **Button이 스스로 잰 자리**
+     (`sortFrame`)의 `maxY`를 기준으로 뜬다. 헤더 Row가 아니라 그 Row 자체라 사이에 끼는 것이 없다.
+     헤더가 `HStack(alignment: .bottom)` + `.frame(height: 24)`인데, 제목(`bodyLSemibold` 16/24)
+     상자가 정확히 24라 Row 높이가 24로 정해지고 정렬 Row(20)는 `.bottom`으로 그 아래에 붙는다 —
+     중앙 정렬이 아니므로 아래에 남는 여백이 없다.
+
+     **Android도 상수 8이고 내역까지 같다** — 거기도 헤더 `Row`가 `Alignment.Bottom`이라 남는 몫이
+     0이다(안쪽 정렬 Row의 `CenterVertically`는 라벨과 chevron을 서로 맞추는 용도라 바깥 간격에
+     끼지 않는다). 양쪽 숫자가 같은 건 우연이 아니라 세로 정렬 방식이 같아서다.
+
+     다만 **chevron 아이콘(16)을 기준으로 재면 10으로 보인다** — 아이콘이 20짜리 줄 안에서 세로
+     중앙이라 아래로 2가 남는다. 기준은 아이콘이 아니라 **정렬 Row 상자**다.
+
+     **[menuGap](더보기 4)과 일부러 다르다 — 하나로 합치지 마라.** 더보기는 ⋯ 아이콘을 가리지 않을
+     만큼만 띄우는 4이고, 정렬은 시안이 정한 8이다. 둘이 `menuTop(anchor:height:gap:)`을 같이 쓰므로
+     상수를 공유하게 되돌리면 더보기 메뉴가 같이 움직인다. Android도 같은 구조로 갈라 둔다
+     (`CourseMoreMenu.kt`가 자기 파일에 `MENU_ANCHOR_GAP = 4.dp`를 따로 갖고 있다).
+     */
+    private static let sortMenuGap: CGFloat = 8
     /// 하단 플로팅 탭바가 덮는 높이 — 목록이 탭바를 피할 때 쓰는 값과 같다. 메뉴도 여기까지만 내려간다.
     /// 목록 아래 여백 — 탭바 위로 16을 띄운다(지금까지 쓰던 `sizeTabBar + 24`와 같은 값이다).
     private static let tabBarInset: CGFloat =
@@ -100,6 +150,7 @@ struct CourseScreen: View {
                                 course: featured,
                                 menuSpace: Self.menuSpace,
                                 onMoreTap: { anchor in
+                                    sortMenu = nil
                                     moreMenu = CourseMoreMenuTarget(course: featured, anchor: anchor)
                                 },
                                 onStartClick: { start(course: featured) },
@@ -122,18 +173,24 @@ struct CourseScreen: View {
 
                         SavedCourseSectionHeader(
                             title: TabCourseStrings.sectionTitle,
-                            sortLabel: TabCourseStrings.sortLabel,
-                            onSortClick: {}
+                            sortLabel: sortOption.label,
+                            menuSpace: Self.menuSpace,
+                            onSortTap: { anchor in
+                                // 두 메뉴가 같이 뜰 자리가 아니다 — 하나를 열면 다른 하나는 닫는다.
+                                moreMenu = nil
+                                sortMenu = anchor
+                            }
                         )
                         .padding(.horizontal, RunvealLayout.marginScreen)
                         .padding(.top, RunvealSpacing.space24)
 
                         VStack(spacing: 0) {
-                            ForEach(courses, id: \.id) { course in
+                            ForEach(sortedCourses, id: \.id) { course in
                                 SavedCourseListItem(
                                     course: course,
                                     menuSpace: Self.menuSpace,
                                     onMoreTap: { anchor in
+                                        sortMenu = nil
                                         moreMenu = CourseMoreMenuTarget(course: course, anchor: anchor)
                                     },
                                     onClick: { onCourseClick(course) },
@@ -201,6 +258,7 @@ struct CourseScreen: View {
             }
 
             moreMenuOverlay
+            sortMenuOverlay
         }
         // 더보기 아이콘이 자기 자리를 재는 기준 — 메뉴를 띄우는 자리와 같은 공간이어야 한다.
         .coordinateSpace(name: Self.menuSpace)
@@ -306,23 +364,61 @@ struct CourseScreen: View {
                 .opacity(menuHeight > 0 ? 1 : 0)
                 // 오른쪽 끝을 아이콘에 맞춘다. 가로는 메뉴 폭만큼 되돌려야 오른쪽 정렬이 된다.
                 .alignmentGuide(.leading) { dimension in -(target.anchor.maxX - dimension.width) }
-                .alignmentGuide(.top) { _ in -menuTop(anchor: target.anchor) }
+                .alignmentGuide(.top) { _ in -menuTop(anchor: target.anchor, height: menuHeight, gap: Self.menuGap) }
             }
         }
     }
 
-    /// 메뉴 위쪽 모서리가 놓일 자리(좌표 공간 기준).
+    /// 메뉴 위쪽 모서리가 놓일 자리(좌표 공간 기준). 더보기 메뉴와 정렬 메뉴가 같이 쓴다 —
+    /// 메뉴마다 높이가 다르므로 [height]로 받는다.
     ///
-    /// 기본은 아이콘 **바로 아래**다. 거기로 내리면 하단 플로팅 탭바에 덮이는 줄 — 목록 끝 쪽 —
-    /// 에서만 아이콘 **위로** 뒤집는다(Android `MenuBelowAnchorPositionProvider`와 같은 규칙).
-    private func menuTop(anchor: CGRect) -> CGFloat {
-        let below = anchor.maxY + Self.menuGap
-        // 아직 못 잰 동안은 기본 자리 — 어차피 `menuHeight`가 0이면 메뉴를 숨겨 둔다.
-        guard menuHeight > 0, menuSpaceHeight > 0 else { return below }
-        guard below + menuHeight > menuSpaceHeight - Self.tabBarInset else { return below }
-        let above = anchor.minY - Self.menuGap - menuHeight
+    /// 기본은 누른 자리 **바로 아래**다. 거기로 내리면 하단 플로팅 탭바에 덮이는 줄 — 목록 끝 쪽 —
+    /// 에서만 누른 자리 **위로** 뒤집는다(Android `MenuBelowAnchorPositionProvider`와 같은 규칙).
+    /// - Parameter gap: 기준 자리 아래(또는 위)로 띄울 간격 — 더보기는 [menuGap], 정렬은 [sortMenuGap].
+    private func menuTop(anchor: CGRect, height: CGFloat, gap: CGFloat) -> CGFloat {
+        let below = anchor.maxY + gap
+        // 아직 못 잰 동안은 기본 자리 — 어차피 높이가 0이면 메뉴를 숨겨 둔다.
+        guard height > 0, menuSpaceHeight > 0 else { return below }
+        guard below + height > menuSpaceHeight - Self.tabBarInset else { return below }
+        let above = anchor.minY - gap - height
         // 위로도 자리가 모자라면(화면이 아주 짧은 경우) 아래 그대로 둔다 — 잘려 나가는 것보단 낫다.
         return above >= 0 ? above : below
+    }
+
+    /// 정렬 선택 메뉴 — 더보기 메뉴와 **같은 수법**으로 화면 루트에서 그린다. 섹션 헤더 안에서
+    /// 그리면 스크롤 콘텐츠에 얹혀 잘리고, 아래 목록 줄이 메뉴 위를 덮는다.
+    ///
+    /// 자리는 헤더의 정렬 버튼 바로 아래, 오른쪽 끝을 버튼에 맞춘다([moreMenuOverlay]와 같다).
+    @ViewBuilder
+    private var sortMenuOverlay: some View {
+        if let anchor = sortMenu {
+            ZStack(alignment: .topLeading) {
+                // 바깥 어디를 눌러도 닫힌다. `ignoresSafeArea`를 주지 않는 이유는 더보기 메뉴와 같다 —
+                // 주면 이 ZStack이 화면 밖까지 커져서 기준점이 밀리고 잰 좌표와 어긋난다.
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { sortMenu = nil }
+
+                CourseSortMenuContent(
+                    selected: sortOption,
+                    onSelect: { option in
+                        sortMenu = nil
+                        sortOption = option
+                    }
+                )
+                .background(
+                    GeometryReader { geometry in
+                        Color.clear
+                            .onAppear { sortMenuHeight = geometry.size.height }
+                            .onChange(of: geometry.size.height) { _, next in sortMenuHeight = next }
+                    }
+                )
+                // 재기 전 한 프레임은 자리를 모른다 — 엉뚱한 데 떴다 옮겨가는 게 보이지 않게 숨긴다.
+                .opacity(sortMenuHeight > 0 ? 1 : 0)
+                .alignmentGuide(.leading) { dimension in -(anchor.maxX - dimension.width) }
+                .alignmentGuide(.top) { _ in -menuTop(anchor: anchor, height: sortMenuHeight, gap: Self.sortMenuGap) }
+            }
+        }
     }
 
     private func reload() async {
@@ -498,11 +594,22 @@ private struct CourseRecommendationCard: View {
     }
 }
 
-/// "저장한 코스" 목록 섹션 머리 — 제목 + 정렬 기준(탭하면 정렬 메뉴).
+/// "저장한 코스" 목록 섹션 머리 — 제목 + 정렬 기준(누르면 정렬 메뉴).
+///
+/// 레이블과 화살표가 **한 버튼**이라 어느 쪽을 눌러도 메뉴가 열린다.
 private struct SavedCourseSectionHeader: View {
     let title: String
     let sortLabel: String
-    let onSortClick: () -> Void
+    /// 정렬 버튼이 자기 자리를 재는 기준 좌표 공간 — 메뉴를 띄우는 공간과 같아야 한다.
+    let menuSpace: String
+    /// 정렬을 눌렀을 때 — 버튼이 차지한 자리를 넘겨 준다(메뉴는 화면 루트가 그 아래에 그린다).
+    ///
+    /// **nil이면 정렬 버튼을 아예 숨긴다** — 고를 게 없는데 화살표만 있으면 눌러 보게 되고 고장으로
+    /// 보인다. Android 헤더도 같은 성질이다(정렬 콜백이 없으면 chevron을 숨긴다).
+    let onSortTap: ((CGRect) -> Void)?
+
+    /// 정렬 버튼이 차지한 자리. 스크롤하면 바뀌므로 계속 따라간다(`CourseMoreMenuButton`과 같다).
+    @State private var sortFrame: CGRect = .zero
 
     var body: some View {
         let colors = RunvealTheme.colors
@@ -511,16 +618,31 @@ private struct SavedCourseSectionHeader: View {
                 .runvealTextStyle(RunvealTheme.typography.bodyLSemibold)
                 .foregroundStyle(colors.text.primary)
             Spacer()
-            Button(action: onSortClick) {
-                HStack(spacing: RunvealSpacing.space4) {
-                    Text(sortLabel)
-                        .runvealTextStyle(RunvealTheme.typography.bodyMSemibold)
-                        .foregroundStyle(colors.text.primary)
-                    RunvealIcon(RunvealIcons.expand, tint: colors.icon.primary, size: 16)
+            if let onSortTap {
+                Button {
+                    onSortTap(sortFrame)
+                } label: {
+                    HStack(spacing: RunvealSpacing.space4) {
+                        Text(sortLabel)
+                            .runvealTextStyle(RunvealTheme.typography.bodyMSemibold)
+                            .foregroundStyle(colors.text.primary)
+                        RunvealIcon(RunvealIcons.expand, tint: colors.icon.primary, size: 16)
+                    }
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .accessibilityLabel(TabCourseStrings.sortMenuLabel)
+                .accessibilityValue(sortLabel)
+                .background(
+                    GeometryReader { geometry in
+                        Color.clear
+                            .onAppear { sortFrame = geometry.frame(in: .named(menuSpace)) }
+                            .onChange(of: geometry.frame(in: .named(menuSpace))) { _, next in
+                                sortFrame = next
+                            }
+                    }
+                )
             }
-            .buttonStyle(.plain)
         }
         .frame(maxWidth: .infinity)
         .frame(height: 24)

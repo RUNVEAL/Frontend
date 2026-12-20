@@ -181,7 +181,17 @@ fun CourseCreateScreen(
                 onRecommendClick = {
                     isRecommending = true
                     coroutineScope.launch {
-                        viewModel.onIntent(CourseCreateIntent.RecommendClicked(context.currentLocationOrNull()))
+                        // 출발지를 직접 골랐으면 측위를 아예 하지 않는다 — 그 값은 어차피 안 쓰인다.
+                        // `toSettings()`는 `startLatLon ?: 현재 위치`고 `recommend()`의 폴백도
+                        // `settings.startLatLon`이 null일 때만 본다. 그런데도 새 GPS fix가 끝날
+                        // 때까지 인텐트가 안 나가서, 실내·지하면 쓰지도 않는 측위를 몇 초씩
+                        // 기다렸다 API 요청이 시작됐다.
+                        // 2초를 넘기면 포기한다 — 넘겨도 null일 뿐이고, ViewModel이 화면 진입 때
+                        // 받아 둔 위치로 떨어진다. 폴백이 먼저 들어왔기 때문에 상한을 걸 수 있다:
+                        // 폴백 없이 상한만 걸면 실내에서 임시 좌표(성수동)로 추천이 나갔을 것이다.
+                        val freshLocation =
+                            if (state.startLatLon != null) null else context.currentLocationOrNull(timeoutMs = 2_000L)
+                        viewModel.onIntent(CourseCreateIntent.RecommendClicked(freshLocation))
                     }
                 },
                 selectedFilterCount = state.selectedFilters.size,
