@@ -94,27 +94,53 @@ internal object RouteDirectionArrow {
     }
 
     /**
-     * 스타일에 등록하는 이미지 이름 — **색 × 배치**로 네 장이다.
+     * 화살표 색 — **쓰는 화면마다 규칙이 다르다.**
+     * ```
+     *  추천 결과 / 코스 상세   NEW + EXPLORED   2색. 선택된 코스 안에서 새 길과 가본 길을 가른다
+     *  러닝 중 안내선          RUNNING          단색
+     * ```
+     * **러닝 중이 단색인 건 사용자가 준 에셋이 하나이기 때문이다**(`direction_arrow_running.svg`,
+     * `fill = #F4EEEA` = neutral50). 2색으로 늘리려면 에셋이 하나 더 나와야 한다 — "추천 결과는
+     * 2색인데 왜 여기만 하나지" 싶어서 `explored` 분기를 되살리지 마라.
+     *
+     * 도형은 셋 다 같다 — 세 svg의 `<path>`가 글자 하나까지 같고 `fill`만 다르다. 그래서 [POINTS]
+     * 하나만 두고 색을 받아 굽는다.
+     */
+    enum class Tint {
+        /** 아직 안 가본 길 — gold500. */
+        NEW,
+
+        /** 이미 달려본 길 — neutral400. */
+        EXPLORED,
+
+        /** 러닝 중 안내선 위 — neutral50. */
+        RUNNING,
+    }
+
+    /**
+     * 스타일에 등록하는 이미지 이름 — **색 × 배치**다.
      *
      * 색마다 따로 두는 건 심볼을 색 expression으로 틴트할 수 없어서고, 배치마다 따로 두는 건
      * 기준 방향이 달라서다([Placement]).
      */
-    fun imageId(explored: Boolean, placement: Placement): String =
-        "route-direction-arrow-" +
-            (if (explored) "explored" else "new") +
-            "-" +
-            placement.name.lowercase()
+    fun imageId(tint: Tint, placement: Placement): String =
+        "route-direction-arrow-" + tint.name.lowercase() + "-" + placement.name.lowercase()
 
-    /** 네 장을 한 번만 등록한다. 이미 있으면 아무것도 안 한다. */
+    /** 전부 한 번만 등록한다. 이미 있으면 아무것도 안 한다. */
     fun ensureImages(style: Style, colors: MapColors, density: Float) {
         for (placement in Placement.entries) {
-            for (explored in listOf(false, true)) {
-                val id = imageId(explored, placement)
+            for (tint in Tint.entries) {
+                val id = imageId(tint, placement)
                 if (style.getImage(id) != null) continue
-                val color = if (explored) colors.routeArrowExplored else colors.routeArrowNew
-                style.addImage(id, bitmap(color, density, placement))
+                style.addImage(id, bitmap(colors.arrowColor(tint), density, placement))
             }
         }
+    }
+
+    private fun MapColors.arrowColor(tint: Tint): Int = when (tint) {
+        Tint.NEW -> routeArrowNew
+        Tint.EXPLORED -> routeArrowExplored
+        Tint.RUNNING -> routeArrowRunning
     }
 
     /**

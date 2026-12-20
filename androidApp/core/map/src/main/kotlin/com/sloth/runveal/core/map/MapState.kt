@@ -211,6 +211,15 @@ class MapState(
     var moveToRequestId: Int by mutableIntStateOf(0)
         internal set
 
+    /**
+     * 러닝 중 코스를 **실제로 지나간 거리**(m) — `CourseProgressTracker.passedMeters`를 화면이
+     * 매초 밀어 넣는다. 안내선 화살표가 이보다 뒤에 있으면 안 그린다(`CourseGuideLayer`).
+     *
+     * 레이어 GeoJSON과 따로 두는 이유: 코스는 러닝 내내 안 바뀌는데 이 값만 매초 바뀐다. 같이
+     * 묶으면 **매초 GeoJSON을 다시 만들어 넘기게 되고**, 긴 코스에서 파싱 비용만 든다.
+     */
+    var coursePassedMeters: Double by mutableDoubleStateOf(0.0)
+
     private val _layers = mutableStateMapOf<String, String>()
     internal val layers: Map<String, String> get() = _layers
 

@@ -144,7 +144,8 @@ fun RecordingScreen(
         }
     }
 
-    // "이 코스로 러닝 시작"으로 들어왔으면(selectedCoursePath) 그 코스를 흰 점선 안내선으로 그린다.
+    // "이 코스로 러닝 시작"으로 들어왔으면(selectedCoursePath) 그 코스를 회색 실선 안내선으로 그린다
+    // (2026-12-21 전에는 흰 점선이었다 — [CourseGuideLayer]).
     // 안내선은 현위치와 무관하게 추천 코스 **전체**를 그대로 유지한다 — MVP 1차에서는 현위치에 따라
     // 코스를 바꾸지 않는다. 매초 남은 거리·진행률([CourseProgress])만 따로 계산해서 패널에 넘긴다.
     val selectedCoursePath = state.selectedCoursePath
@@ -167,9 +168,10 @@ fun RecordingScreen(
 
         // 코스가 바뀌지 않는 한 안내선도 그대로다 — 매초 다시 만들 이유가 없다.
         //
-        // 2색 분할(`LiveRoadClassifier`)은 안 돌린다 — 안내선 위 화살표가 보류되면서
-        // ([CourseGuideLayer]) 쓸 데가 없는데 러닝 진입 때 DB를 훑는 비용만 남는다. 되살릴 땐
-        // 추천 화면이 쓰는 `CourseRouteSplitter`와 같은 근거로 가르면 된다.
+        // 2색 분할(`LiveRoadClassifier`)은 **여전히 안 돌린다** — 화살표가 돌아왔지만 러닝 중
+        // 안내선 화살표는 **단색**이라(`RouteDirectionArrow.Tint.RUNNING`) `explored`를 안 본다.
+        // 돌리면 러닝 진입 때 DB를 훑는 비용만 남는다. 2색이 필요해지면 추천 화면이 쓰는
+        // `CourseRouteSplitter`와 같은 근거로 가르면 된다.
         val courseGuideGeoJson = remember(selectedCoursePath) {
             buildRecommendedRouteGeoJson(listOf(RecommendedRoute(id = "selected-course", points = selectedCoursePath, selected = true)))
         }
@@ -193,6 +195,9 @@ fun RecordingScreen(
                     remainingDistanceLabel = "%.2f".format(progressTracker.remainingMeters / 1000.0),
                     progressPercent = progressTracker.progressPercent,
                 )
+                // 안내선 화살표를 "아직 안 지난 구간"에만 그리게 한다 — 지도는 이 값만 보고
+                // 레이어 필터를 다시 건다(GeoJSON은 그대로다).
+                mapState.coursePassedMeters = progressTracker.passedMeters
                 delay(COURSE_GUIDE_TICKER_INTERVAL_MS)
             }
         }

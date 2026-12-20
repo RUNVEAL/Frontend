@@ -173,8 +173,8 @@ internal object RecommendedRouteLayer {
             PropertyFactory.iconImage(
                 Expression.switchCase(
                     Expression.eq(Expression.get("explored"), Expression.literal(true)),
-                    Expression.literal(RouteDirectionArrow.imageId(explored = true, placement = RouteDirectionArrow.Placement.POINT)),
-                    Expression.literal(RouteDirectionArrow.imageId(explored = false, placement = RouteDirectionArrow.Placement.POINT)),
+                    Expression.literal(RouteDirectionArrow.imageId(RouteDirectionArrow.Tint.EXPLORED, RouteDirectionArrow.Placement.POINT)),
+                    Expression.literal(RouteDirectionArrow.imageId(RouteDirectionArrow.Tint.NEW, RouteDirectionArrow.Placement.POINT)),
                 ),
             ),
             // **점 배치다.** 자리와 방위각을 `RouteArrowPoints`가 미리 정해서 피처에 실어 보낸다 —

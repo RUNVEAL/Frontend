@@ -81,6 +81,16 @@ internal data class MapColors(
      */
     val routeArrowNew: Int,
     val routeArrowExplored: Int,
+
+    /**
+     * 러닝 중 안내선 위 화살표 — **단색이다**(neutral50). 추천 결과가 2색인 것과 다른 이유는
+     * [RouteDirectionArrow.Tint] 주석에 있다(사용자가 준 에셋이 하나다).
+     *
+     * `text.primary`·`map.roadToday`가 같은 neutral50이지만 **팔레트를 직접 쓴다** — 위 두
+     * 화살표 색과 같은 사정이다. `map.roadToday`를 빌려 쓰면 "오늘 달린 길" 색을 고칠 때 화살표가
+     * 같이 끌려온다.
+     */
+    val routeArrowRunning: Int,
     /** 러닝 중 실시간 선 — 이미 가본 구간(흰색, glow 없음). */
     val liveRunOld: Int,
     /** 러닝 중 실시간 선 — 처음 가보는 구간(금색 코어 + glow). */

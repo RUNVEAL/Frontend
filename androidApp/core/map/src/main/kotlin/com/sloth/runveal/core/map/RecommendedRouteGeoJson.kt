@@ -71,6 +71,10 @@ private fun arrowFeature(arrow: RouteArrowPoints.Arrow, explored: Boolean): Feat
         addBooleanProperty("selected", true)
         addBooleanProperty("explored", explored)
         addNumberProperty("bearing", arrow.bearingDegrees)
+        // 코스 시작에서 이 화살표까지의 거리(m) — 러닝 중 "아직 안 지난 구간에만" 그리려고
+        // `CourseGuideLayer`가 레이어 필터에서 쓴다. 추천 결과 화면은 안 보지만 같은 빌더라
+        // 거기에도 실려 간다(해롭지 않다).
+        addNumberProperty("distanceM", arrow.courseMeters)
     }
 
 private fun lineFeature(points: List<LatLon>, selected: Boolean, explored: Boolean): Feature =

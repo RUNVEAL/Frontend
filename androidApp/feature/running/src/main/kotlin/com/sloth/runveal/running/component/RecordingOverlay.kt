@@ -1,6 +1,5 @@
 package com.sloth.runveal.running.component
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,9 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -145,11 +142,12 @@ private fun MapLegendRow(onLocateClick: () -> Unit, showCourseGuide: Boolean, mo
         LegendChip {
             if (showCourseGuide) {
                 Row {
-                    // 지도 위 안내선([CourseGuideLayer])과 같은 색(text.primary, 흰색) · 같은 점선.
+                    // 지도 위 안내선([CourseGuideLayer])과 **같은 색·같은 실선**이다.
+                    // 2026-12-21에 흰 점선(`text.primary`)에서 회색 실선으로 바뀌면서 여기도 같이
+                    // 바꿨다 — 범례만 점선으로 남으면 지도에 없는 선을 가리키게 된다.
                     LegendItem(
-                        swatchColor = colors.text.primary,
+                        swatchColor = colors.map.routeAlt,
                         label = stringResource(R.string.recording_legend_course_label),
-                        dashed = true,
                     )
                 }
             }
@@ -201,15 +199,15 @@ private fun LegendChip(content: @Composable ColumnScope.() -> Unit) {
 /** 범례 한 칸 — 지도 선 색(바텀시트 드래그 핸들과 같은 모양의 작은 선 스와치) + 라벨. [haloColor]를 주면
  * 실제 지도에 도로가 칠해질 때와 같은 번짐 효과를 작게 얹는다([VisitedRoadLayer]의 glow와 같은 색
  * 페어 — `map.roadNew`/`map.roadNewHalo`). `오늘 달린 길`(roadToday)은 번짐 토큰이 없어 그대로 둔다.
- * [dashed]면 실선 대신 점선 스와치 — 추천 코스 안내선([CourseGuideLayer])처럼 지도에 점선으로 그리는
- * 레이어의 범례용. */
+ *
+ * 점선 스와치를 그리던 `dashed` 분기가 있었는데 2026-12-21에 뺐다 — 그걸 쓰던 추천 코스 안내선이
+ * 실선이 되면서 쓰는 데가 없어졌다. 다시 점선 범례가 필요하면 이 커밋에 코드가 있다. */
 @Composable
 private fun LegendItem(
     swatchColor: Color,
     label: String,
     modifier: Modifier = Modifier,
     haloColor: Color? = null,
-    dashed: Boolean = false,
 ) {
     Row(
         modifier = modifier,
@@ -227,25 +225,12 @@ private fun LegendItem(
                         .background(haloColor, RunvealTheme.shapes.full),
                 )
             }
-            if (dashed) {
-                Canvas(modifier = Modifier.size(width = LEGEND_SWATCH_WIDTH, height = LEGEND_SWATCH_HEIGHT)) {
-                    // [CourseGuideLayer]의 지도 선과 같은 비율(대시:간격 = 1.4:0.5) — 살짝 긴 대시, 촘촘한 간격.
-                    drawLine(
-                        color = swatchColor,
-                        start = Offset(0f, size.height / 2f),
-                        end = Offset(size.width, size.height / 2f),
-                        strokeWidth = size.height,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(size.height * 1.4f, size.height * 0.5f), 0f),
-                    )
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(width = LEGEND_SWATCH_WIDTH, height = LEGEND_SWATCH_HEIGHT)
-                        .clip(RunvealTheme.shapes.full)
-                        .background(swatchColor, RunvealTheme.shapes.full),
-                )
-            }
+            Box(
+                modifier = Modifier
+                    .size(width = LEGEND_SWATCH_WIDTH, height = LEGEND_SWATCH_HEIGHT)
+                    .clip(RunvealTheme.shapes.full)
+                    .background(swatchColor, RunvealTheme.shapes.full),
+            )
         }
         Text(label, style = RunvealTheme.typography.captionMRegular, color = RunvealTheme.colors.text.secondary)
     }

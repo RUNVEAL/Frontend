@@ -95,10 +95,15 @@ internal fun MapLibreMapView(
             recommendedRouteSelectedGlow = colors.map.roadNewHalo.toArgb(),
             recommendedRouteSelectedExplored = colors.map.roadToday.toArgb(),
             recommendedRouteSelected = colors.map.roadNew.toArgb(),
-            courseGuide = colors.text.primary.toArgb(),
+            // 러닝 중 코스 안내선 — **회색이다**(2026-12-21 사용자). 전에는 흰 점선(`text.primary`)
+            // 이었는데, 같은 화면에 그려지는 "오늘 달린 길"(`map.roadToday`, 역시 neutral50)과
+            // 색이 겹쳐 둘을 가를 수 없었다. `routeAlt`는 "선택되지 않은 코스의 경로선"이라
+            // 뜻도 가장 가깝다.
+            courseGuide = colors.map.routeAlt.toArgb(),
             // 지도 토큰에 없는 단계다 — 왜 팔레트를 직접 쓰는지는 [MapColors.routeArrowNew] 주석.
             routeArrowNew = RunvealPalette.gold500.toArgb(),
             routeArrowExplored = RunvealPalette.neutral400.toArgb(),
+            routeArrowRunning = RunvealPalette.neutral50.toArgb(),
             liveRunOld = colors.map.roadToday.toArgb(),
             liveRunNew = colors.map.roadNew.toArgb(),
             liveRunNewGlow = colors.map.roadNewHalo.toArgb(),
@@ -340,6 +345,7 @@ internal fun MapLibreMapView(
         }
     }
     val courseGuideGeoJson = state.layers[MapConfig.SOURCE_RECORDING_COURSE_GUIDE]
+    val coursePassedMeters = state.coursePassedMeters
     LaunchedEffect(style, courseGuideGeoJson, mapColors, density) {
         style?.let {
             CourseGuideLayer.apply(
@@ -348,7 +354,16 @@ internal fun MapLibreMapView(
                 courseGuideGeoJson,
                 mapColors,
                 density.density,
+                state.coursePassedMeters,
             )
+        }
+    }
+    // 지나간 거리만 매초 바뀐다 — GeoJSON을 다시 넘기지 않고 **레이어 필터만** 갱신한다.
+    // 위 효과와 실행 순서가 어긋나도 괜찮다: 저쪽도 필터를 걸고, 이쪽은 레이어가 없으면 아무것도
+    // 안 한다([CourseGuideLayer.setPassedMeters]).
+    LaunchedEffect(style, coursePassedMeters) {
+        style?.let {
+            CourseGuideLayer.setPassedMeters(it, MapConfig.SOURCE_RECORDING_COURSE_GUIDE, coursePassedMeters)
         }
     }
     // 메인 동과 그 꼬리표가 바뀌면 라벨이 옮겨가거나 문구가 달라지므로 둘 다 key에 넣는다.
