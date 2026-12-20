@@ -97,8 +97,17 @@ object RouteArrowPoints {
      */
     private const val SAME_DIRECTION_DEGREES = 60.0
 
-    /** 코스 위 화살표 한 개 — [bearingDegrees]는 북쪽 0에서 시계방향이다. */
-    data class Arrow(val point: LatLon, val bearingDegrees: Double)
+    /**
+     * 코스 위 화살표 한 개 — [bearingDegrees]는 북쪽 0에서 시계방향이다.
+     *
+     * [courseMeters]는 **코스 시작에서 이 화살표까지의 거리**다. 러닝 중 "아직 안 지난 구간에만
+     * 화살표를 그리기" 위해 `CourseProgressTracker.passedMeters`와 비교하는 값이다.
+     *
+     * **왜 필드로 들고 다니나** — 호출하는 쪽이 [point]를 코스에 되투영해서 구하면 될 것 같지만,
+     * **왕복 구간에서는 같은 좌표가 코스상 두 자리에 걸려 어느 가닥인지 못 가른다. 하필 이 기능이
+     * 필요한 바로 그 자리에서 틀린다.** [build] 안에서는 이미 알고 있는 값이라 그냥 실어 보낸다.
+     */
+    data class Arrow(val point: LatLon, val bearingDegrees: Double, val courseMeters: Double)
 
     /**
      * [path](**코스 전체**)를 따라 화살표를 깐다. 조각마다 부르지 마라 — 위 주석 3번.
@@ -193,7 +202,7 @@ object RouteArrowPoints {
             }
             if (!tooClose) kept += candidate
         }
-        return kept.map { Arrow(it.sample.point, it.sample.bearing) }
+        return kept.map { Arrow(it.sample.point, it.sample.bearing, it.sample.meters) }
     }
 
     /**
