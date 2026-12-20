@@ -1,7 +1,8 @@
-package com.sloth.runveal.core.map
+package com.sloth.runveal.guide
 
 import com.sloth.runveal.map.GeoMath
 import com.sloth.runveal.map.LatLon
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -47,7 +48,7 @@ import kotlin.math.sqrt
  * **미터 기준**이라 **줌아웃하면 뭉치고 줌인하면 벌어진다.** 줌 구간별로 레이어를 나누는(LOD)
  * 방법이 있지만 지금은 넣지 않았다 — 보고 정할 일이다.
  */
-internal object RouteArrowPoints {
+object RouteArrowPoints {
 
     /**
      * 화살표 사이 간격(m) — **합쳐서 본 간격**이다. 겹침 구간이든 아니든 한 줄 위에서 이 값이 된다.
@@ -206,7 +207,7 @@ internal object RouteArrowPoints {
         val partner = IntArray(n) { -1 }
         if (n == 0) return partner
         val latScale = 111_320.0
-        val lonScale = 111_320.0 * cos(scan[0].point.lat / 180.0 * Math.PI)
+        val lonScale = 111_320.0 * cos(scan[0].point.lat / 180.0 * PI)
         val xs = DoubleArray(n) { (scan[it].point.lon - scan[0].point.lon) * lonScale }
         val ys = DoubleArray(n) { (scan[it].point.lat - scan[0].point.lat) * latScale }
         val limit = OVERLAP_METERS * OVERLAP_METERS
@@ -266,7 +267,7 @@ internal object RouteArrowPoints {
 
     /** 점에서 선분까지의 거리(m) — 평면 근사. 수십 m 범위를 재는 데만 쓴다. */
     private fun distanceToSegmentMeters(point: LatLon, a: LatLon, b: LatLon): Double {
-        val lonScale = 111_320.0 * cos(a.lat / 180.0 * Math.PI)
+        val lonScale = 111_320.0 * cos(a.lat / 180.0 * PI)
         val px = (point.lon - a.lon) * lonScale
         val py = (point.lat - a.lat) * 111_320.0
         val bx = (b.lon - a.lon) * lonScale
@@ -280,11 +281,11 @@ internal object RouteArrowPoints {
 
     /** 북쪽 0에서 시계방향 0..360. MapLibre `iconRotate`가 쓰는 것과 같은 기준이다. */
     private fun bearingDegrees(from: LatLon, to: LatLon): Double {
-        val lat1 = from.lat / 180.0 * Math.PI
-        val lat2 = to.lat / 180.0 * Math.PI
-        val dLon = (to.lon - from.lon) / 180.0 * Math.PI
+        val lat1 = from.lat / 180.0 * PI
+        val lat2 = to.lat / 180.0 * PI
+        val dLon = (to.lon - from.lon) / 180.0 * PI
         val y = sin(dLon) * cos(lat2)
         val x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon)
-        return (atan2(y, x) / Math.PI * 180.0 + 360.0) % 360.0
+        return (atan2(y, x) / PI * 180.0 + 360.0) % 360.0
     }
 }

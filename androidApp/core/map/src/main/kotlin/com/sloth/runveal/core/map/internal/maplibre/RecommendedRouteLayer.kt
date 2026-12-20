@@ -183,6 +183,14 @@ internal object RecommendedRouteLayer {
             PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_POINT),
             PropertyFactory.iconRotate(Expression.get("bearing")),
             // 지도를 돌려도 화살표가 선을 따라 눕는다 — viewport 정렬이면 지도 회전과 따로 논다.
+            //
+            // ⚠ **생략하지 마라. 기본값(`auto`)이 배치 방식마다 다르다.**
+            // ```
+            //  symbolPlacement = line    auto -> map       (생략해도 선을 따라간다)
+            //  symbolPlacement = point   auto -> viewport  (화면 기준! 지도를 돌리면 길을 안 따라간다)
+            // ```
+            // 지도 회전이 켜져 있어야 드러나서 **실기로도 놓치기 쉽다** — iOS가 line 시절 생략해
+            // 뒀다가 point로 옮기며 터질 뻔했다(2026-12-20).
             PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
             PropertyFactory.iconAllowOverlap(true),
             PropertyFactory.iconIgnorePlacement(true),

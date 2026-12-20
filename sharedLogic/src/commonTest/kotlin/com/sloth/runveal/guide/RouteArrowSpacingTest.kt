@@ -1,10 +1,13 @@
-package com.sloth.runveal.core.map
+package com.sloth.runveal.guide
 
 import com.sloth.runveal.map.GeoMath
 import com.sloth.runveal.map.LatLon
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * 화살표가 **한 줄 위에서 고른 간격**으로 깔리는지 — 사용자가 고쳐 달라고 한 그것이다
@@ -22,7 +25,7 @@ class RouteArrowSpacingTest {
     private val lat0 = 36.7800
     private val lon0 = 127.0040
     private fun north(m: Double) = m / 111_320.0
-    private fun east(m: Double) = m / (111_320.0 * Math.cos(Math.toRadians(lat0)))
+    private fun east(m: Double) = m / (111_320.0 * cos(lat0 / 180.0 * PI))
     private fun at(eastM: Double, northM: Double) = LatLon(lat = lat0 + north(northM), lon = lon0 + east(eastM))
 
     /** 동쪽으로 1000m 갔다가 4m 옆으로 되돌아오는 왕복. 10m 간격 점. */
@@ -42,21 +45,25 @@ class RouteArrowSpacingTest {
             }
         }.sorted()
         val gaps = xs.zipWithNext { a, b -> b - a }
-        println("[$name] n=${arrows.size} gap=" + gaps.joinToString(" ") { "%.0f".format(it) })
+        println("[$name] n=${arrows.size} gap=" + gaps.joinToString(" ") { it.roundToInt().toString() })
         return gaps
     }
 
     /** 가장 좁은 간격과 가장 넓은 간격이 [tolerance]배 안이면 "고르다"고 본다. */
     private fun assertEven(name: String, gaps: List<Double>, tolerance: Double = 1.1) {
-        assertTrue("$name: 화살표가 너무 적다 (${gaps.size + 1}개)", gaps.size >= 4)
+        assertTrue(gaps.size >= 4, "$name: 화살표가 너무 적다 (${gaps.size + 1}개)")
         val min = gaps.min()
         val max = gaps.max()
-        assertTrue("$name: 간격이 고르지 않다 — 최소 %.0f, 최대 %.0f".format(min, max), max <= min * tolerance)
+        assertTrue(
+            max <= min * tolerance,
+            "$name: 간격이 고르지 않다 — 최소 ${min.roundToInt()}, 최대 ${max.roundToInt()}",
+        )
     }
 
     @Test
     fun `직선 코스는 간격이 정확히 일정하다`() {
-        assertEven("직선 3km", gaps("직선 3km", RouteArrowPoints.build((0..300).map { at(it * 10.0, 0.0) })), tolerance = 1.01)
+        val arrows = RouteArrowPoints.build((0..300).map { at(it * 10.0, 0.0) })
+        assertEven("직선 3km", gaps("직선 3km", arrows), tolerance = 1.01)
     }
 
     @Test
@@ -68,9 +75,9 @@ class RouteArrowSpacingTest {
     @Test
     fun `왕복 구간에서 방향이 번갈아 나온다`() {
         val arrows = RouteArrowPoints.build(outAndBack()).sortedBy { it.point.lon }
-        // 동쪽(90°)과 서쪽(270°)이 번갈아야 한다.
+        // 동쪽(90도)과 서쪽(270도)이 번갈아야 한다.
         val eastward = arrows.map { it.bearingDegrees < 180.0 }
-        assertTrue("방향이 번갈아 나오지 않는다: $eastward", eastward.zipWithNext().all { (a, b) -> a != b })
+        assertTrue(eastward.zipWithNext().all { (a, b) -> a != b }, "방향이 번갈아 나오지 않는다: $eastward")
     }
 
     @Test
@@ -84,8 +91,8 @@ class RouteArrowSpacingTest {
         // 색만 조각을 본다. 왕복 두 가닥이 12m 안에 겹쳐 있어도 방위각으로 갈라야 한다.
         val exploredChunks = path.chunked(14).filter { it.size >= 2 }.filterIndexed { i, _ -> i % 2 == 0 }
         val explored = arrows.count { RouteArrowPoints.isOnPaths(it, exploredChunks) }
-        assertTrue("달려본 조각 위 화살표가 하나도 없다", explored > 0)
-        assertTrue("전부 달려본 걸로 칠해졌다", explored < arrows.size)
+        assertTrue(explored > 0, "달려본 조각 위 화살표가 하나도 없다")
+        assertTrue(explored < arrows.size, "전부 달려본 걸로 칠해졌다")
     }
 
     /** 온양 "코스 C"처럼 가운데만 왕복인 코스 — 겹치는 구간과 안 겹치는 구간이 섞인다. */
@@ -105,8 +112,8 @@ class RouteArrowSpacingTest {
 
     @Test
     fun `점이 모자라면 아무것도 안 깐다`() {
-        assertEquals(emptyList<RouteArrowPoints.Arrow>(), RouteArrowPoints.build(emptyList()))
-        assertEquals(emptyList<RouteArrowPoints.Arrow>(), RouteArrowPoints.build(listOf(at(0.0, 0.0))))
-        assertEquals(emptyList<RouteArrowPoints.Arrow>(), RouteArrowPoints.build(listOf(at(0.0, 0.0), at(0.0, 0.0))))
+        assertEquals(emptyList(), RouteArrowPoints.build(emptyList()))
+        assertEquals(emptyList(), RouteArrowPoints.build(listOf(at(0.0, 0.0))))
+        assertEquals(emptyList(), RouteArrowPoints.build(listOf(at(0.0, 0.0), at(0.0, 0.0))))
     }
 }
