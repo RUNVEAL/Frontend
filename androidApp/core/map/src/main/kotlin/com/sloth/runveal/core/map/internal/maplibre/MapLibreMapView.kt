@@ -63,6 +63,7 @@ internal fun MapLibreMapView(
     locationPermissionGranted: Boolean,
     keepZoomedInStyle: Boolean,
     recommendedRouteGlow: Boolean,
+    recommendedRouteArrows: Boolean,
 ) {
     val mapView = rememberMapViewWithLifecycle()
     val context = LocalContext.current
@@ -95,6 +96,9 @@ internal fun MapLibreMapView(
             recommendedRouteSelectedExplored = colors.map.roadToday.toArgb(),
             recommendedRouteSelected = colors.map.roadNew.toArgb(),
             courseGuide = colors.text.primary.toArgb(),
+            // 지도 토큰에 없는 단계다 — 왜 팔레트를 직접 쓰는지는 [MapColors.routeArrowNew] 주석.
+            routeArrowNew = RunvealPalette.gold500.toArgb(),
+            routeArrowExplored = RunvealPalette.neutral400.toArgb(),
             liveRunOld = colors.map.roadToday.toArgb(),
             liveRunNew = colors.map.roadNew.toArgb(),
             liveRunNewGlow = colors.map.roadNewHalo.toArgb(),
@@ -307,7 +311,7 @@ internal fun MapLibreMapView(
         }
     }
     val recommendedRouteGeoJson = state.layers[MapConfig.SOURCE_RECOMMENDED_ROUTE]
-    LaunchedEffect(style, recommendedRouteGeoJson, mapColors, recommendedRouteGlow) {
+    LaunchedEffect(style, recommendedRouteGeoJson, mapColors, recommendedRouteGlow, recommendedRouteArrows, density) {
         style?.let {
             RecommendedRouteLayer.apply(
                 it,
@@ -315,11 +319,13 @@ internal fun MapLibreMapView(
                 recommendedRouteGeoJson,
                 mapColors,
                 withGlow = recommendedRouteGlow,
+                withArrows = recommendedRouteArrows,
+                density = density.density,
             )
         }
     }
     val courseDetailRouteGeoJson = state.layers[MapConfig.SOURCE_COURSE_DETAIL_ROUTE]
-    LaunchedEffect(style, courseDetailRouteGeoJson, mapColors, recommendedRouteGlow) {
+    LaunchedEffect(style, courseDetailRouteGeoJson, mapColors, recommendedRouteGlow, density) {
         style?.let {
             RecommendedRouteLayer.apply(
                 it,
@@ -327,12 +333,23 @@ internal fun MapLibreMapView(
                 courseDetailRouteGeoJson,
                 mapColors,
                 withGlow = recommendedRouteGlow,
+                // 코스 상세에 화살표를 켤지는 아직 사용자 답을 기다린다 — 지금은 추천 결과만 켠다.
+                withArrows = false,
+                density = density.density,
             )
         }
     }
     val courseGuideGeoJson = state.layers[MapConfig.SOURCE_RECORDING_COURSE_GUIDE]
-    LaunchedEffect(style, courseGuideGeoJson, mapColors) {
-        style?.let { CourseGuideLayer.apply(it, MapConfig.SOURCE_RECORDING_COURSE_GUIDE, courseGuideGeoJson, mapColors) }
+    LaunchedEffect(style, courseGuideGeoJson, mapColors, density) {
+        style?.let {
+            CourseGuideLayer.apply(
+                it,
+                MapConfig.SOURCE_RECORDING_COURSE_GUIDE,
+                courseGuideGeoJson,
+                mapColors,
+                density.density,
+            )
+        }
     }
     // 메인 동과 그 꼬리표가 바뀌면 라벨이 옮겨가거나 문구가 달라지므로 둘 다 key에 넣는다.
     val regionTier = state.regionTier
