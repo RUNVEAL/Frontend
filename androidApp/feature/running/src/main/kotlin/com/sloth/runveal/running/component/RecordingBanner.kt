@@ -90,20 +90,17 @@ internal fun RecordingBannerSlot(banner: RecordingBanner?) {
 }
 
 /**
- * ⚠ **유턴 아이콘이 없어서 좌회전 아이콘을 임시로 쓴다.**
+ * 안내 종류별 아이콘.
  *
- * `design/icons`에 `turn-left`·`turn-right`·`pin`·`alert`·`pause`·`check`는 있는데 **`u-turn`만
- * 없다.** 그래서 유턴 안내가 **방향을 잘못 가리킨다** — 화살표가 왼쪽을 향한다. 아이콘이 오면
- * **이 분기부터 고쳐라.** iOS도 같은 임시 처리를 하고 있다.
- *
- * 아이콘을 받으면 `design/icons/`에 넣기 전에 `<g clip-path>`를 벗기고 viewBox가 24x24인지
- * 확인해라 — 그 폴더는 생성기가 스캔해서 **규칙을 어긴 svg를 두기만 해도 빌드가 깨진다**.
+ * ⚠ **`design/icons/`에 svg를 새로 넣을 때는 `<g clip-path>`/`<defs>`를 벗기고 viewBox가 24x24인지
+ * 확인해라.** 그 폴더는 양쪽 아이콘 생성기가 **스캔**하므로, 규칙을 어긴 파일은 커밋하지 않고
+ * **두기만 해도 빌드가 깨진다**(2026-12-16에 겪었다 — `generateRunvealIcons`가 `<g>`를 거부한다).
  */
 @Composable
 private fun CourseTurnKind.icon() = when (this) {
     CourseTurnKind.LEFT -> RunvealIcons.TurnLeft
     CourseTurnKind.RIGHT -> RunvealIcons.TurnRight
-    CourseTurnKind.U_TURN -> RunvealIcons.TurnLeft
+    CourseTurnKind.U_TURN -> RunvealIcons.UTurn
     CourseTurnKind.ARRIVAL -> RunvealIcons.Pin
 }
 
