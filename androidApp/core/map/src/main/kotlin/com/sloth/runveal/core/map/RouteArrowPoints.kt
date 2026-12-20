@@ -30,8 +30,16 @@ import kotlin.math.sin
  */
 internal object RouteArrowPoints {
 
-    /** 화살표 사이 간격(m). 화면 기준이 아니라 **월드 기준**이다 — 위 주석의 대가 참고. */
-    private const val SPACING_METERS = 40.0
+    /**
+     * 화살표 사이 간격(m). 화면 기준이 아니라 **월드 기준**이다 — 위 주석의 대가 참고.
+     *
+     * **제안값이고 실기로 조정해야 한다.** 처음엔 40m였는데 4.8km 코스에 120개가 깔려 전체 맞춤
+     * 줌에서 **톱니 무늬 선**으로 보였다. 100m면 같은 코스에 약 48개로, 화면 기준(24dp)이던 시절의
+     * 체감("화면을 가로지르는 한 줄에 8~9개")에 가깝다.
+     *
+     * 반 칸 어긋내기는 이 값에서 파생된다 — 숫자를 따로 박지 마라.
+     */
+    private const val SPACING_METERS = 100.0
 
     /** 겹침을 찾을 때 코스를 훑는 간격(m). 촘촘할수록 정확하지만 비교 횟수가 는다. */
     private const val SCAN_STEP_METERS = 5.0

@@ -93,16 +93,24 @@ internal object RouteDirectionArrow {
     }
 
     /**
-     * **시안을 시계방향 90도 돌려서 굽는다.**
+     * **시안 원본 방향(위를 가리킴) 그대로 굽는다 — 돌리지 않는다.**
      *
-     * 에셋은 **위**를 가리키는데 MapLibre는 아이콘의 **오른쪽을 0도**로 보고 선의 진행 방향에
-     * 맞춘다 — 그대로 쓰면 화살표가 전부 90도 틀어진다. 이 "오른쪽이 0도"는 추측이 아니라 실측이다:
-     * 이전(오른쪽을 가리키던) 에셋으로 찍은 러닝 화면 스크린샷에서 직선 구간 화살표 다섯 개가
-     * 선 방향과 **±3.3° 안**이었다(2026-12-14). 에셋을 의심하기 전에 이 문단을 보면 된다.
+     * ⚠ **배치 방식에 따라 필요한 기준 방향이 다르다.** 여기를 고치기 전에 이것부터 보라:
+     * ```
+     *  symbolPlacement = line    MapLibre가 아이콘의 x축을 선 진행 방향에 맞춘다 (0° = 오른쪽)
+     *                            -> 에셋을 시계방향 90도 돌려 구워야 한다
+     *  symbolPlacement = point   iconRotate가 북쪽 기준 **절대 회전**이다 (0° = 위)
+     *    + iconRotate(bearing)   -> 원본 그대로 구워야 한다
+     * ```
+     * 이 코드는 **point 배치**를 쓴다([RouteArrowPoints]) — 그래서 원본 그대로다. 90도 돌려 구운
+     * 비트맵을 그대로 쓰면 거기에 `bearing`이 또 더해져 **화살표가 정확히 90도 더 돈다**(2026-12-20에
+     * 실제로 그렇게 보였다).
      *
-     * 화면 좌표(y가 아래로 증가)에서 `(x, y) -> (-y, x)`가 시계방향 90도다. 팁 `(3,0)`은
-     * `(0,3)`, 노치 `(3,3.786)`은 `(-3.786,3)`이 되어 **팁이 노치의 오른쪽**에 오고 두 점을 잇는
-     * 축이 정확히 0°가 된다. 돌고 나면 상자가 6x5에서 **5x6**으로 바뀌므로 캔버스도 그 비율로 잡는다.
+     * **`bearing − 90`으로 때우지 마라** — 읽는 사람이 "왜 90을 빼지"에서 막힌다. 방향은 비트맵을
+     * 굽는 단계에서 정하고, 회전은 방위각 그대로 넘긴다.
+     *
+     * 원본 좌표에서 팁 `(3,0)`이 노치 `(3,3.786)`의 **바로 위**에 있어 축이 화면각 −90°(위쪽)다.
+     * 상자는 시안 그대로 6 x 5.0004다.
      *
      * **비트맵만 [density]를 직접 곱한다.** 같은 레이어의 `lineWidth`·`symbolSpacing`은 MapLibre가
      * 화면 배율을 곱해 줘서 dp처럼 쓰면 되지만, `addImage`로 넣는 비트맵은 **물리 픽셀 그대로**
@@ -113,7 +121,8 @@ internal object RouteDirectionArrow {
      */
     private fun bitmap(colorInt: Int, density: Float): Bitmap {
         val scale = SIZE_DP * density / VIEW_BOX
-        val rotated = POINTS.map { (x, y) -> -y to x }
+        // 돌리지 않는다 — 위 주석 참고. point 배치에서는 아이콘의 **위쪽이 북쪽** 기준이다.
+        val rotated = POINTS
         val minX = rotated.minOf { it.first }
         val minY = rotated.minOf { it.second }
         val width = rotated.maxOf { it.first } - minX
