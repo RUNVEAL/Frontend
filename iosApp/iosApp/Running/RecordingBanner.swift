@@ -103,7 +103,7 @@ enum RecordingBanner: Equatable {
 enum CourseTurnKind: Equatable {
     case left
     case right
-    /// 순환 코스 반환점. ⚠ **아이콘이 아직 없다** — `CourseGuidance.icon` 주석 참고.
+    /// 순환 코스 반환점.
     case uTurn
     /// 도착 예정 — **코스 마지막 구간에서만**. 출발지와 도착지가 같아도 출발 때는 안 띄운다
     /// (설계서 5번). 그 판정은 공용 `CourseGuideEngine`이 한다.
@@ -139,19 +139,18 @@ struct CourseGuidance: Equatable {
     let roadName: String?
 
     /**
-     ⚠ **유턴 아이콘(`icon/u-turn`)이 아직 없다.** `design/icons`에 나머지 여섯은 다 있는데
-     유턴만 빠져 있어 사용자에게 올려 뒀다(2026-12-18). 아이콘이 오기 전까지 **좌회전 아이콘을
-     임시로 쓴다** — 유턴은 왼쪽으로 돌아 나오는 모양이라 오른쪽보다는 덜 틀리다. 방향을 잘못
-     가리키는 안내라서 **아이콘이 들어오면 이 분기부터 고쳐라.**
+     아이콘 넷은 전부 `design/icons`에서 생성기가 내보낸 것이다(`RunvealIcons`).
 
-     아이콘을 받으면 `design/icons/`에 **넣기 전에** `<g clip-path>`를 벗기고 viewBox가 24×24인지
-     확인해라 — 그 폴더는 생성기가 스캔해서, 규칙을 어긴 svg는 **두기만 해도 빌드가 깨진다**.
+     ⚠ **`design/icons/`에 svg를 넣을 땐 `<g clip-path>`를 벗기고 viewBox가 24×24인지 확인해라.**
+     그 폴더는 생성기가 **스캔**해서, 규칙을 어긴 svg는 **두기만 해도 빌드가 깨진다**(루트의
+     `path`/`circle`만 받고 그 외 엘리먼트에서 `error(...)`로 멈춘다 — 2026-12-16에 겪었다).
+     `u-turn.svg`는 그 둘을 다 충족하는 걸 확인하고 넣었다(2026-12-20).
      */
     var icon: RunvealIconSpec {
         switch kind {
         case .left: return RunvealIcons.turnLeft
         case .right: return RunvealIcons.turnRight
-        case .uTurn: return RunvealIcons.turnLeft
+        case .uTurn: return RunvealIcons.uTurn
         case .arrival: return RunvealIcons.pin
         }
     }
