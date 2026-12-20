@@ -181,15 +181,19 @@ internal object RecommendedRouteLayer {
                     Expression.literal(RouteDirectionArrow.IMAGE_ID_NEW),
                 ),
             ),
-            PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_LINE),
+            // **점 배치다.** 자리와 방위각을 `RouteArrowPoints`가 미리 정해서 피처에 실어 보낸다 —
+            // `symbolPlacement = line`에 맡기면 왕복 구간의 위상차를 통제할 수 없고 코너에서
+            // 평균 방향으로 눕는다(그 주석 참고).
+            PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_POINT),
+            PropertyFactory.iconRotate(Expression.get("bearing")),
             // 지도를 돌려도 화살표가 선을 따라 눕는다 — viewport 정렬이면 지도 회전과 따로 논다.
             PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
-            PropertyFactory.symbolSpacing(RouteDirectionArrow.SPACING_DP),
             PropertyFactory.iconAllowOverlap(true),
             PropertyFactory.iconIgnorePlacement(true),
         )
-        // 비선택 코스(회색 한 줄)에는 안 찍는다 — 고른 코스의 갈 길만 읽히면 된다.
-        layer.setFilter(Expression.eq(Expression.get("selected"), Expression.literal(true)))
+        // 같은 소스에 선 피처가 섞여 있으므로 `arrow`로 걸러야 한다 — 안 걸면 LineString의
+        // 중심점에도 심볼이 하나씩 찍힌다.
+        layer.setFilter(Expression.eq(Expression.get("arrow"), Expression.literal(true)))
         style.addLayer(layer)
     }
 
