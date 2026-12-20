@@ -151,23 +151,19 @@ internal object RecommendedRouteLayer {
     /**
      * 선택된 코스 선을 따라 반복되는 진행 방향 화살표. 선 위에 얹으므로 마지막에 더한다.
      *
-     * **방향은 좌표 순서가 정한다** — MapLibre가 `symbolPlacement = line`에서 심볼을 선의 진행
-     * 방향으로 눕히므로, 코스 GeoJSON이 출발→도착 순서여야 화살표가 갈 길을 가리킨다.
+     * **자리와 방위각은 [RouteArrowPoints]가 미리 계산해서 피처에 실어 보낸다** — 여기서는
+     * `symbolPlacement = point` + `iconRotate(bearing)`으로 그대로 꽂기만 한다. `line` 배치에
+     * 맡기지 않는 이유는 그쪽 주석에 있다(왕복 구간 위상이 복불복이고, 코너에서 두 세그먼트의
+     * 평균 방향으로 눕는다).
      *
      * **색은 `explored`로 가른다.** 레이어를 둘로 나누지 않고 `iconImage`를 expression으로 가르는
      * 이유는, 속성이 없는 피처가 **두 필터 어디에도 안 걸려 화살표가 통째로 사라지는** 사고를
      * 막기 위해서다 — 이 방식은 속성이 없으면 `else`로 떨어져 새 길(금색)이 된다. 적립이 없는
      * 사용자는 코스 전체가 새 길이고 그게 맞는 표시다.
      *
-     * **`iconAllowOverlap`을 켠다.** 같은 길을 두 번 지나는 코스에서 두 겹의 화살표가 거의 같은
+     * **`iconAllowOverlap`을 켠다.** 같은 길을 두 번 지나는 코스에서 두 겹의 화살표가 가까운
      * 자리에 서로 다른 방향으로 놓이는데, 끄면 MapLibre가 둘 중 하나만 남겨 어느 쪽 차례인지 알 수
      * 없게 된다 — 그 자리를 읽히게 하려고 넣은 화살표라 둘 다 보여야 한다.
-     *
-     * **코너에서 틀어지는 건 아직 안 풀렸다.** `symbolPlacement = line`은 심볼이 꺾이는 지점 근처에
-     * 놓이면 두 세그먼트의 평균 방향으로 눕힌다 — 러닝 화면 스크린샷을 픽셀로 재 보니 직선 구간은
-     * 선과 ±3.3° 안이었는데 꺾이는 자리는 35° 벌어졌다(2026-12-14). 풀려면 `symbolPlacement = point`
-     * 로 바꿔 화살표 자리와 `bearing`을 코드에서 미리 계산해야 하는데, 그러면 간격이 화면 픽셀이
-     * 아니라 월드 좌표 기준이 되어 줌에 따라 뭉치거나 벌어진다. 거슬리는지 보고 정할 일이다.
      */
     private fun ensureArrowLayer(style: Style, sourceId: String, colors: MapColors, density: Float) {
         val layerId = "$sourceId-selected-arrow"
@@ -177,8 +173,8 @@ internal object RecommendedRouteLayer {
             PropertyFactory.iconImage(
                 Expression.switchCase(
                     Expression.eq(Expression.get("explored"), Expression.literal(true)),
-                    Expression.literal(RouteDirectionArrow.IMAGE_ID_EXPLORED),
-                    Expression.literal(RouteDirectionArrow.IMAGE_ID_NEW),
+                    Expression.literal(RouteDirectionArrow.imageId(explored = true, placement = RouteDirectionArrow.Placement.POINT)),
+                    Expression.literal(RouteDirectionArrow.imageId(explored = false, placement = RouteDirectionArrow.Placement.POINT)),
                 ),
             ),
             // **점 배치다.** 자리와 방위각을 `RouteArrowPoints`가 미리 정해서 피처에 실어 보낸다 —

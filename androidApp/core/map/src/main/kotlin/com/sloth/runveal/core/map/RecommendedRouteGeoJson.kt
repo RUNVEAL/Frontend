@@ -42,11 +42,16 @@ fun buildRecommendedRouteGeoJson(routes: List<RecommendedRoute>): String {
         val lines = usable.map { (points, explored) -> lineFeature(points, route.selected, explored) }
         // 선택된 코스에만 화살표 점을 깐다 — 비선택은 회색 한 줄이라 방향을 안 보여준다.
         // `symbolPlacement = line` 대신 자리와 방위각을 코드에서 정하는 이유는 [RouteArrowPoints] 주석.
+        //
+        // **코스 전체를 한 번에 깐다 — 조각마다 부르지 마라.** 예전엔 `usable`(= explored/new로
+        // 갈린 조각)마다 불렀는데, 조각이 바뀔 때마다 간격 위상이 처음부터 다시 시작해서 경계마다
+        // 빈 구간이 생기고 50m 못 되는 조각은 화살표가 아예 없었다(합성 코스 측정에서 100m여야 할
+        // 간격이 170m까지 벌어졌다). 색은 깔고 나서 어느 조각 위인지로 정한다.
         val arrows = if (!route.selected) {
             emptyList()
         } else {
-            usable.flatMap { (points, explored) ->
-                RouteArrowPoints.build(points, explored).map(::arrowFeature)
+            RouteArrowPoints.build(route.points).map { arrow ->
+                arrowFeature(arrow, explored = RouteArrowPoints.isOnPaths(arrow, route.exploredPaths))
             }
         }
         lines + arrows
@@ -59,11 +64,11 @@ fun buildRecommendedRouteGeoJson(routes: List<RecommendedRoute>): String {
  * 표시해 둔다 — 심볼 레이어가 이 속성으로 거른다(안 거르면 LineString의 중심점에도 심볼이 하나씩
  * 찍힌다).
  */
-private fun arrowFeature(arrow: RouteArrowPoints.Arrow): Feature =
+private fun arrowFeature(arrow: RouteArrowPoints.Arrow, explored: Boolean): Feature =
     Feature.fromGeometry(Point.fromLngLat(arrow.point.lon, arrow.point.lat)).apply {
         addBooleanProperty("arrow", true)
         addBooleanProperty("selected", true)
-        addBooleanProperty("explored", arrow.explored)
+        addBooleanProperty("explored", explored)
         addNumberProperty("bearing", arrow.bearingDegrees)
     }
 

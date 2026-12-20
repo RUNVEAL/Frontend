@@ -107,8 +107,8 @@ internal object CourseGuideLayer {
             PropertyFactory.iconImage(
                 Expression.switchCase(
                     Expression.eq(Expression.get("explored"), Expression.literal(true)),
-                    Expression.literal(RouteDirectionArrow.IMAGE_ID_EXPLORED),
-                    Expression.literal(RouteDirectionArrow.IMAGE_ID_NEW),
+                    Expression.literal(RouteDirectionArrow.imageId(explored = true, placement = RouteDirectionArrow.Placement.LINE)),
+                    Expression.literal(RouteDirectionArrow.imageId(explored = false, placement = RouteDirectionArrow.Placement.LINE)),
                 ),
             ),
             PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_LINE),

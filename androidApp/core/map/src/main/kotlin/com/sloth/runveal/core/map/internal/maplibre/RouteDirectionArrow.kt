@@ -78,22 +78,47 @@ internal object RouteDirectionArrow {
      */
     const val SPACING_DP = 24f
 
-    /** 스타일에 등록하는 이미지 이름 — 색마다 하나씩 둔다(심볼은 색 expression으로 틴트할 수 없다). */
-    const val IMAGE_ID_NEW = "route-direction-arrow-new"
-    const val IMAGE_ID_EXPLORED = "route-direction-arrow-explored"
+    /**
+     * 심볼을 까는 방식 — **필요한 비트맵 기준 방향이 다르다.** [bitmap] 주석의 표가 근거다.
+     *
+     * 하나로 합치려다 사고가 났다(2026-12-20): 추천 코스 레이어를 [POINT]로 옮기면서 비트맵을
+     * 원본 방향으로 되돌렸는데, 같은 이미지를 쓰던 러닝 중 코스 레이어는 [LINE]이라 거기서
+     * 화살표가 90도 틀어졌다. 이제 **배치마다 따로 굽고 따로 등록한다.**
+     */
+    enum class Placement {
+        /** `symbolPlacement = line` — MapLibre가 아이콘 x축을 선 진행 방향에 맞춘다. */
+        LINE,
 
-    /** 두 색 이미지를 한 번만 등록한다. 이미 있으면 아무것도 안 한다. */
+        /** `symbolPlacement = point` + `iconRotate(bearing)` — 북쪽 기준 절대 회전이다. */
+        POINT,
+    }
+
+    /**
+     * 스타일에 등록하는 이미지 이름 — **색 × 배치**로 네 장이다.
+     *
+     * 색마다 따로 두는 건 심볼을 색 expression으로 틴트할 수 없어서고, 배치마다 따로 두는 건
+     * 기준 방향이 달라서다([Placement]).
+     */
+    fun imageId(explored: Boolean, placement: Placement): String =
+        "route-direction-arrow-" +
+            (if (explored) "explored" else "new") +
+            "-" +
+            placement.name.lowercase()
+
+    /** 네 장을 한 번만 등록한다. 이미 있으면 아무것도 안 한다. */
     fun ensureImages(style: Style, colors: MapColors, density: Float) {
-        if (style.getImage(IMAGE_ID_NEW) == null) {
-            style.addImage(IMAGE_ID_NEW, bitmap(colors.routeArrowNew, density))
-        }
-        if (style.getImage(IMAGE_ID_EXPLORED) == null) {
-            style.addImage(IMAGE_ID_EXPLORED, bitmap(colors.routeArrowExplored, density))
+        for (placement in Placement.entries) {
+            for (explored in listOf(false, true)) {
+                val id = imageId(explored, placement)
+                if (style.getImage(id) != null) continue
+                val color = if (explored) colors.routeArrowExplored else colors.routeArrowNew
+                style.addImage(id, bitmap(color, density, placement))
+            }
         }
     }
 
     /**
-     * **시안 원본 방향(위를 가리킴) 그대로 굽는다 — 돌리지 않는다.**
+     * 시안 도형을 [placement]가 요구하는 기준 방향으로 굽는다.
      *
      * ⚠ **배치 방식에 따라 필요한 기준 방향이 다르다.** 여기를 고치기 전에 이것부터 보라:
      * ```
@@ -102,9 +127,9 @@ internal object RouteDirectionArrow {
      *  symbolPlacement = point   iconRotate가 북쪽 기준 **절대 회전**이다 (0° = 위)
      *    + iconRotate(bearing)   -> 원본 그대로 구워야 한다
      * ```
-     * 이 코드는 **point 배치**를 쓴다([RouteArrowPoints]) — 그래서 원본 그대로다. 90도 돌려 구운
-     * 비트맵을 그대로 쓰면 거기에 `bearing`이 또 더해져 **화살표가 정확히 90도 더 돈다**(2026-12-20에
-     * 실제로 그렇게 보였다).
+     * 추천 코스는 point 배치([RouteArrowPoints]), 러닝 중 코스는 line 배치다 — **둘 다 쓴다.**
+     * point에 90도 돌려 구운 비트맵을 주면 거기에 `bearing`이 또 더해져 **정확히 90도 더 돈다**
+     * (2026-12-20에 실제로 그렇게 보였다). 반대로 line에 원본을 주면 그만큼 모자라게 돈다.
      *
      * **`bearing − 90`으로 때우지 마라** — 읽는 사람이 "왜 90을 빼지"에서 막힌다. 방향은 비트맵을
      * 굽는 단계에서 정하고, 회전은 방위각 그대로 넘긴다.
@@ -119,10 +144,14 @@ internal object RouteDirectionArrow {
      * **이 보정은 Android에만 있다.** iOS는 `UIImage.scale`이 같은 일을 해 줘서 곱하지 않는다 —
      * 양쪽 코드를 나란히 놓고 "왜 한쪽만 density를 곱하나" 싶을 때 여기를 보면 된다.
      */
-    private fun bitmap(colorInt: Int, density: Float): Bitmap {
+    private fun bitmap(colorInt: Int, density: Float, placement: Placement): Bitmap {
         val scale = SIZE_DP * density / VIEW_BOX
-        // 돌리지 않는다 — 위 주석 참고. point 배치에서는 아이콘의 **위쪽이 북쪽** 기준이다.
-        val rotated = POINTS
+        val rotated = when (placement) {
+            // 아이콘의 **위쪽이 북쪽** 기준이라 원본 그대로 둔다.
+            Placement.POINT -> POINTS
+            // 아이콘의 **x축이 진행 방향**이라 시계방향 90도로 눕힌다: (x, y) -> (-y, x).
+            Placement.LINE -> POINTS.map { (x, y) -> -y to x }
+        }
         val minX = rotated.minOf { it.first }
         val minY = rotated.minOf { it.second }
         val width = rotated.maxOf { it.first } - minX
