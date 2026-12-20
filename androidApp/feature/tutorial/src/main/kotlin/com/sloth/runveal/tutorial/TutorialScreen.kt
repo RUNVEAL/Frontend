@@ -142,6 +142,8 @@ fun TutorialScreen(
             // TU_03의 강조된 코스는 시안대로 번짐을 깐다 — 추천 코스·코스 상세는 2026-12-02 결정으로
             // 글로우를 걷어냈지만, 같은 레이어를 쓰는 **튜토리얼만 그대로 둔다**.
             recommendedRouteGlow = true,
+            // 튜토리얼 컷은 화살표 없이 찍힌 시안이다 — 추천 결과와 같은 소스를 쓰니 여기서 끈다.
+            recommendedRouteArrows = false,
         )
 
         CompositionLocalProvider(
