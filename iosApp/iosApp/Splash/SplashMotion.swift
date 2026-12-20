@@ -9,6 +9,11 @@ import SwiftUI
  ms `Int` → `TimeInterval`, dp `Float` → `CGFloat`, ARGB `Long` → `Color`, 베지어 넷 → `Animation`.
  Kotlin/Native가 `const val`을 **대문자 스네이크 그대로** 내보내므로, 그 이름에 기대는 코드가
  이 파일에만 모이게 하는 목적도 같다.
+
+ **이 파일의 다리는 전부 실제로 건너 봤다 — 2026-12-21 `build-ios` 통과로 확인됨.** 상수 이름이
+ 대문자 스네이크로 읽히는 것, `minimumVisibleMs`가 **`getMinimumVisibleMs()`가 아니라 프로퍼티**로
+ 나오는 것, 정수 변환 경로, ARGB → `Color`(이 저장소에 선례가 없던 것), `Animation.timingCurve`의
+ 인자 5개 시그니처까지 전부. **다시 의심하지 않아도 된다.**
  */
 enum SplashMotion {
     private static var spec: SplashMotionSpec { SplashMotionSpec.shared }
@@ -68,6 +73,10 @@ enum SplashMotion {
      ⚠ **런치 스크린 colorset(`SplashBackground`)과 같은 값이어야 한다.** 그쪽은 `Info.plist`가
      가리키는 에셋이라 Spec을 읽을 수 없어서 **같은 색을 두 군데 적는 수밖에 없다**(Android도
      창 배경 때문에 `colors.xml`에 또 적는다). 한쪽만 고치면 런처 → 첫 프레임에서 색이 튄다.
+
+     ⚠⚠ **이 색만은 아직 미확인이다 — 빌드로는 안 잡힌다.** 2026-12-21 `build-ios`가 통과했지만
+     그건 plist 키와 colorset이 **문법적으로** 맞다는 뜻일 뿐, 런처가 실제로 그 색을 칠하는지는
+     **실기에서 눈으로** 봐야 안다(런처 → 스플래시 경계에 단차가 없는지). 틀려도 컴파일은 통과한다.
      */
     static var backgroundColor: Color { color(spec.BACKGROUND_ARGB) }
 
@@ -111,14 +120,18 @@ enum SplashMotion {
 
     // MARK: - 변환
 
-    /// Kotlin `Int`가 Swift에 `Int32`로 오는데, 혹시 `Int`로 와도 되게 정수 일반으로 받는다 —
-    /// 이 파일은 CI 전에는 컴파일되지 않아서 한쪽으로 못 박아 두지 않는다.
+    /// 정수를 일반으로 받는다 — Kotlin `Int`가 Swift에 `Int32`로 오는데, 쓰는 쪽이 그 폭에 묶이지
+    /// 않게 `BinaryInteger`로 뒀다(2026-12-21 `build-ios` 통과로 이 경로가 확인됐다).
     private static func seconds<T: BinaryInteger>(_ milliseconds: T) -> TimeInterval {
         TimeInterval(milliseconds) / 1000
     }
 
     /// ARGB `Long` → `Color`. **알파가 먼저다**(`0xAARRGGBB`). sRGB로 읽는다 — Spec의 값이 시안에서
     /// 온 sRGB 16진수다.
+    ///
+    /// 이 변환은 **이 저장소에 선례가 없어서 여기서 처음 만들었다**(디자인시스템은 생성기가
+    /// `Color(red:green:blue:opacity:)` 리터럴을 박아 준다). 2026-12-21 `build-ios` 통과로
+    /// 확인됐으니 다음에 ARGB를 받을 일이 생기면 이걸 선례로 보면 된다.
     private static func color<T: BinaryInteger>(_ argb: T) -> Color {
         let value = Int64(argb)
         return Color(
