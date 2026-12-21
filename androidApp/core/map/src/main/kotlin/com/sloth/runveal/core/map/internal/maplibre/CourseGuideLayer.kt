@@ -50,8 +50,11 @@ internal object CourseGuideLayer {
      * 그대로 적용된 셈이다.
      *
      * 묶어 두면 **화살표 크기를 바꿔도 선이 저절로 따라온다** — 따로 적어 두면 둘이 조용히 어긋난다.
+     *
+     * 2026-12-21에 "오늘 달린 길"까지 같은 값이 되면서 [MAP_ROUTE_LINE_WIDTH_DP] 한 곳으로 모았다 —
+     * 유래(화살표 폭)와 지금 이 값을 공유하는 선 전부가 거기 적혀 있다.
      */
-    private const val LINE_WIDTH_DP = RouteDirectionArrow.SIZE_DP
+    private val LINE_WIDTH_DP = MAP_ROUTE_LINE_WIDTH_DP
 
     private val EMPTY_FEATURE_COLLECTION_JSON = FeatureCollection.fromFeatures(emptyList()).toJson()
 

@@ -19,11 +19,26 @@ import org.maplibre.geojson.FeatureCollection
  * 뷰는 동/시군구/시도 완주율 테두리를 보여주는 용도라 길 하나하나가 겹쳐 지저분해 보인다.
  */
 internal object VisitedRoadLayer {
+    /**
+     * 글로우 폭(dp) — **코어가 굵어져도 그대로 둔다**(2026-12-21).
+     *
+     * 코어가 3dp였을 땐 양옆으로 6.5dp씩 번졌고 6dp가 된 지금은 5.0dp씩이다. 비율을 지키려면 32로
+     * 올려야 하는데, 보이는 번짐의 크기는 폭보다 [GLOW_BLUR_DP](14dp)가 정해서 **올려도 더 밝아질
+     * 뿐 넓어지지 않는다.** 실기로 보고 그대로 두기로 했다.
+     */
     private const val GLOW_WIDTH_DP = 16f
     private const val GLOW_OPACITY = 0.45f
     private const val GLOW_BLUR_DP = 14f
 
-    private const val CORE_WIDTH_DP = 3f
+    /**
+     * 선 두께(dp) — **공통 값이다**([MAP_ROUTE_LINE_WIDTH_DP]). 2026-12-21에 사용자가 러닝 지도의
+     * 선을 전부 같게 정하면서 3dp에서 올라왔다. 여기만 되돌리면 안내선과 어긋난다.
+     *
+     * **이 상수는 세 소스가 공유한다** — 러닝 중 "오늘 달린 길"/"새로 탐험한 길"뿐 아니라
+     * **홈 지도의 누적 "가본 길"**(`SOURCE_VISITED_ROAD`)도 같이 굵어진다. 같은 길이 화면마다 다른
+     * 두께로 보이지 않게 하려고 묶어 둔 것이다.
+     */
+    private val CORE_WIDTH_DP = MAP_ROUTE_LINE_WIDTH_DP
     private const val CORE_OPACITY = 1f
 
     private const val ZOOM_SMALL = 12.0

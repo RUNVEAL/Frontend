@@ -61,6 +61,17 @@ private val LOCATE_BUTTON_TOUCH_SIZE = 48.dp
 /** 바텀시트 드래그 핸들([RunvealBottomSheet])과 같은 모양의 범례 선 스와치 크기 — 핸들은 36x4지만
  * 12sp 라벨 옆에 쓰기엔 너무 커서 절반 정도로 줄였다. */
 private val LEGEND_SWATCH_WIDTH = 16.dp
+
+/**
+ * 스와치 두께 — **지도 선 두께를 따라가지 않는다. 일부러 안 묶었다.**
+ *
+ * 2026-12-21에 지도 선이 전부 3dp에서 6dp가 됐지만(`MAP_ROUTE_LINE_WIDTH_DP`) 여기는 3dp 그대로다.
+ * 스와치는 선의 축소 모형이 아니라 **바텀시트 드래그 핸들과 같은 모양의 디자인 칩**이고(아래
+ * [LegendItem] 주석), 6dp로 키우면 9sp 라벨 옆에서 알약처럼 뭉툭해진다.
+ *
+ * 같은 날 점선을 실선으로 고친 것과는 다른 종류다 — 그건 **지도에 없는 스타일을 범례가 가리키던**
+ * 문제였고, 두께는 애초에 1:1로 맞추기로 한 적이 없다.
+ */
 private val LEGEND_SWATCH_HEIGHT = 3.dp
 private val LEGEND_SWATCH_HALO_SIZE = 10.dp
 private val LEGEND_SWATCH_HALO_PADDING = 3.dp

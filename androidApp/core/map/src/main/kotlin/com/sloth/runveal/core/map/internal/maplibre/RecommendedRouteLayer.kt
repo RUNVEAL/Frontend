@@ -42,24 +42,26 @@ internal object RecommendedRouteLayer {
      *
      * 사용자가 "선이 화살표 끝에 딱 붙어야 한다"고 정했다(2026-12-16). 20dp였을 땐 양옆 3dp씩
      * 여유가 떠 보였다. 그 뒤 화살표가 피그마 원본 크기(6dp)로 내려가면서 선도 **6dp**가 됐다 —
-     * 이 식 덕에 따로 고칠 게 없었다. [RouteDirectionArrow.SIZE_DP]에 묶어 두면 **화살표 크기를 바꿔도 선이
-     * 저절로 따라온다** — 따로 적어 두면 둘이 조용히 어긋난다.
+     * 이 식 덕에 따로 고칠 게 없었다. [MAP_ROUTE_LINE_WIDTH_DP]에 묶어 두면 **화살표 크기를 바꿔도
+     * 선이 저절로 따라온다** — 따로 적어 두면 둘이 조용히 어긋난다. 2026-12-21에 러닝 지도의 선들이
+     * 전부 같은 값이 되면서 그 상수로 모았다.
      *
-     * 왜 같은 값이 되는지: 시안을 시계방향 90도 눕히면 진행 방향에 **직각인 쪽이 viewBox 6단위**가
-     * 되고(원래 가로 0~6), 스케일 기준이 "6단위 = `SIZE_DP`"라 **직각 폭 = `SIZE_DP`**다. 진행
-     * 방향 길이는 5.0004단위(1:1 스케일에서 5.0dp)로 따로 간다.
+     * 왜 같은 값이 되는지: 시안은 위를 가리키는 viewBox 6 x 5.0004이고 스케일 기준이
+     * "긴 변 6단위 = `SIZE_DP`"다. `iconRotate`가 진행 방향으로 돌리면 **진행 방향에 직각인 쪽이
+     * 그 6단위**가 되어 **직각 폭 = `SIZE_DP`**다. 진행 방향 길이는 5.0004단위(1:1에서 5.0dp)로
+     * 따로 간다.
      *
      * 더 줄이면 날개가 선 밖으로 비어져 나온다 — 화살표는 선 위에서 대비 2.3:1인데 어두운 지도
      * 배경 위에선 7.0:1이라, 삐져나온 부분이 묻히는 게 아니라 **튀어 보인다.** 이 값이 하한이다.
      */
-    private const val CORE_WIDTH_DP = RouteDirectionArrow.SIZE_DP
+    private val CORE_WIDTH_DP = MAP_ROUTE_LINE_WIDTH_DP
 
     /** 글로우는 본선에서 파생시킨다 — 본선보다 좁아지면 뒤로 숨어 안 보인다. 추천 결과 화면은
      * 글로우를 안 켜지만 **튜토리얼이 켜서**, 따라 올리지 않으면 거기서 조용히 사라진다.
      *
      * `+8`은 원래 관계를 그대로 복원한 식이다 — 처음이 본선 4 / 글로우 12였다. 우연히 맞은 게
      * 아니라 돌아온 것이다. */
-    private const val GLOW_WIDTH_DP = CORE_WIDTH_DP + 8f
+    private val GLOW_WIDTH_DP = CORE_WIDTH_DP + 8f
     private const val GLOW_OPACITY = 0.5f
     private const val GLOW_BLUR_DP = 10f
 
