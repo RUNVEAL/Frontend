@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B17E000000000000000000AF /* RunvealLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B17E000000000000000000A2 /* RunvealLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A1C0DE000000000000000021 /* MapLibre in Frameworks */ = {isa = PBXBuildFile; productRef = A1C0DE000000000000000011 /* MapLibre */; };
 		A1C0DE000000000000000022 /* Lottie in Frameworks */ = {isa = PBXBuildFile; productRef = A1C0DE000000000000000012 /* Lottie */; };
 		A1C0DE000000000000000023 /* FirebaseCrashlytics in Frameworks */ = {isa = PBXBuildFile; productRef = A1C0DE000000000000000013 /* FirebaseCrashlytics */; };
@@ -14,11 +15,44 @@
 		A1C0DE000000000000000025 /* FirebaseAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = A1C0DE000000000000000015 /* FirebaseAnalytics */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		B17E000000000000000000AD /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = BB0B32361F3BD455DFF09B33 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B17E000000000000000000A1;
+			remoteInfo = RunvealLiveActivity;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		B17E000000000000000000AE /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				B17E000000000000000000AF /* RunvealLiveActivity.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		B17E000000000000000000A2 /* RunvealLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RunvealLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		88F9F68A6654612A031C497B /* Runveal.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Runveal.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		B17E000000000000000000AB /* Exceptions for "LiveActivity" folder in "RunvealLiveActivity" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				README.md,
+			);
+			target = B17E000000000000000000A1 /* RunvealLiveActivity */;
+		};
 		2C45006B72ED1261D6546E57 /* Exceptions for "iosApp" folder in "iosApp" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -29,6 +63,19 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		B17E000000000000000000A9 /* LiveActivity */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				B17E000000000000000000AB /* Exceptions for "LiveActivity" folder in "RunvealLiveActivity" target */,
+			);
+			path = LiveActivity;
+			sourceTree = "<group>";
+		};
+		B17E000000000000000000AA /* LiveActivityShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = LiveActivityShared;
+			sourceTree = "<group>";
+		};
 		E19F47BDB0D746D64F9A6E3E /* iosApp */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
@@ -45,6 +92,13 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		B17E000000000000000000A4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A613A73EBE640E87A88B335F /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -65,6 +119,8 @@
 			children = (
 				5A0288539C4EFE1DD95C3F80 /* Configuration */,
 				E19F47BDB0D746D64F9A6E3E /* iosApp */,
+				B17E000000000000000000A9 /* LiveActivity */,
+				B17E000000000000000000AA /* LiveActivityShared */,
 				A0B30ACB1FF18B38DCE63575 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -73,6 +129,7 @@
 			isa = PBXGroup;
 			children = (
 				88F9F68A6654612A031C497B /* Runveal.app */,
+				B17E000000000000000000A2 /* RunvealLiveActivity.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -89,13 +146,16 @@
 				0D88F3CE80730C380C9C03C4 /* Sources */,
 				A613A73EBE640E87A88B335F /* Frameworks */,
 				7F8CA6D6E8D33A27A732663E /* Resources */,
+				B17E000000000000000000AE /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				B17E000000000000000000AC /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				E19F47BDB0D746D64F9A6E3E /* iosApp */,
+				B17E000000000000000000AA /* LiveActivityShared */,
 			);
 			name = iosApp;
 			packageProductDependencies = (
@@ -109,6 +169,27 @@
 			productReference = 88F9F68A6654612A031C497B /* Runveal.app */;
 			productType = "com.apple.product-type.application";
 		};
+		B17E000000000000000000A1 /* RunvealLiveActivity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B17E000000000000000000A6 /* Build configuration list for PBXNativeTarget "RunvealLiveActivity" */;
+			buildPhases = (
+				B17E000000000000000000A3 /* Sources */,
+				B17E000000000000000000A4 /* Frameworks */,
+				B17E000000000000000000A5 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				B17E000000000000000000A9 /* LiveActivity */,
+				B17E000000000000000000AA /* LiveActivityShared */,
+			);
+			name = RunvealLiveActivity;
+			productName = RunvealLiveActivity;
+			productReference = B17E000000000000000000A2 /* RunvealLiveActivity.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -120,6 +201,9 @@
 				LastUpgradeCheck = 1620;
 				TargetAttributes = {
 					DCA27A7D21A7BEFCD53D990B = {
+						CreatedOnToolsVersion = 16.2;
+					};
+					B17E000000000000000000A1 = {
 						CreatedOnToolsVersion = 16.2;
 					};
 				};
@@ -144,11 +228,19 @@
 			projectRoot = "";
 			targets = (
 				DCA27A7D21A7BEFCD53D990B /* iosApp */,
+				B17E000000000000000000A1 /* RunvealLiveActivity */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		B17E000000000000000000A5 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		7F8CA6D6E8D33A27A732663E /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -200,6 +292,13 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		B17E000000000000000000A3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		0D88F3CE80730C380C9C03C4 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -208,6 +307,14 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B17E000000000000000000AC /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B17E000000000000000000A1 /* RunvealLiveActivity */;
+			targetProxy = B17E000000000000000000AD /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		92F2E5ECFA0A9C82EBFDD5C2 /* Debug */ = {
@@ -385,6 +492,52 @@
 			};
 			name = Release;
 		};
+		B17E000000000000000000A7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "${TEAM_ID}";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LiveActivity/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.sloth.runveal.LiveActivity;
+				PRODUCT_NAME = RunvealLiveActivity;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		B17E000000000000000000A8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "${TEAM_ID}";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LiveActivity/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.sloth.runveal.LiveActivity;
+				PRODUCT_NAME = RunvealLiveActivity;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -402,6 +555,15 @@
 			buildConfigurations = (
 				B345069B1DD6A18CCE9E6314 /* Debug */,
 				921F092FC55E80F9B139EAA8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B17E000000000000000000A6 /* Build configuration list for PBXNativeTarget "RunvealLiveActivity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B17E000000000000000000A7 /* Debug */,
+				B17E000000000000000000A8 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -50,6 +50,11 @@
 		<key>UIColorName</key>
 		<string>SplashBackground</string>
 	</dict>
+	<!-- 러닝 실시간 현황(Live Activity)을 쓰겠다는 선언 — 이게 없으면 `Activity.request`가
+	     `ActivityAuthorizationError.attributesTooLarge`가 아니라 **"지원 안 함"으로 거부된다.**
+	     위젯 자체는 `RunvealLiveActivity` extension 타깃이 그린다(`iosApp/LiveActivity/README.md`). -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIUserInterfaceStyle</key>
 	<string>Dark</string>
 	<!-- Firebase Analytics 수집을 기본으로 꺼 둔다. 릴리즈 빌드만 iOSApp.init에서 다시 켠다
