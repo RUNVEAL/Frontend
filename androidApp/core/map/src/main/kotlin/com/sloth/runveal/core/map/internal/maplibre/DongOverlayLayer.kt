@@ -50,7 +50,7 @@ internal object DongOverlayLayer {
     /**
      * 메인 동 라벨 배율 — 이름 14 · 숫자 28 · `%` 16을 기준 11로 나눈 값.
      *
-     * **숫자 28 · `%` 16은 토큰(num/l 32 · unit/l 20)이 아니다.** 지도 라벨은 **24px em SDF
+     * **숫자 28 · `%` 16은 토큰(num/l 32 · unit/l 20)도, 시안도 아니다.** 지도 라벨은 **24px em SDF
      * 아틀라스**에서 글리프를 가져다 키워 그리므로 **키울수록 흐려진다** — density 2.63에서 32dp는
      * 84px이라 3.51배 확대고, 28dp는 73.6px이라 **3.07배**다. 흐림을 줄이려고 내린 값이다.
      * ```
@@ -60,6 +60,12 @@ internal object DongOverlayLayer {
      * ```
      * **더 내리지 않는 한 패널만큼 선명해지지 않는다**(아직 1.86배 흐리다) — halo·opacity·중복
      * 렌더는 전부 배제했고 남은 원인은 확대뿐이다. "왜 아직 흐리냐"는 질문이 오면 이 트레이드오프다.
+     *
+     * **시안("Noto Sans ver." 프레임)도 숫자 32 · `%` 18이다 — 알고도 안 올린다.** 2026-12-08에
+     * 시안을 다시 대조해 확인했고(시안의 행간 32·16은 `숫자 32 + 행간 1.00`에서 정확히 떨어진다),
+     * 그래도 사용자가 **"자간만 보면 될듯"**이라고 정해 28 · 16 · 행간 1.09를 그대로 뒀다.
+     * 올리려면 흐림이 3.07배 → 3.51배로 돌아가고 iOS([IosDongOverlay]도 28/16)까지 같이 올려야
+     * 양쪽이 안 갈린다 — 둘 다 감수할 때만 손댈 것.
      *
      * **48px 글리프를 구워 해결하는 길은 접었다.** 글리프 PBF에 **em 크기를 담을 필드가 없어**
      * 엔진이 24를 상수로 가정하므로 `text-size`를 절반으로 주는 우회가 필요하고, 무엇보다
@@ -71,24 +77,41 @@ internal object DongOverlayLayer {
     private const val MAIN_PERCENT_UNIT_FONT_SCALE = 16f / LABEL_SIZE_SP
 
     /**
-     * 동 라벨 자간 — **안드로이드만 -0.10이다.**
+     * 동 라벨 자간 — **안드로이드만 -0.20이다.** 이 값이면 숫자와 `%`가 붙는데, 그건 그 자리에만
+     * 폭을 되돌리는 [PERCENT_SPACER_FONT_SCALE]이 막는다. **둘은 한 묶음이라 따로 바꾸지 말 것.**
      *
      * ```
      *                     자간      상수
-     * 동 라벨 (Android)   -0.10     여기, LABEL_LETTER_SPACING_EM_AOS
+     * 동 라벨 (Android)   -0.20     여기, LABEL_LETTER_SPACING_EM_AOS
      * 동 라벨 (iOS)       -0.05     MapConfig.MAP_LABEL_LETTER_SPACING_EM
      * 장소 이름 (양쪽)     -0.05     MapConfig.MAP_LABEL_LETTER_SPACING_EM
      * ```
-     * 2026-12-03 사용자 지시 그대로다 — **"동라벨 자간 -10퍼로 안드로이드만".** 왜 한쪽만인지는
-     * 듣지 못했으니 여기 적지 않는다(지어내면 다음 사람이 그걸 근거로 삼는다).
      *
-     * **공용 상수는 그대로 둔다** — iOS 동 라벨과 양쪽 장소 이름이 계속 쓴다. 이름의 `_AOS`는
-     * 디자인 토큰의 `surface/floating-aos`가 "안드로이드 몫"을 표시하는 것과 같은 결이다.
+     * **경위 — 두 번 갈라지고 한 번 합쳐진 자리다. 손대기 전에 읽을 것.**
+     * - 2026-12-03 "동라벨 자간 -10퍼로 안드로이드만" → Android만 -0.10.
+     * - 2026-12-08 양쪽 실기 스크린샷 비교에서 "자간이 다르다" → **-0.05(공용 상수)로 합쳤다.**
+     * - 같은 날 "자간 문제 없으면 더 좁혀보자" → 에뮬레이터 실측으로 -0.15, 이어서 -0.20까지 내렸다.
+     *   **iOS는 그대로 둔다**("IOS는 고치지 않는쪽으로", 사용자 지시) — 그래서 양쪽이 또 갈렸다.
+     *   맞추려면 iOS 자간도 내리고 `MapExpressions.swift`에 같은 스페이서를 넣어야 한다.
      *
-     * **경위**: 바로 앞 커밋에서 동 라벨과 장소 이름 자간을 **하나로 합쳤다가**(둘 다 -0.05였다)
-     * 이 지시로 **다시 갈랐다.** 값이 같아 보인다고 또 합치지 말 것 — 플랫폼이 갈린 값이다.
+     * ## 실측 (에뮬레이터 density 2.625, 일반 라벨 "청운효자동" 이름 줄)
+     * ```
+     *   자간      이름 폭    0과 %
+     *   0.0       137px     여유
+     *  -0.05      131px     여유      ← 시안(-5%)·iOS 값
+     *  -0.10      125px     빠듯
+     *  -0.15      119px     닿는다
+     *  -0.20      115px     파고든다  ← 지금 값. 스페이서로 되돌린다
+     * ```
+     * 한 단계(0.05em)가 칸당 `0.05 x 11sp x density = 1.44px`이고 실측이 그대로 맞았다 —
+     * **엔진은 음수 자간도 정확히 반영한다.** "안 먹는 것 아니냐"는 의심을 이 표로 지웠으니,
+     * 같은 의심이 또 오면 재지 말고 여기를 보면 된다.
+     *
+     * ⚠ **자간은 절대 px 상수다 — 섹션 크기에 비례하지 않는다.** 레이어 기준 크기(11sp)로만 정해져
+     * 큰 라벨에서는 이름(14sp)에 -15.7%, 숫자(28sp)에 -7.9% 꼴로 걸린다. "큰 라벨이 덜 조여
+     * 보인다"는 착시가 아니라 이 구조다.
      */
-    private const val LABEL_LETTER_SPACING_EM_AOS = -0.10f
+    private const val LABEL_LETTER_SPACING_EM_AOS = -0.20f
 
     /**
      * 메인·일반 라벨의 행간.
@@ -157,6 +180,78 @@ internal object DongOverlayLayer {
      */
     private const val TAG_SPACER_FONT_SCALE = 1.50f
     private const val TAG_SPACER_GLYPH = "l"
+
+    /**
+     * 숫자와 `%` 사이에 끼우는 **보이지 않는 글자**의 배율 — 자간이 그 자리에서 먹은 만큼을 되돌린다.
+     *
+     * ## 왜 필요한가 — 자간을 조이면 `%`가 숫자에 먼저 붙는다
+     * [LABEL_LETTER_SPACING_EM_AOS]는 **레이어 속성**이라 글자 사이 **전부**에 똑같이 걸린다 — 이름
+     * 글자 사이뿐 아니라 `0`과 `%` 사이에도. 그런데 그 둘 사이 여백은 원래 좁아서, 이름이 보기 좋아질
+     * 만큼 조이면 `%`가 먼저 숫자를 파고든다(실측: 에뮬레이터 density 2.625, 일반 라벨 기준).
+     * ```
+     *   자간     이름 폭     0과 % 사이
+     *   0.0      137px      여유
+     *  -0.05     131px      여유
+     *  -0.10     125px      빠듯
+     *  -0.15     119px      닿는다
+     *  -0.20     115px      파고든다
+     * ```
+     * `format` 섹션이 따로 가질 수 있는 건 `font-scale`·`text-font`·`text-color`뿐이라
+     * **"이름만 조이고 숫자-%는 둔다"는 자간으로는 안 된다.** 그래서 그 자리에만 폭을 되돌린다.
+     *
+     * ## 배율의 근거
+     * 글자를 하나 끼우면 그 자리가 `자간 → 2x자간 + 글리프 폭`이 된다. "l"의 자폭이 약 0.26em이라
+     * 배율 s에서 `0.26 x 11sp x s = 7.5s px`만큼 벌어진다(density 2.625). 목표를 정하면 값이 나온다.
+     * ```
+     * 2 x 자간 + 7.5s = 목표
+     * 2 x (-5.78) + 7.5s =  0.00  ->  s = 1.55   <- 지금 값. **자간이 없을 때와 같은 간격**
+     * 2 x (-5.78) + 7.5s = -1.44  ->  s = 1.35      자간 -0.05일 때와 같은 간격(직전 값)
+     * ```
+     * 처음엔 -0.05 기준(1.35)으로 맞췄는데 2026-12-09 사용자가 **"조금만 더 떨어뜨려 달라"**고 해서
+     * 기준을 자간 0으로 올렸다 — 숫자와 `%`는 자간을 안 줘도 원래 가까운 조합이라(실측 3px, 한글
+     * 사이는 6~8px) 기준을 0으로 둬도 넉넉하지 않다.
+     *
+     * **자간을 바꾸면 이 값도 같이 바꾼다** — 안 바꾸면 그만큼 `%`가 다시 숫자로 파고든다.
+     *
+     * ## 왜 투명 글자인가
+     * [TAG_SPACER_FONT_SCALE]과 같은 이유다 — 줄바꿈 세그먼트·공백은 셰이퍼가 버리거나 trim해서
+     * 안 먹는다. 실제 글리프를 투명색으로 넣어야 섹션에 잡힌다. 이 레이어는 halo가 없어 자국도 안 남는다.
+     * 꼬리표 쪽과 달리 **줄 높이에는 영향이 없다** — 이 줄의 최대 섹션은 숫자(28/14)라 11은 묻힌다.
+     *
+     * **iOS에는 없다.** 2026-12-08 사용자가 "iOS는 고치지 않는 쪽으로"라고 정했다 — 그래서 동 라벨
+     * 자간이 양쪽에서 다시 갈린다(Android만 더 좁다). 맞추려면 `MapExpressions.swift`의 같은 자리에
+     * 같은 섹션을 넣고 iOS 자간도 같이 내려야 한다.
+     */
+    private const val PERCENT_SPACER_FONT_SCALE = 1.55f
+
+    /**
+     * 이름 안 **한글과 숫자가 만나는 자리**에 끼우는 투명 글자의 배율 — [PERCENT_SPACER_FONT_SCALE]과
+     * 같은 기법, 같은 이유다.
+     *
+     * ## 왜 거기만 붙나
+     * 자간은 칸마다 **같은 px**를 뺀다(지금 -0.20em = 5.78px). 그런데 조합마다 원래 여백이 다르다 —
+     * 한글은 **전각**이라 자폭 1em에 잉크가 0.8em(실측 23px / em 28.9px)이어서 양옆에 0.1em씩
+     * 여백이 있고, 숫자는 **반각에 가까워**(자폭 0.57em) 여백이 거의 없다. 그래서 같은 양을 빼면
+     * 한글끼리는 남고 숫자 옆이 먼저 0이 된다.
+     * ```
+     * 같은 라벨 실측 (자간 -0.15, 임계값 170 — -0.20에서는 더 심하다)
+     *   한글 사이                     2~5px 남음
+     *   "종로1·2·3·4가동"의 1·2·3·4     빈칸 0 — 한 덩어리로 붙었다
+     * ```
+     * **숫자 덩어리 안쪽은 일부러 안 벌린다** — 거기까지 넣으면 숫자열이 흩어져 보인다.
+     * 쪼개는 규칙은 [DongGeoJsonBuilder.splitNameAroundDigits]에 있다.
+     *
+     * 이름은 데이터라 표현식만으로는 못 쪼갠다 — 빌더가 `namePart0..4` 슬롯에 담아 주고 여기서
+     * 슬롯 사이에 스페이서를 넣는다. **빈 슬롯에는 안 넣는다**(`switchCase`) — 넣으면 숫자 없는
+     * 이름까지 뒤가 벌어진다.
+     *
+     * 배율은 [PERCENT_SPACER_FONT_SCALE]과 **같은 식, 같은 값**이다 — 메우는 양을 자간 하나가
+     * 정하므로 두 자리가 다를 이유가 없다. 자간을 바꾸면 둘 다 바꾼다.
+     */
+    private const val NAME_SPACER_FONT_SCALE = 1.35f
+
+    /** [DongGeoJsonBuilder.NAME_PART_SLOTS]와 같아야 한다 — format은 레이어를 만들 때 한 번 조립된다. */
+    private const val NAME_PART_SLOTS = 5
     private const val TRANSPARENT = 0
 
     /** 일반 라벨의 sortKey는 `-탐험률`이라 최솟값이 -100이다 — 그보다 작게 둬서 항상 먼저 놓인다. */
@@ -361,6 +456,50 @@ internal object DongOverlayLayer {
         )
     }
 
+    /**
+     * 이름 줄 — 빌더가 쪼개 놓은 슬롯을 이어 붙이고, 슬롯 **사이**에만 투명 스페이서를 넣는다.
+     * 슬롯이 비어 있으면(숫자 없는 이름) 스페이서도 빈 문자열이라 아무 일도 안 일어난다.
+     */
+    private fun nameEntries(color: Int, fontScale: Float?): Array<Expression.FormatEntry> {
+        val entries = mutableListOf<Expression.FormatEntry>()
+        repeat(NAME_PART_SLOTS) { i ->
+            if (i > 0) entries += nameSpacerEntry(i)
+            val options = buildList {
+                if (fontScale != null) add(Expression.FormatOption.formatFontScale(fontScale.toDouble()))
+                add(Expression.FormatOption.formatTextColor(color))
+            }
+            entries += Expression.formatEntry(namePart(i), *options.toTypedArray())
+        }
+        return entries.toTypedArray()
+    }
+
+    /**
+     * 슬롯 하나 — 숫자 없는 이름은 빌더가 슬롯을 안 쓰므로 **0번은 `name`으로 떨어지고** 나머지는
+     * 빈 문자열이 된다. `coalesce`가 없으면 없는 속성이 null로 와서 섹션이 깨진다.
+     */
+    private fun namePart(index: Int): Expression = Expression.coalesce(
+        Expression.get(DongGeoJsonBuilder.namePartKey(index)),
+        if (index == 0) Expression.get("name") else Expression.literal(""),
+    )
+
+    /** [index] 슬롯이 비어 있지 않을 때만 들어가는 투명 글자 — [NAME_SPACER_FONT_SCALE] 참고. */
+    private fun nameSpacerEntry(index: Int): Expression.FormatEntry = Expression.formatEntry(
+        Expression.switchCase(
+            Expression.neq(namePart(index), Expression.literal("")),
+            Expression.literal(TAG_SPACER_GLYPH),
+            Expression.literal(""),
+        ),
+        Expression.FormatOption.formatFontScale(NAME_SPACER_FONT_SCALE.toDouble()),
+        Expression.FormatOption.formatTextColor(TRANSPARENT),
+    )
+
+    /** 숫자와 `%` 사이의 폭만 되돌리는 보이지 않는 글자 — [PERCENT_SPACER_FONT_SCALE] 참고. */
+    private fun percentSpacerEntry(): Expression.FormatEntry = Expression.formatEntry(
+        Expression.literal(TAG_SPACER_GLYPH),
+        Expression.FormatOption.formatFontScale(PERCENT_SPACER_FONT_SCALE.toDouble()),
+        Expression.FormatOption.formatTextColor(TRANSPARENT),
+    )
+
     /** 꼬리표 줄의 높이만 올리는 보이지 않는 글자 — [TAG_SPACER_FONT_SCALE] 참고. */
     private fun tagSpacerEntry(): Expression.FormatEntry = Expression.formatEntry(
         Expression.literal(TAG_SPACER_GLYPH),
@@ -369,17 +508,14 @@ internal object DongOverlayLayer {
     )
 
     private fun mainLabelTextField(colors: MapColors, mainDongTag: String?): Expression = Expression.format(
-        Expression.formatEntry(
-            Expression.get("name"),
-            Expression.FormatOption.formatFontScale(MAIN_NAME_FONT_SCALE.toDouble()),
-            Expression.FormatOption.formatTextColor(colors.dongLabelPrimary),
-        ),
+        *nameEntries(colors.dongLabelPrimary, MAIN_NAME_FONT_SCALE),
         Expression.formatEntry(Expression.literal("\n")),
         Expression.formatEntry(
             Expression.get("percentValue"),
             Expression.FormatOption.formatFontScale(MAIN_PERCENT_VALUE_FONT_SCALE.toDouble()),
             Expression.FormatOption.formatTextColor(colors.dongLabelPrimary),
         ),
+        percentSpacerEntry(),
         Expression.formatEntry(
             Expression.literal("%"),
             Expression.FormatOption.formatFontScale(MAIN_PERCENT_UNIT_FONT_SCALE.toDouble()),
@@ -389,13 +525,14 @@ internal object DongOverlayLayer {
     )
 
     private fun labelTextField(colors: MapColors): Expression = Expression.format(
-        Expression.formatEntry(Expression.get("name"), Expression.FormatOption.formatTextColor(colors.dongLabelSecondary)),
+        *nameEntries(colors.dongLabelSecondary, fontScale = null),
         Expression.formatEntry(Expression.literal("\n")),
         Expression.formatEntry(
             Expression.get("percentValue"),
             Expression.FormatOption.formatFontScale(PERCENT_VALUE_FONT_SCALE.toDouble()),
             Expression.FormatOption.formatTextColor(colors.dongLabelPrimary),
         ),
+        percentSpacerEntry(),
         Expression.formatEntry(
             Expression.literal("%"),
             Expression.FormatOption.formatTextColor(colors.dongLabelSecondary),

@@ -28,6 +28,7 @@ import com.sloth.runveal.core.tracking.R
 import com.sloth.runveal.data.local.RunvealDatabaseProvider
 import com.sloth.runveal.data.local.FileStore
 import com.sloth.runveal.data.local.TrackLocalStore
+import com.sloth.runveal.data.local.TrackStoreVersion
 import com.sloth.runveal.map.GeoMath
 import com.sloth.runveal.map.LatLon
 import com.sloth.runveal.match.ChunkedMatcher
@@ -426,6 +427,9 @@ class TrackingService : Service() {
         // launch가 아니라 그대로 기다린다 — 호출부가 "저장이 끝났는지"로 포그라운드를 내릴 시점과
         // 스냅샷을 버릴 시점을 정한다.
         matchAndRecord(finished, store, distanceMeters)
+        // 적립까지 끝났다 — 홈 지도·마이페이지가 DB를 다시 읽게 한다([TrackStoreVersion] KDoc).
+        // 매칭이 실패해도 트랙과 GPX는 들어갔으므로 올린다.
+        TrackStoreVersion.bump()
     }
 
     /** §6 "최종본 — 전체 매칭과 저장". 점이 2000개를 넘으면 [ChunkedMatcher]가 알아서 쪼갠다. 실패해도

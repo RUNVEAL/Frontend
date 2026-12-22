@@ -101,7 +101,7 @@ private enum SplashLayout {
  애초에 "16pt 여백 때문에 360을 못 쓴다"를 우회하던 수단이었다. 수치를 남겨 두는 건 **크기
  얘기가 다시 나올 때 다시 재지 않으려고**다.
  */
-private struct SplashMotion: View {
+private struct SplashLottie: View {
     /// 폭은 부모가 준 만큼 다 쓰고, 높이만 받는다([SplashLayout.motionAspect]로 계산한 값).
     let height: CGFloat
 
@@ -133,13 +133,17 @@ struct SplashScreen: View {
     let onFinished: (RunvealAppRoute) -> Void
 
     /**
-     스플래시가 **적어도** 이만큼은 보이게 채우는 시간.
+     스플래시가 **적어도** 이만큼은 보이게 채우는 시간 — **값은 공용 Spec에서 온다.**
 
-     이제 네트워크를 기다리지 않아서 할 일이 거의 즉시 끝난다 — 안 채우면 로고가 **번쩍 지나간다.**
-     전에는 "`/meta`가 실패했을 때만" 붙이는 2초였는데, 성공·실패를 가리지 않고 짧게 채우는 쪽으로
-     바꿨다(2026-12-01). 정확한 값은 Android가 기기에서 보고 정하면 맞춘다.
+     2026-12-17에 뜻이 바뀌었다. 전에는 "로고가 번쩍 지나가지 않게" 붙인 **800ms**였는데(그 전에는
+     `/meta` 실패 때만 붙이던 2초였다), 이제는 **들어오는 모션이 전부 끝나는 시점**이다 —
+     번짐 1200 + 문구 600 + 여백 400 = 2200. 그래서 숫자를 여기 적지 않고
+     `SplashMotionSpec.minimumVisibleMs`(계산 프로퍼티)에서 읽는다.
+
+     **줄이자는 건 "애니메이션을 중간에 자르자"와 같은 말이다**(2026-12-17 사용자: "최소 노출은 항상
+     애니메이션이 1차로 다 보여져야 한다"). 양쪽 플랫폼이 같은 값을 써야 해서 Spec에 테스트도 걸려 있다.
      */
-    private static let minimumVisibleDuration: Duration = .milliseconds(800)
+    private static var minimumVisibleDuration: Duration { SplashMotion.minimumVisible }
 
     /**
      모션 재생이 끝나기를 기다려 주는 **안전망** 상한.
@@ -154,7 +158,7 @@ struct SplashScreen: View {
     /// 재생 완료를 되묻는 간격 — `overlayWarmUpPollInterval`과 같은 이유로 촘촘할 필요가 없다.
     private static let motionFinishPollInterval: Duration = .milliseconds(50)
 
-    /// 모션 1회 재생이 끝났는가 — [SplashMotion]이 Lottie 완료 콜백으로 켜 준다.
+    /// 모션 1회 재생이 끝났는가 — [SplashLottie]이 Lottie 완료 콜백으로 켜 준다.
     @State private var motionFinished = false
 
     /// 동 오버레이 사전 생성을 기다려 주는 상한. 넘기면 그냥 홈으로 보내고, 다 만들어지는 대로
@@ -168,6 +172,91 @@ struct SplashScreen: View {
     /// `waitForOverlayWarmUp()` 주석 참고.
     @State private var overlayWarmUpFinished = false
 
+    /// 번짐 진행도 0 → 1 — **투명도·위치·크기를 한 값으로 묶는다**(Android `glow` Animatable과 같다).
+    /// 셋을 따로 애니메이션하면 같은 이징이라도 프레임이 어긋나 번지는 방향이 흔들린다.
+    @State private var glowProgress: Double = 0
+    /// 숨쉬기 배율 1 ↔ 0.8. 그라디언트 최종 투명도는 `번짐 × 숨쉬기`다.
+    @State private var breath: Double = SplashMotion.breathAlphaFrom
+    /// 문구 진행도 0 → 1 — 투명도와 위로 이동을 함께 끈다.
+    @State private var textProgress: Double = 0
+    /// 화면 전체 투명도 — 홈으로 넘어갈 때만 0으로 간다.
+    @State private var screenOpacity: Double = 1
+
+    /// 들어오는 모션이 전부 끝났는가(최소 노출 2200ms 경과).
+    @State private var minShown = false
+    /// 앱 준비가 끝났는가 — 목적지 해결 + (홈이면) 오버레이 + 로띠 1회 완료.
+    @State private var isReady = false
+    /// 준비가 끝나며 정해진 목적지. [finishIfPossible]이 페이드아웃 뒤 여기로 보낸다.
+    @State private var destination: RunvealAppRoute?
+    /// 페이드아웃을 **한 번만** 시작하게 막는다 — `.onChange` 둘이 거의 동시에 올 수 있다.
+    @State private var isExiting = false
+
+    /// 모션 줄이기 — **이동·확대·숨쉬기를 빼고 투명도만** 짧게 건다(설계 D4).
+    ///
+    /// OS의 애니메이션 배율 0에 기대지 않는다. 배율이 0이면 애니메이션이 **즉시** 끝나 버려서
+    /// "투명도만 200ms"가 되지 않는다 — 설정을 직접 읽어 분기한다.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    // MARK: - 모션 선택 (한 곳에 모은다)
+
+    /// 호출부마다 `if reduceMotion`을 뿌리지 않으려고 **애니메이션 선택을 여기 모았다.**
+    private var glowAnimation: Animation {
+        guard !reduceMotion else { return .linear(duration: SplashMotion.reducedMotionDuration) }
+        return SplashMotion.easeOutCubic(duration: SplashMotion.glowDuration)
+            .delay(SplashMotion.glowDelay)
+    }
+
+    private var textAnimation: Animation {
+        guard !reduceMotion else { return .linear(duration: SplashMotion.reducedMotionDuration) }
+        return SplashMotion.easeOutCubic(duration: SplashMotion.textDuration)
+            .delay(SplashMotion.textDelay)
+    }
+
+    /// **모션 줄이기면 nil — 시작조차 하지 않는다.** 길이를 0으로 두는 게 아니라 아예 안 건다.
+    private var breathAnimation: Animation? {
+        guard !reduceMotion else { return nil }
+        return SplashMotion.easeInOut(duration: SplashMotion.breathHalfCycle)
+            .repeatForever(autoreverses: true)
+            // 번짐이 끝난 뒤에 시작한다 — 번지는 동안 같이 숨 쉬면 들어오는 모션이 흔들린다.
+            .delay(SplashMotion.glowDuration)
+    }
+
+    /// 페이드아웃 길이 — **애니메이션과 기다리는 시간이 같은 값을 써야 한다.** 따로 두면 모션 줄이기
+    /// 에서 화면이 다 사라지기 전에 넘어가거나 다 사라지고도 남아 있는다.
+    private var exitDuration: TimeInterval {
+        reduceMotion ? SplashMotion.reducedMotionDuration : SplashMotion.exitDuration
+    }
+
+    // MARK: - 진행도에서 나오는 값
+
+    private var glowAlpha: Double {
+        SplashMotion.glowAlphaFrom + (SplashMotion.glowAlphaTo - SplashMotion.glowAlphaFrom) * glowProgress
+    }
+
+    /// **모션 줄이기면 변위를 0으로 만든다** — 애니메이션을 끄는 게 아니라 움직일 거리를 없앤다.
+    /// 그래야 "투명도만 200ms"가 정확히 나온다.
+    private var glowOffset: CGSize {
+        guard !reduceMotion else { return .zero }
+        let remaining = 1 - glowProgress
+        return CGSize(
+            width: SplashMotion.glowOffsetFrom.width * remaining,
+            height: SplashMotion.glowOffsetFrom.height * remaining
+        )
+    }
+
+    private var glowScale: CGFloat {
+        guard !reduceMotion else { return SplashMotion.glowScaleTo }
+        return SplashMotion.glowScaleFrom
+            + (SplashMotion.glowScaleTo - SplashMotion.glowScaleFrom) * glowProgress
+    }
+
+    private var textAlpha: Double {
+        SplashMotion.textAlphaFrom + (SplashMotion.textAlphaTo - SplashMotion.textAlphaFrom) * textProgress
+    }
+
+    private var textOffsetY: CGFloat {
+        reduceMotion ? 0 : SplashMotion.textOffsetYFrom * (1 - textProgress)
+    }
     var body: some View {
         // **화면 폭·높이를 직접 받아** 치수를 계산한다 — 로티가 폭을 꽉 채우고 덩어리 위치가
         // 화면 중앙 기준이라, 둘 다 있어야 [SplashLayout]의 비율을 적용할 수 있다.
@@ -182,7 +271,7 @@ struct SplashScreen: View {
                 // 로티 높이를 뺀 만큼이다([SplashLayout.taglineTopRatio]·[SplashLayout.taglineBoxCorrection]).
                 spacing: motionHeight * (SplashLayout.taglineTopRatio - 1) - SplashLayout.taglineBoxCorrection
             ) {
-                SplashMotion(height: motionHeight) { motionFinished = true }
+                SplashLottie(height: motionHeight) { motionFinished = true }
                 Text(SplashStrings.tagline)
                     .runvealTextStyle(RunvealTheme.typography.heading2)
                     .foregroundStyle(RunvealTheme.colors.text.secondary)
@@ -190,29 +279,87 @@ struct SplashScreen: View {
                     // 폭은 **주지 않는다** — 시안의 170은 실측 폭일 뿐이고, 문구에 줄바꿈이 박혀
                     // 있어 줄 수가 고정이다. 좁은 기기와 큰 글꼴 설정을 위해 여백만 남긴다.
                     .padding(.horizontal, RunvealLayout.marginScreen)
+                    // 번짐이 끝난 뒤(1200ms) 아래에서 올라오며 떠오른다.
+                    .opacity(textAlpha)
+                    .offset(y: textOffsetY)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .offset(y: -SplashLayout.upwardBias)
         }
         .ignoresSafeArea()
-        .background {
-            ZStack {
-                RunvealTheme.colors.bg.canvas
-                // 우상단에서 번져 내려오는 금빛 — 시안 `L0-1 스플래시`의 배경 그라데이션
-                // (CSS 212.83deg = 좌하단으로 흐르므로 시작이 우상단이다). 끝 색은 투명이라
-                // 중간부터는 canvas만 남는다.
-                LinearGradient(
-                    stops: [
-                        .init(color: RunvealTheme.colors.accent.default.opacity(0.3), location: 0.035),
-                        .init(color: .clear, location: 0.626),
-                    ],
-                    startPoint: .topTrailing,
-                    endPoint: .bottomLeading
-                )
-            }
-            .ignoresSafeArea()
-        }
+        .background { splashBackground }
+        // 홈으로 넘어갈 때 **화면 전체**가 함께 사라진다 — 로띠·문구·그라디언트를 따로 끄지 않는다.
+        .opacity(screenOpacity)
         .task { await bootstrap() }
+        // **들어오는 모션과 최소 노출 시계를 같은 자리에서 시작한다.** 시계를 `bootstrap()`에서
+        // 재면 그쪽이 먼저 DB(`resolveStartDestination`)를 타는 만큼 기준이 어긋난다 — 2200은
+        // "들어오는 모션이 전부 끝난 시점"이라 애니메이션과 같은 순간에 시작해야 뜻이 맞는다.
+        .task { await playIntroAndHoldMinimum() }
+        // ⚠ **`while !isReady`로 기다리지 않는다.** 둘 중 **늦게 끝나는 쪽**이 전환을 정하므로
+        // 두 신호를 각각 받아 [finishIfPossible]에서 합친다.
+        .onChange(of: isReady) { _, _ in finishIfPossible() }
+        .onChange(of: minShown) { _, _ in finishIfPossible() }
+    }
+
+    /// 배경 — 단색 위에 우상단 바깥에서 흘러드는 금빛 그라디언트.
+    private var splashBackground: some View {
+        ZStack {
+            // **`bg.canvas`(#0E0E0E)가 아니다.** OS 런치 스크린과 같은 #0B0B0B를 써서 런처 →
+            // 첫 프레임 경계를 없앤다(`SplashMotion.backgroundColor` 주석에 근거가 있다).
+            SplashMotion.backgroundColor
+            LinearGradient(
+                // 끝 색은 **`.clear`가 아니라 `#958E70` 알파 0**이다 — `.clear`는 투명한 검정이라
+                // 중간색이 검정 쪽으로 끌려가 탁해진다(알파가 0이어도 RGB가 보간에 섞인다).
+                colors: [SplashMotion.gradientStartColor, SplashMotion.gradientEndColor],
+                startPoint: SplashMotion.gradientStartPoint,
+                endPoint: SplashMotion.gradientEndPoint
+            )
+            // **투명도가 두 겹이다** — 번짐(0 → 1)에 숨쉬기(1 ↔ 0.8)를 곱한다. 한 modifier로 묶으면
+            // 숨쉬기가 번짐을 덮어써서 들어오는 동안 깜빡인다.
+            .opacity(glowAlpha * breath)
+            .offset(glowOffset)
+            .scaleEffect(glowScale, anchor: SplashMotion.scaleAnchor)
+        }
+        .ignoresSafeArea()
+    }
+
+    /// 들어오는 모션을 켜고, **같은 시각부터** 최소 노출을 센다.
+    private func playIntroAndHoldMinimum() async {
+        let startedAt = ContinuousClock.now
+        withAnimation(glowAnimation) { glowProgress = 1 }
+        withAnimation(textAnimation) { textProgress = 1 }
+        // 모션 줄이기면 `breathAnimation`이 nil이라 **시작 자체를 안 한다.**
+        if let breathAnimation {
+            withAnimation(breathAnimation) { breath = SplashMotion.breathAlphaTo }
+        }
+        await Self.fillMinimumVisible(since: startedAt)
+        minShown = true
+    }
+
+    /**
+     **둘 다 true일 때만** 페이드아웃하고 넘어간다 — `isReady`(준비)와 `minShown`(모션 1회).
+     늦게 끝나는 쪽이 전환 시점을 정한다(설계 D1).
+
+     **숨쉬기는 끄지 않는다.** 1로 되돌리면 그 순간 번쩍인다 — 사라지는 동안 계속 숨 쉬게 둔다.
+
+     기다리는 시간과 애니메이션 길이가 [exitDuration] 하나에서 나온다. Android는 전환 콜백이
+     안 올 때를 대비해 상한을 뒀는데 **여기는 콜백을 안 쓴다** — 같은 값으로 재우고 깨면 끝이라
+     영영 안 오는 경로가 없다.
+     */
+    private func finishIfPossible() {
+        guard isReady, minShown, !isExiting, let destination else { return }
+        isExiting = true
+        withAnimation(
+            reduceMotion
+                ? .linear(duration: exitDuration)
+                : SplashMotion.easeInOut(duration: exitDuration)
+        ) {
+            screenOpacity = 0
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(exitDuration))
+            onFinished(destination)
+        }
     }
 
     /// **메인 액터에서 돈다.** `onFinished()`가 `RunvealAppNavigator`(`@MainActor`)의 `@Published`
@@ -237,20 +384,25 @@ struct SplashScreen: View {
         // `object`라 화면보다 오래 살아서, 늦게 도착해도 그때부터 쓰인다.
         Task { await fetchMeta() }
 
-        let startedAt = ContinuousClock.now
         // 어디로 보낼지는 로컬 저장소만 보고 정한다 — 네트워크를 타지 않는다.
-        let destination = await resolveStartDestination()
+        //
+        // **최소 노출 시계는 여기서 재지 않는다.** 이 줄이 DB를 타는 만큼(`IosTutorial.isCompleted`)
+        // 기준이 애니메이션 시작보다 늦어진다 — 시계는 [playIntroAndHoldMinimum]이 모션을 켜는
+        // 그 자리에서 함께 시작한다.
+        let resolved = await resolveStartDestination()
         // 바로 홈으로 갈 때만 지도 오버레이를 기다린다 — 튜토리얼을 거쳐 갈 거면 그 사이에 만들어진다.
-        if destination == .home {
+        if resolved == .home {
             // 오버레이가 준비될 때까지(상한까지) 기다렸다 넘어간다.
             await waitForOverlayWarmUp()
         }
         // **모션 1회가 끝나야 넘어간다**(2026-12-03). 준비가 더 오래 걸렸으면 이미 끝나 있어
         // 즉시 통과한다 — 그래서 `max(준비, 모션)`이 된다.
         await waitForMotionFinish()
-        await Self.fillMinimumVisible(since: startedAt)
 
-        onFinished(destination)
+        // **여기서 넘어가지 않는다.** 전환은 `minShown`까지 봐야 하므로 신호만 세우고
+        // [finishIfPossible]에 맡긴다 — 둘 중 늦게 끝나는 쪽이 시점을 정한다.
+        destination = resolved
+        isReady = true
     }
 
     /**

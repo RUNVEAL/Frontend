@@ -13,7 +13,9 @@ struct CourseRecommendResultScreen: View {
     @StateObject private var viewModel = CourseRecommendResultViewModel()
     @State private var dotMarkersOwner = UUID()
     /// 코스 id → 적립 기준으로 쪼갠 선 GeoJSON([loadSplitRoute]).
-    @State private var splitGeoJsonByRouteId: [String: String] = [:]
+    /// 코스 id → (선 GeoJSON, 화살표 점 GeoJSON). **둘을 함께 보관한다** — 한 번의 적립 분류에서
+    /// 같이 나오기 때문이다(`SelectedRouteGeoJson`).
+    @State private var splitGeoJsonByRouteId: [String: SelectedRouteGeoJson] = [:]
     /// 캐러셀 가운데에 와 있는 카드 — 선택 상태는 이 값이 정한다([courseCarousel]).
     @State private var centeredRouteId: String?
     /**
@@ -161,7 +163,11 @@ struct CourseRecommendResultScreen: View {
     private var routeLayers: [String: String] {
         guard let ready, !ready.routes.isEmpty else { return [:] }
         if let selectedId = ready.selectedRouteId, let split = splitGeoJsonByRouteId[selectedId] {
-            return [RunvealMapConfig.sourceRecommendedRoute: split]
+            return [
+                RunvealMapConfig.sourceRecommendedRoute: split.routes,
+                // 화살표는 **선과 다른 소스**다(LineString ↔ Point) — 키는 선 소스에서 파생시킨다.
+                RouteArrowLayer.sourceId(forRouteSource: RunvealMapConfig.sourceRecommendedRoute): split.arrows,
+            ]
         }
         let routes = ready.routes.map { route in
             IosRecommendedRoute(
@@ -191,8 +197,9 @@ struct CourseRecommendResultScreen: View {
         let others = ready.routes
             .filter { $0.routeId != selectedId }
             .map { IosRecommendedRoute(id: $0.routeId, points: $0.path, selected: false) }
+        // **선과 화살표를 한 번에 받는다** — 따로 부르면 적립 분류(DB)가 두 번 돈다.
         let geoJson = await Task.detached(priority: .userInitiated) {
-            IosRouteGeoJson.shared.recommendedRoutesWithSplitSelection(
+            IosRouteGeoJson.shared.recommendedRoutesWithArrows(
                 selectedPath: path,
                 otherRoutes: others
             )
