@@ -32,6 +32,12 @@ fun RunvealMap(
     /** 선택된 추천 코스 아래 번짐을 깔지 — **튜토리얼만 켠다**
      * ([com.sloth.runveal.core.map.internal.maplibre.RecommendedRouteLayer] 주석). */
     recommendedRouteGlow: Boolean = false,
+    /**
+     * 선택된 추천 코스 선 위에 진행 방향 화살표를 찍을지. 기본이 **켜짐**이고 튜토리얼만 끈다 —
+     * 그 무대는 같은 `SOURCE_RECOMMENDED_ROUTE`를 쓰는데 화살표까지 뜨면 시안 컷이 달라진다.
+     * 코스 상세(`SOURCE_COURSE_DETAIL_ROUTE`)는 소스가 달라 이 값과 무관하게 안 찍힌다.
+     */
+    recommendedRouteArrows: Boolean = true,
 ) {
     MapLibreMapView(
         modifier = modifier,
@@ -44,5 +50,6 @@ fun RunvealMap(
         locationPermissionGranted = locationPermissionGranted,
         keepZoomedInStyle = keepZoomedInStyle,
         recommendedRouteGlow = recommendedRouteGlow,
+        recommendedRouteArrows = recommendedRouteArrows,
     )
 }

@@ -24,6 +24,12 @@ import kotlinx.serialization.json.Json
 /** `"code":` / `"code" :` / `"code": ` 어느 형태든 잡는다(서버 JSON 포맷이 바뀌어도 깨지지 않게). */
 private val DONG_CODE_PROPERTY_REGEX = Regex("\"code\"\\s*:")
 
+/** 서버 지도 파일 중 홈 지도 동 오버레이에 필요한 것 전부 — 경계와 완주율 분모. 둘 다 있어야
+ * 오버레이를 만들 수 있어서, 캐시 폴백도 "둘 다 있는지"로 판정한다. */
+private const val BOUNDARY_FILE_NAME = "index.geojson"
+private const val LENGTH_INDEX_FILE_NAME = "index.json"
+private val DONG_DATA_FILE_NAMES = listOf(BOUNDARY_FILE_NAME, LENGTH_INDEX_FILE_NAME)
+
 private const val SIGUNGU_BOUNDARY_ASSET_PATH = "dong/korea_sigungu.geojson"
 private const val SIDO_BOUNDARY_ASSET_PATH = "dong/korea_sido.geojson"
 private const val REGION_HIERARCHY_ASSET_PATH = "dong/korea_region_hierarchy.json"
@@ -69,29 +75,74 @@ class DongAssetRepository(private val context: Context) {
     fun loadSidoBoundaries(): List<DongBoundary> = DongBoundaryParser.parse(readAsset(SIDO_BOUNDARY_ASSET_PATH))
 
     /** 스플래시가 이미 받아 둔 `/api/v1/meta`([MetaHolder])의 지도 버전으로 서버 지도 파일을 내려받고,
-     * `index.geojson`/`index.json`을 홈 지도가 바로 쓸 수 있게 뽑아 온다. 실패하거나(오프라인·서버 꺼짐)
-     * [MetaHolder]가 아직 안 채워졌으면 `null` — 호출부는 번들 에셋을 그대로 쓰면 된다. */
-    suspend fun syncFromServer(): ServerDongMapData? {
+     * `index.geojson`/`index.json`을 홈 지도가 바로 쓸 수 있게 뽑아 온다.
+     *
+     * [fallbackToCache]가 `true`면 `/meta`를 못 받았거나(오프라인·서버 꺼짐) 파일 받기가 실패했을 때
+     * **지난 실행에서 받아 둔 캐시로 떨어진다**([cachedServerDongMapData]). 캐시도 없는 첫 실행
+     * 오프라인이면 `null` — 호출부는 동 레이어를 비운 채 그린다([DongOverlayBundle.empty]).
+     *
+     * 기본값이 `false`인 이유: 캐시는 **홈 지도 동 오버레이 경로에만** 쓴다. 구간 인덱스 들여오기
+     * ([RoadSegmentIndexImporter])는 같은 함수로 경계를 얻어 쓰면서 `segments-{구코드}.geojson`은
+     * `/meta`의 **현재** 버전에서 받는데, 캐시가 옛 버전이면 두 버전을 섞어 인덱스를 만들게 된다 —
+     * 그 경로는 지금처럼 그냥 포기하고 다음 러닝에 다시 시도하는 게 맞다. */
+    suspend fun syncFromServer(fallbackToCache: Boolean = false): ServerDongMapData? {
+        val store = ServerMapFileStore(context)
         val meta = withTimeoutOrNull(META_WAIT_TIMEOUT_MS) { MetaHolder.state.filterNotNull().first() }
         if (meta == null) {
             Log.w(TAG, "/meta를 ${META_WAIT_TIMEOUT_MS}ms 안에 못 받아 서버 지도 데이터를 건너뛴다")
-            return null
+            return if (fallbackToCache) cachedServerDongMapData(store) else null
         }
         return try {
-            val dir = ServerMapFileStore(context).ensureDownloaded(meta.mapVersions.current, listOf("index.geojson", "index.json"))
-            val boundaryGeoJson = File(dir, "index.geojson").readText().normalizeDongCodeKey()
-            val totalLengthsByDong = json.decodeFromString<IndexResponse>(File(dir, "index.json").readText()).dongLengthM
-            ServerDongMapData(
-                boundaryGeoJson = boundaryGeoJson,
-                totalLengthsByDong = totalLengthsByDong,
-                mapVersion = meta.mapVersions.current,
-            )
+            val dir = store.ensureDownloaded(meta.mapVersions.current, DONG_DATA_FILE_NAMES)
+            val data = readServerDongMapData(dir, meta.mapVersions.current)
+            // 두 파일을 다 읽은 뒤에 기록한다 — 반쪽만 받은 폴더를 "성공 버전"으로 남기면 다음
+            // 오프라인 실행이 그 폴더를 읽다 또 실패한다([ServerMapFileStore.markDongDataCached]).
+            store.markDongDataCached(meta.mapVersions.current)
+            data
         } catch (e: Exception) {
             // 여기서 조용히 null을 돌려주면 동 경계·라벨·빛이 통째로 사라진 이유를 로그로도 알 수 없다.
             Log.w(TAG, "서버 지도 파일(index.geojson/index.json)을 못 받았다", e)
+            if (fallbackToCache) cachedServerDongMapData(store) else null
+        }
+    }
+
+    /**
+     * 지난 실행에서 받아 둔 지도 파일([ServerMapFileStore.markDongDataCached]로 적어 둔 버전 폴더)로
+     * [ServerDongMapData]를 만든다 — `/meta` 없이 도는 오프라인 경로다. 같은 버전의 서버 파일은
+     * 절대 안 바뀌니 이 캐시가 낡을 일은 없다.
+     *
+     * [ServerDongMapData.mapVersion]에 기록된 버전을 그대로 넣는 게 중요하다 — 호출부의
+     * `boundarySourceKey`가 `"server:<그 버전>"`이 되어 빛 이미지 디스크 캐시까지 그대로 재사용된다
+     * (캐시 키에 이 값이 들어간다). 다른 키를 쓰면 경계는 떠도 빛을 전부 다시 그린다.
+     *
+     * 기록이 없거나(한 번도 다 받은 적 없는 첫 실행) 두 파일이 다 있지 않으면 `null`.
+     */
+    private fun cachedServerDongMapData(store: ServerMapFileStore): ServerDongMapData? {
+        val mapVersion = store.cachedDongDataVersion() ?: return null
+        val dir = store.versionDir(mapVersion)
+        val missing = DONG_DATA_FILE_NAMES.filterNot { File(dir, it).exists() }
+        if (missing.isNotEmpty()) {
+            Log.w(TAG, "받아 둔 지도 버전($mapVersion) 폴더에 $missing 이 없어 캐시로 못 그린다")
+            store.clearCachedDongDataVersion()
+            return null
+        }
+        return try {
+            readServerDongMapData(dir, mapVersion).also {
+                Log.i(TAG, "서버에 닿지 못해 받아 둔 지도 캐시($mapVersion)로 동 오버레이를 그린다")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "받아 둔 지도 캐시($mapVersion)를 읽지 못했다", e)
             null
         }
     }
+
+    /** [dir]에 있는 `index.geojson`/`index.json`을 읽어 [ServerDongMapData]로 만든다 — 방금 받은
+     * 폴더와 지난 실행에서 받아 둔 폴더가 같은 코드를 타게 한다. 파일이 없거나 깨졌으면 던진다. */
+    private fun readServerDongMapData(dir: File, mapVersion: String): ServerDongMapData = ServerDongMapData(
+        boundaryGeoJson = File(dir, BOUNDARY_FILE_NAME).readText().normalizeDongCodeKey(),
+        totalLengthsByDong = json.decodeFromString<IndexResponse>(File(dir, LENGTH_INDEX_FILE_NAME).readText()).dongLengthM,
+        mapVersion = mapVersion,
+    )
 
     /** 서버 `index.geojson`은 행정동 코드를 `code` 프로퍼티로 주는데(`docs/api/API.md` §3.1.2의
      * 플레이스홀더 경고 — 전국 데이터로 바뀐 뒤에도 키 이름은 그대로임), [DongBoundaryParser]를 비롯해

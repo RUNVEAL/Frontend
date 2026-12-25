@@ -167,6 +167,10 @@ fun RecordingScreen(
         MapDotMarkers(courseMarkers)
 
         // 코스가 바뀌지 않는 한 안내선도 그대로다 — 매초 다시 만들 이유가 없다.
+        //
+        // 2색 분할(`LiveRoadClassifier`)은 안 돌린다 — 안내선 위 화살표가 보류되면서
+        // ([CourseGuideLayer]) 쓸 데가 없는데 러닝 진입 때 DB를 훑는 비용만 남는다. 되살릴 땐
+        // 추천 화면이 쓰는 `CourseRouteSplitter`와 같은 근거로 가르면 된다.
         val courseGuideGeoJson = remember(selectedCoursePath) {
             buildRecommendedRouteGeoJson(listOf(RecommendedRoute(id = "selected-course", points = selectedCoursePath, selected = true)))
         }

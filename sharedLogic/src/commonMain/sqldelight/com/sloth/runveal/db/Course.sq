@@ -22,13 +22,19 @@ CREATE TABLE course (
     milestones          TEXT,                       -- MilestoneDto 리스트 JSON
     -- 이 코스로 달려서 기록이 저장된 마지막 시각. NULL = 아직 안 달림("다음에 달려볼 코스" 기준).
     last_run_at_epoch_ms INTEGER,
+    -- 이 코스로 달려서 기록이 저장된 횟수("자주 달린 순" 정렬 기준). `markCourseRun`이 1씩 올린다.
+    --
+    -- **과거 기록은 소급되지 않는다**(migrations/6.sqm): 이 컬럼이 생기기 전에 달린 코스는 몇 번
+    -- 달렸는지 알 데이터가 없어서, 달린 적 있는 코스를 전부 1로 보정하고 시작했다. 그래서 초기
+    -- 한동안은 "자주 달린 순"이 실제 횟수보다 작게 나온다 — 버그가 아니다.
+    run_count           INTEGER NOT NULL DEFAULT 0,
     FOREIGN KEY (source_track_id) REFERENCES track(id) ON DELETE SET NULL
 );
 
 CREATE INDEX course_created_at_idx ON course(created_at_epoch_ms DESC);
 
 selectAllCourses:
-SELECT id, name, distance_meters, coordinates, route_type, duration_sec, new_road_m, created_at_epoch_ms, last_run_at_epoch_ms
+SELECT id, name, distance_meters, coordinates, route_type, duration_sec, new_road_m, created_at_epoch_ms, last_run_at_epoch_ms, run_count
 FROM course ORDER BY created_at_epoch_ms DESC;   -- "내 코스" 탭 목록 — 바로 시작/썸네일에 coordinates가 필요해서 같이 읽는다
 
 selectCourseById:
@@ -46,8 +52,9 @@ renameCourse:
 UPDATE course SET name = ? WHERE id = ?;
 
 -- 이 코스로 달린 기록이 저장됐을 때. 기록을 저장하지 않은(너무 짧은) 러닝은 부르지 않는다.
+-- 시각과 횟수를 **한 번에** 갱신한다 — 둘을 따로 부르면 한쪽만 들어가는 경로가 생긴다.
 markCourseRun:
-UPDATE course SET last_run_at_epoch_ms = ? WHERE id = ?;
+UPDATE course SET last_run_at_epoch_ms = ?, run_count = run_count + 1 WHERE id = ?;
 
 deleteCourse:
 DELETE FROM course WHERE id = ?;
