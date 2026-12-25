@@ -125,6 +125,11 @@ enum CourseTurnKind: Equatable {
 
  ⚠ **아직 실증이 없는 것** — `distanceMeters`가 Swift에서 **`KotlinInt?`**로 온다는 것. `Int?`가
  아니라서 `.intValue` 변환이 붙을 텐데, 열거형 철자와 달리 저장소에 선례를 못 찾았다. 미확인으로 둔다.
+
+ **단, 그건 갈아끼울 때의 이야기다.** 지금 이 struct와 [CourseTurnKind]는 **Swift로 직접 선언한
+ 로컬 타입**이라 브리징이 끼어들지 않고, **2026-12-22 `build-ios` 통과로 컴파일이 확인됐다**
+ (`RecordingBanner`·`RunningStrings`의 문구 포맷까지 전부). 공용 타입으로 바꾸는 날에만 위 두 줄
+ (`KotlinInt?` 변환, 그리고 그림자 때문에 로컬 타입을 먼저 지우는 순서)이 다시 쟁점이 된다.
  */
 struct CourseGuidance: Equatable {
     let kind: CourseTurnKind
