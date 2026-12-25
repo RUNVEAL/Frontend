@@ -142,6 +142,8 @@ fun TutorialScreen(
             // TU_03의 강조된 코스는 시안대로 번짐을 깐다 — 추천 코스·코스 상세는 2026-12-02 결정으로
             // 글로우를 걷어냈지만, 같은 레이어를 쓰는 **튜토리얼만 그대로 둔다**.
             recommendedRouteGlow = true,
+            // 튜토리얼 컷은 화살표 없이 찍힌 시안이다 — 추천 결과와 같은 소스를 쓰니 여기서 끈다.
+            recommendedRouteArrows = false,
         )
 
         CompositionLocalProvider(
@@ -151,8 +153,17 @@ fun TutorialScreen(
         ) {
             TutorialStepContent(
                 step = shownStep,
-                // 재생 상태는 지금 단계의 것만 뜻이 있다 — 어두워지는 동안 남아 있는 이전 무대는 멈춘다.
-                playback = if (shownStep == state.step) state.playback else TutorialPlayback.Idle,
+                // 어두워지는 동안 남아 있는 이전 무대는 **끝난 그림 그대로 얼린다.**
+                //
+                // 예전엔 [TutorialPlayback.Idle]을 줬는데, Idle은 "멈춤"이 아니라 **처음으로 되감기**다
+                // ([TutorialPlayback] KDoc — "입장 연출 중인 TU_04는 경로가 아직 하나도 없다"). 그래서
+                // TU_04가 사라지기 직전에 금색 경로가 통째로 사라지고 패널이 0.00km·00:00·0%로
+                // 돌아갔다(실측: 전환 직전 프레임).
+                //
+                // 나가는 무대는 **항상 재생을 끝낸 상태**라 Finished가 맞다 — 재생 중 탭은 무시되고
+                // (Playing), AwaitingTap에서의 탭은 재생을 시작할 뿐 단계를 넘기지 않는다. 재생이
+                // 없는 단계(TU_01·02·03·05·07)는 이 값을 안 본다.
+                playback = if (shownStep == state.step) state.playback else TutorialPlayback.Finished,
                 onTap = onTap,
                 onPlaybackFinished = { viewModel.onIntent(TutorialIntent.PlaybackFinished) },
                 modifier = Modifier.fillMaxSize(),

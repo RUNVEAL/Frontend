@@ -1,5 +1,6 @@
 package com.sloth.runveal.splash
 
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,10 +18,12 @@ import androidx.navigation.navOptions
 import com.sloth.runveal.core.map.DongOverlayHolder
 import com.sloth.runveal.core.map.loadDongOverlayBundle
 import com.sloth.runveal.data.local.RunvealDatabaseProvider
+import com.sloth.runveal.data.local.TrackStoreVersion
 import com.sloth.runveal.navigation.RunVealNavigator
 import com.sloth.runveal.navigation.RunVealRoute
 import com.sloth.runveal.network.meta.MetaApi
 import com.sloth.runveal.network.meta.MetaHolder
+import com.sloth.runveal.splash.SplashMotionSpec
 import com.sloth.runveal.tutorial.TutorialStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,14 +35,18 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * 스플래시를 최소한 이만큼은 보여 준다. **여기서 기다리는 건 이제 이 값 하나뿐이다** — 예전에는
- * `/meta`가 끝나기를 기다렸는데, 서버가 꺼진 게 아니라 **붙었는데 응답이 없으면** 읽기 상한
- * 10초를 꽉 쓴다(실측 10.5초, 응답이 찔끔씩 오면 `requestTimeoutMillis` 30초까지). 그 뒤에
- * 최소 노출 2초가 더 붙어 스플래시만 12.5초였다.
+ * 스플래시 최소 노출은 [SplashMotionSpec.minimumVisibleMs](2200ms)다 — **여기 숫자를 박지 않는다.**
  *
- * 800ms인 건 기다릴 게 없어지니 그냥 두면 로고가 번쩍 스치기 때문이다.
+ * 2200은 임의의 하한이 아니라 **들어오는 모션이 전부 끝나는 시점**이다(번짐 0~1200 → 문구
+ * 1200~1800 → 여백 400). 줄이자는 건 "애니메이션을 중간에 자르자"와 같은 말이라 하지 않는다
+ * (2026-12-17 사용자: "최소 노출은 항상 애니메이션이 1차로 다 보여져야 한다").
+ *
+ * **예전에는 800이었다.** `/meta`를 기다리던 시절을 걷어내고 "로고가 번쩍 스치지 않을 만큼"만
+ * 남긴 값이었는데, 모션이 들어오면서 그 역할을 모션 길이가 대신한다. `/meta`를 안 기다리는 것은
+ * 그대로다 — 붙었는데 응답이 없으면 읽기 상한 10초를 꽉 써서(실측 10.5초) 스플래시가 12.5초가
+ * 됐던 적이 있다.
  */
-private const val SPLASH_MINIMUM_MILLIS = 800L
+private val SPLASH_MINIMUM_MILLIS = SplashMotionSpec.minimumVisibleMs.toLong()
 
 /** 동 오버레이 사전 생성을 기다려 주는 상한. 넘기면 그냥 홈으로 보내고, 다 만들어지는 대로
  * [DongOverlayHolder]를 통해 지도에 얹힌다 — 동이 늦게 뜨는 건 참을 만하지만 스플래시에 오래
@@ -54,6 +61,10 @@ private const val OVERLAY_WARM_UP_TIMEOUT_MILLIS = 8000L
  * 안 오는 경우**에 스플래시가 멈추지 않게 하는 값이다 — 넘기면 그냥 넘어간다.
  */
 private const val MOTION_TIMEOUT_MILLIS = 5000L
+
+/** 페이드아웃 콜백이 영영 안 올 때를 대비한 상한 — [MOTION_TIMEOUT_MILLIS]와 같은 성격의
+ * 안전망이다. 실제 길이는 [SplashMotionSpec.EXIT_DURATION_MS](350ms)다. */
+private const val EXIT_TIMEOUT_MILLIS = 2000L
 private const val TAG = "SplashGraph"
 
 /** 스플래시를 떠나도 끝까지 가야 하는 작업용. 화면 스코프에서 띄우면 넘어가는 순간 취소된다. */
@@ -64,8 +75,16 @@ internal fun NavGraphBuilder.splashGraph(navigator: RunVealNavigator) {
         val context = LocalContext.current
         // 로고 모션 1회가 끝났는지 — 넘어가는 조건의 한 축이다(아래 주석).
         var motionFinished by remember { mutableStateOf(false) }
+        // 홈으로 넘어가기 전 화면 전체를 페이드아웃시킨다. 조건이 다 맞으면 켜고, 페이드가 끝났다는
+        // 신호를 받아 실제로 이동한다 — 이동부터 하면 페이드가 보이지 않는다.
+        var isExiting by remember { mutableStateOf(false) }
+        var exitFinished by remember { mutableStateOf(false) }
 
         LaunchedEffect(Unit) {
+            // **최소 노출은 첫 프레임부터 잰다.** 예전에는 `resolveStartDestination()`(튜토리얼 완료
+            // 여부 DB 읽기)을 await한 **뒤에** delay가 시작돼서, 기산점이 DB 왕복만큼 밀려 있었다 —
+            // 기기·캐시 상태에 따라 달라지는 시간이라 "모션이 다 보이는 시점"과 어긋난다.
+            val startedAtMs = SystemClock.uptimeMillis()
             // 앱 실행 시 1번 — docs/api/API.md §3.1/§9. **쏘고 기다리지 않는다**: 받아서
             // [MetaHolder]에 두기만 하면 되고, 쓰는 쪽(코스 추천·러닝·지도 동기화)은 전부 "아직
             // 안 채워졌으면" 경로를 자기 안에 갖고 있다. 기다리던 시절에는 응답 없는 서버 하나가
@@ -90,7 +109,7 @@ internal fun NavGraphBuilder.splashGraph(navigator: RunVealNavigator) {
             // MetaHolder를 잠깐 기다려 보고 정한다 — /meta와 경주가 되지만 그건 예전부터 그랬다.
             val overlayWarmUp = launch {
                 try {
-                    DongOverlayHolder.publish(loadDongOverlayBundle(context, builtForTrackId = null))
+                    DongOverlayHolder.publish(loadDongOverlayBundle(context, builtForDataVersion = TrackStoreVersion.version.value))
                 } catch (e: Exception) {
                     Log.w(TAG, "동 오버레이 사전 생성 실패 — 홈에서 다시 시도한다", e)
                 }
@@ -100,9 +119,6 @@ internal fun NavGraphBuilder.splashGraph(navigator: RunVealNavigator) {
             // 바로 홈으로 갈 때만 지도 오버레이를 기다린다 — 온보딩·로그인을 거쳐 갈 거면 그 사이에
             // 만들어진다.
             val goingHome = startDestination == RunVealRoute.Home.Main
-
-            // 로고가 번쩍 스치지 않을 만큼만 보여 준다 — 무엇이 끝나기를 기다리는 시간이 아니다.
-            delay(SPLASH_MINIMUM_MILLIS)
 
             if (goingHome) {
                 // 오버레이가 준비될 때까지(상한까지) 기다렸다 홈으로 넘어간다 — 빈 지도로 들어갔다가
@@ -115,10 +131,24 @@ internal fun NavGraphBuilder.splashGraph(navigator: RunVealNavigator) {
 
             // **앱 준비와 모션이 둘 다 끝나야 넘어간다** — 2026-12-03 사용자: "앱 준비가 스플래시
             // 모션보다 빨리 끝나면 모션 끝나면 넘어가게". 같은 날 앞선 지시("준비 끝나면 바로")를
-            // 뒤집은 것이라, "왜 기다리지"로 빼지 말 것. 위 최소 노출(800ms)과는 AND로 묶인다 —
-            // 지금 모션(2.05초)이 더 길어 사실상 덮이지만, 그 상수의 이유는 모션과 별개다.
+            // 뒤집은 것이라, "왜 기다리지"로 빼지 말 것. 2026-12-17 지시가 이를 재확인했다.
+            //
+            // **이 대기를 지우지 마라.** 로띠(2050ms)가 최소 노출(2200ms)보다 짧아 지금은 묻히지만,
+            // 에셋 로드가 느리면 콜백이 2200을 넘어올 수 있고 그때는 로띠가 끝날 때까지 기다리는 게
+            // 지시에 맞다. 에셋이 길어지는 날에도 같다.
             withTimeoutOrNull(MOTION_TIMEOUT_MILLIS) {
                 snapshotFlow { motionFinished }.first { it }
+            }
+
+            // 최소 노출을 **채우고** 나간다. 위 대기들이 이미 2200을 넘겼으면 0이라 그냥 지나간다 —
+            // 준비가 빨랐을 때만 모자란 만큼 기다린다.
+            val remaining = SPLASH_MINIMUM_MILLIS - (SystemClock.uptimeMillis() - startedAtMs)
+            if (remaining > 0) delay(remaining)
+
+            // 페이드아웃이 끝나야 이동한다.
+            isExiting = true
+            withTimeoutOrNull(EXIT_TIMEOUT_MILLIS) {
+                snapshotFlow { exitFinished }.first { it }
             }
 
             navigator.navigate(
@@ -129,7 +159,11 @@ internal fun NavGraphBuilder.splashGraph(navigator: RunVealNavigator) {
             )
         }
 
-        SplashScreen(onMotionFinished = { motionFinished = true })
+        SplashScreen(
+            isExiting = isExiting,
+            onMotionFinished = { motionFinished = true },
+            onExitFinished = { exitFinished = true },
+        )
     }
 }
 

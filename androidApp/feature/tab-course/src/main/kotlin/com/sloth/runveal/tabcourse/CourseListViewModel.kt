@@ -11,6 +11,7 @@ import com.sloth.runveal.map.snapshot.SnapshotVariant
 import com.sloth.runveal.map.snapshot.toSnapshotRequest
 import com.sloth.runveal.tabcourse.contract.CourseListIntent
 import com.sloth.runveal.tabcourse.contract.CourseListState
+import com.sloth.runveal.tabcourse.contract.CourseSortOrder
 import com.sloth.runveal.tabcourse.contract.SavedCourseUiModel
 import com.sloth.runveal.ui.mvi.MviViewModel
 import kotlin.math.roundToInt
@@ -77,6 +78,10 @@ class CourseListViewModel : MviViewModel<CourseListIntent, CourseListState, Noth
                 setState { (this as? CourseListState.Ready)?.copy(pendingRenameCourseId = null) ?: this }
 
             is CourseListIntent.RenameConfirmed -> renameCourse(intent.name)
+
+            // 정렬은 DB를 다시 읽지 않고 상태만 바꾼다 — 목록은 이미 메모리에 있다.
+            is CourseListIntent.SortSelected ->
+                setState { (this as? CourseListState.Ready)?.copy(sortOrder = intent.sortOrder) ?: this }
         }
     }
 
@@ -113,7 +118,10 @@ class CourseListViewModel : MviViewModel<CourseListIntent, CourseListState, Noth
                 row.toUiModel(path = path, visited = roadClassifier.classify(path))
             }
         }
-        setState { CourseListState.Ready(courses = courses) }
+        // 고른 정렬은 다시 읽어도 유지한다 — 이름을 바꾸거나 코스를 지웠다고 순서가 기본값으로
+        // 돌아가면 사용자가 고른 걸 앱이 잊은 것처럼 보인다.
+        val sortOrder = (currentState as? CourseListState.Ready)?.sortOrder ?: CourseSortOrder.Recent
+        setState { CourseListState.Ready(courses = courses, sortOrder = sortOrder) }
     }
 
     /**
@@ -166,8 +174,13 @@ class CourseListViewModel : MviViewModel<CourseListIntent, CourseListState, Noth
             newRoadLabel = "새 길 %.1fkm".format(visited.newRoadMeters / 1000.0)
                 .takeIf { visited.newRoadMeters > 0.0 }
                 ?: "",
+            // 정렬 키는 라벨과 **같은 값**이다(위 주석의 이유 그대로) — DB의 `new_road_m`을 쓰면
+            // 추천 코스에만 값이 있어서, 라벨엔 새 길이 적혀 있는데 순서는 뒤로 가는 코스가 생긴다.
+            newRoadMeters = visited.newRoadMeters,
             notRunLabel = if (last_run_at_epoch_ms == null) "아직 안 달림" else "",
             hasRun = last_run_at_epoch_ms != null,
+            runCount = run_count.toInt(),
+            lastRunAtEpochMs = last_run_at_epoch_ms,
             path = path,
             isLoop = route_type == "LOOP",
             // 코스 썸네일엔 출발·도착 점을 같이 찍는다 — 카드가 그림 한가운데에 점을 얹던 걸 대신한다.
