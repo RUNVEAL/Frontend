@@ -381,9 +381,17 @@ enum RouteArrowLayer {
      피처에 실어 보내므로** 그 평균이 끼어들 자리가 없다. 이 실측을 남겨 두는 이유는 **line 배치로
      되돌리면 35°도 같이 돌아온다**는 기록이기 때문이다.
 
-     ⚠ **미검증**: `NSValue(mlnSymbolPlacement:)`·`NSValue(mlnIconRotationAlignment:)` 이름을
-     **헤더 없이 추론**했다. 이 저장소에 MapLibre 열거형 프로퍼티를 쓴 선례가 아직 없다 —
-     CI(`build-ios`)가 처음 검증한다. 터지면 그 두 줄부터 본다.
+     **MapLibre 호출은 전부 확인됐다 — 2026-12-22 `build-ios` 통과.** `style.setImage(_:forName:)`,
+     `iconImageName`·`iconRotation`·`iconAllowsOverlap`·`iconIgnoresPlacement`,
+     `NSValue(mlnIconRotationAlignment:)`, `MLNSymbolPlacement.point`까지 **다시 의심하지 않아도 된다.**
+
+     ⚠ 다만 **`iconRotationAlignment`가 하는 일**은 컴파일이 증명해 주지 않는다 — 기본값이 `.point`에서
+     `viewport`라는 것은 **런타임 동작**이라 지도를 돌려 봐야 드러난다(위 그 줄의 경고는 유효하다).
+
+     **교훈 하나.** 이 자리에 한때 "미검증 넷"이라고 적어 뒀는데 **둘은 과한 표시였다** —
+     `NSValue(mlnSymbolPlacement:)`와 심볼 레이어의 `predicate`는 애초에 `PlaceLabelLayers.swift`
+     (66·56행)에 **이미 CI를 통과한 선례**가 있었다. 미확인으로 적기 전에 **저장소에서 선례를 먼저
+     찾아라** — 표시가 부풀면 다음 사람이 멀쩡한 코드를 의심하는 데 시간을 쓴다.
      */
 
     /// 진행 방향 화살표 이미지 이름 — **색마다 하나씩** 올린다. 심볼 레이어는 등록된 이미지를
