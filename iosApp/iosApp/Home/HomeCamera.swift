@@ -19,7 +19,7 @@ enum HomeCamera {
     /**
      진입 위치로 카메라를 옮긴다 — 현재 위치, 못 받으면 지도 기본 좌표.
 
-     위치를 **직접 받아서** 옮긴다(`RunvealCurrentLocation.fetch`, 5초 상한). 지도 추적
+     위치를 **직접 받아서** 옮긴다(`RunvealCurrentLocation.fetch`, 기본 상한 5초). 지도 추적
      (`recenterToCurrentLocation`)에 맡기지 않는 이유는 폴백 때문이다 — 추적은 좌표가 끝내 안 오면
      그냥 가만히 있어서, "못 받으면 기본 좌표로"를 지킬 수가 없다.
 

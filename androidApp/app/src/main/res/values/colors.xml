@@ -3,4 +3,13 @@
     <!-- 디자인 토큰 bg/canvas(= palette neutral/900)와 같은 값. 토큰이 바뀌면 같이 고쳐야 한다 —
          이 값은 Compose 밖(창 배경·OS 스플래시)에서 쓰여서 생성된 Kotlin 토큰을 못 읽는다. -->
     <color name="runveal_bg_canvas">#0E0E0E</color>
+
+    <!-- 스플래시 전용 검정. 앱 캔버스(#0E0E0E)보다 두 단계 어둡고, sharedLogic
+         SplashMotionSpec.BACKGROUND_ARGB(0xFF0B0B0B)와 같은 값이다 — 한쪽만 고치면 OS 스플래시와
+         인앱 스플래시의 검정이 갈린다.
+
+         OS 스플래시(런처 → 첫 프레임)와 인앱 스플래시를 같은 검정으로 맞춰 그 경계를 없앤다.
+         스플래시 → 홈은 페이드아웃으로 넘어가서 캔버스와의 2단계 차이는 보이지 않는다.
+         bg/canvas 토큰은 앱 전체에 걸려 있어 건드리지 않는다. -->
+    <color name="runveal_splash_background">#0B0B0B</color>
 </resources>
