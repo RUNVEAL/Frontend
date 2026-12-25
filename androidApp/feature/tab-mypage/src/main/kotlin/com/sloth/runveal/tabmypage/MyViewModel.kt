@@ -10,7 +10,7 @@ import com.sloth.runveal.data.local.TrackLocalStore
 import com.sloth.runveal.dong.DongExploreRate
 import com.sloth.runveal.external.ImportProgress
 import com.sloth.runveal.external.ImportProgressHolder
-import com.sloth.runveal.result.TrackResultHolder
+import com.sloth.runveal.data.local.TrackStoreVersion
 import com.sloth.runveal.tabmypage.contract.MyEffect
 import com.sloth.runveal.tabmypage.contract.MyIntent
 import com.sloth.runveal.tabmypage.contract.MyState
@@ -35,10 +35,12 @@ class MyViewModel : MviViewModel<MyIntent, MyState, MyEffect>(
     init {
         viewModelScope.launch { loadNickname() }
 
-        // 러닝이 끝나 매칭까지 완료되면 TrackResultHolder가 새 값을 내보낸다 — 그때마다 다시 집계해
-        // 탭을 떠났다 돌아오지 않아도 숫자가 맞춰진다(HomeScreen이 "가본 길"을 갱신하는 방식과 같다).
+        // 기록이 바뀌면 다시 집계한다 — 탭을 떠났다 돌아오지 않아도 숫자가 맞춰진다(HomeScreen이
+        // "가본 길"을 갱신하는 방식과 같다). 신호가 [TrackStoreVersion]인 이유는 그 KDoc 참고 —
+        // 예전의 TrackResultHolder는 **이 화면에서 가져온 기록**에는 올라오지 않아서, 바로 이
+        // 화면에서 불러오기를 하고도 누적 거리가 그대로였다.
         viewModelScope.launch {
-            TrackResultHolder.state.collectLatest { loadRunningSummary() }
+            TrackStoreVersion.version.collectLatest { loadRunningSummary() }
         }
 
         // Health Connect에서 기록을 가져오면 "탐험한 동"·"누적 거리"가 늘어난다. 진행 화면은 이

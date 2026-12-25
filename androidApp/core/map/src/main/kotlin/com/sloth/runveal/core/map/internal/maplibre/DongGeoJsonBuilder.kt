@@ -96,6 +96,14 @@ internal object DongGeoJsonBuilder {
             Feature.fromGeometry(Point.fromLngLat(anchor.lon, anchor.lat)).apply {
                 addStringProperty("adm_cd2", admCd2)
                 addStringProperty("name", name)
+                // 이름을 숫자 덩어리 기준으로 쪼개 슬롯에 담는다 — 레이어가 그 사이에만 투명
+                // 스페이서를 끼워 "3동"이 붙는 걸 막는다([DongOverlayLayer.NAME_SPACER_FONT_SCALE]).
+                // 숫자가 없으면(대부분의 동) 슬롯을 **아예 안 쓴다** — 레이어가 `coalesce`로 `name`을
+                // 집어 가므로 전국 3천여 동에 빈 속성을 다섯 개씩 달지 않아도 된다.
+                val parts = splitNameAroundDigits(name)
+                if (parts.size > 1) {
+                    parts.take(NAME_PART_SLOTS).forEachIndexed { i, part -> addStringProperty(namePartKey(i), part) }
+                }
                 addNumberProperty("level", RunvealDong.levelOf(percent))
                 addStringProperty("percentValue", "$percent")
                 // 라벨끼리 겹칠 때 탐험률 높은 쪽을 살리는 데 쓴다([DongOverlayLayer]의 symbolSortKey).
@@ -104,6 +112,46 @@ internal object DongGeoJsonBuilder {
             }
         }
         return FeatureCollection.fromFeatures(features).toJson()
+    }
+
+    /**
+     * 라벨 이름을 담는 슬롯 수 — `namePart0`..`namePart4`.
+     *
+     * [splitNameAroundDigits]가 "글자 덩어리 / 숫자 덩어리"를 번갈아 내므로 실제로는 **1개(숫자 없음)
+     * 아니면 3개**("온양3동" → 온양·3·동)다. 5는 "가1나2다"처럼 숫자 덩어리가 둘인 이름까지 받는
+     * 여유분이다. 남는 슬롯은 빈 문자열이라 아무것도 안 그린다.
+     *
+     * **표현식이 고정 구조라 슬롯 수가 필요하다** — `format`은 레이어를 만들 때 한 번 조립되므로
+     * 피처마다 섹션 수가 달라질 수 없다. 레이어 쪽 상수와 **같은 값**이어야 한다.
+     */
+    internal const val NAME_PART_SLOTS = 5
+
+    internal fun namePartKey(index: Int): String = "namePart$index"
+
+    /**
+     * 이름을 **숫자 덩어리**와 그 밖으로 번갈아 쪼갠다.
+     * ```
+     * "신사동"          -> [신사동]
+     * "온양3동"         -> [온양, 3, 동]
+     * "종로1·2·3·4가동"  -> [종로, 1·2·3·4, 가동]
+     * ```
+     * 숫자 덩어리는 **숫자로 시작해 숫자로 끝난다** — 가운뎃점 같은 구분자는 숫자 사이에 있을 때만
+     * 덩어리에 들어간다. 그래야 "3·"처럼 구분자가 꼬리에 붙지 않는다.
+     *
+     * **덩어리 안쪽(1·2·3·4)은 쪼개지 않는다.** 거기까지 벌리면 숫자열이 흩어져 보인다 —
+     * 자간 때문에 붙어 보이는 자리는 **한글과 숫자가 만나는 경계**다.
+     */
+    internal fun splitNameAroundDigits(name: String): List<String> {
+        val digits = Regex("[0-9](?:[0-9·ㆍ・]*[0-9])?")
+        val out = mutableListOf<String>()
+        var last = 0
+        digits.findAll(name).forEach { m ->
+            if (m.range.first > last) out += name.substring(last, m.range.first)
+            out += m.value
+            last = m.range.last + 1
+        }
+        if (last < name.length) out += name.substring(last)
+        return if (out.isEmpty()) listOf(name) else out
     }
 
     private fun Feature.withLevelProperties(admCd2: String, percents: Map<String, Int>): Feature {
