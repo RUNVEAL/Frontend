@@ -5,9 +5,18 @@ import Foundation
  러닝 실시간 현황(Live Activity)을 켜고 갱신하고 끄는 자리 — **앱 쪽 몫**이다. 그리는 건 위젯
  extension(`iosApp/LiveActivity/`)이고 여기서는 값만 보낸다.
 
- ⚠ **아직 아무도 부르지 않는다.** 1단계는 "타깃이 붙고 컴파일되는지"까지라, 러닝 화면 배선
- (`RecordingViewModel`이 시작·일시정지·종료에서 이걸 부르는 것)은 다음 단계다. 지금 이 파일이 있는
- 이유는 `mode: compile`이 ActivityKit 호출부까지 같이 검증하게 하려는 것이다.
+ 부르는 곳은 **`RecordingViewModel`의 티커 한 자리**다(1초마다 [sync]). 거기서 거리·시간·페이스를
+ 이미 계산하므로 같은 값을 그대로 넘긴다 — 띄울지·보낼지 판단은 전부 이 클래스가 한다.
+ 종료는 두 곳에서 내린다: 종료 인텐트(`stopTracking` 직전)와, 그 경로를 안 거친 경우를 받는
+ 티커의 "기록 중이 아님" 가지.
+
+ **코스 러닝이든 자유 러닝이든 똑같이 뜬다.** `courseRun`은 2차 회전 안내를 가르는 값일 뿐이다
+ ([RunvealActivityAttributes] 주석).
+
+ ⚠ **아직 기기에서 뜨는 걸 본 사람이 없다.** 2026-12-26 기준 `mode: compile`은 통과했지만
+ (타깃 배선·ActivityKit 호출·동기화 그룹 공유가 전부 확인됐다) **`com.sloth.runveal.LiveActivity`용
+ Ad Hoc 프로파일이 아직 없어** `mode: archive`를 못 돌렸고, 그래서 `dev-ios`(테스터 배포)에도
+ 들어가지 않았다. 실제로 뜨는지·멈춤 표시가 맞는지는 그 뒤에 확인한다.
  */
 @MainActor
 final class RunvealLiveActivityController {
@@ -16,7 +25,8 @@ final class RunvealLiveActivityController {
     private var activity: Activity<RunvealActivityAttributes>?
     private var lastPushedAt: Date?
     private var lastDistanceMeters: Double?
-    private var lastPaceSecondsPerKm: Double?
+    /// 마지막으로 보낸 일시정지 여부 — 경계에서만 즉시 보내려고 들고 있는다.
+    private var lastIsPaused = false
 
     private init() {}
 
@@ -34,7 +44,8 @@ final class RunvealLiveActivityController {
      */
     private static let minimumInterval: TimeInterval = 10
     private static let distanceStepMeters: Double = 50
-    private static let paceStepSecondsPerKm: Double = 3
+    /// 거리가 안 변해도 이만큼 지나면 한 번은 보낸다 — 제자리에 서 있을 때 페이스가 멈추지 않게.
+    private static let refreshInterval: TimeInterval = 30
 
     /**
      앱이 죽은 뒤 위젯이 **낡은 값을 영원히 띄우지 않게** 두는 상한.
@@ -55,15 +66,45 @@ final class RunvealLiveActivityController {
 
     // MARK: - 수명
 
-    func start(courseRun: Bool, distanceText: String, paceText: String, elapsed: TimeInterval) {
-        guard isEnabledBySetting, activity == nil else { return }
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+    /**
+     지금 상태를 위젯에 맞춘다 — **러닝 화면 티커가 1초마다 이 하나만 부른다.**
+
+     호출부가 "언제 보낼지"를 몰라도 되게 **판단을 전부 여기 모았다**: 아직 안 떴으면 띄우고,
+     일시정지/재개 경계면 즉시 보내고, 달리는 중이면 임계값을 넘을 때만 보낸다. 호출부에
+     `if`를 뿌리면 그 규칙이 두 군데로 갈라진다.
+
+     **멈춰 있어도 주기적으로 한 번은 보낸다**([refreshInterval]). 제자리에 서 있으면 거리는 그대로인데
+     시간은 흘러 **평균 페이스가 계속 나빠지므로**, 거리만 기준으로 삼으면 위젯의 페이스가 앱과
+     어긋난 채 멈춘다.
+     */
+    func sync(
+        courseRun: Bool,
+        isPaused: Bool,
+        distanceMeters: Double,
+        distanceText: String,
+        paceText: String,
+        elapsed: TimeInterval,
+        elapsedText: String
+    ) {
+        guard activity == nil || isPaused != lastIsPaused || shouldRefresh(distanceMeters: distanceMeters) else { return }
+
         let state = RunvealActivityAttributes.ContentState(
             distanceText: distanceText,
             paceText: paceText,
-            timer: .running(since: Date(timeIntervalSinceNow: -elapsed)),
-            accessory: nil
+            timer: isPaused
+                ? .paused(elapsedText: elapsedText)
+                : .running(since: Date(timeIntervalSinceNow: -elapsed)),
+            accessory: isPaused ? .paused : nil
         )
+        lastIsPaused = isPaused
+        lastDistanceMeters = distanceMeters
+
+        if let activity {
+            push(activity, state)
+            return
+        }
+        guard isEnabledBySetting else { return }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         activity = try? Activity.request(
             attributes: RunvealActivityAttributes(courseRun: courseRun),
             content: ActivityContent(state: state, staleDate: Date(timeIntervalSinceNow: Self.staleAfter))
@@ -71,59 +112,23 @@ final class RunvealLiveActivityController {
         lastPushedAt = Date()
     }
 
-    /// 달리는 중 갱신 — **임계값을 넘을 때만** 실제로 보낸다.
-    func update(distanceMeters: Double, distanceText: String, paceSecondsPerKm: Double, paceText: String, elapsed: TimeInterval) {
-        guard let activity else { return }
-        guard shouldPush(distanceMeters: distanceMeters, paceSecondsPerKm: paceSecondsPerKm) else { return }
-        let state = RunvealActivityAttributes.ContentState(
-            distanceText: distanceText,
-            paceText: paceText,
-            timer: .running(since: Date(timeIntervalSinceNow: -elapsed)),
-            accessory: nil
-        )
-        push(activity, state)
-        lastDistanceMeters = distanceMeters
-        lastPaceSecondsPerKm = paceSecondsPerKm
-    }
-
-    /// 일시정지 — 시간을 **멈춘 문자열**로 바꾼다. `timerInterval`로는 멈출 수 없다.
-    func pause(distanceText: String, paceText: String, elapsedText: String) {
-        guard let activity else { return }
-        push(activity, RunvealActivityAttributes.ContentState(
-            distanceText: distanceText,
-            paceText: paceText,
-            timer: .paused(elapsedText: elapsedText),
-            accessory: .paused
-        ))
-    }
-
-    /// 재개 — 다시 위젯이 세게 한다.
-    func resume(distanceText: String, paceText: String, elapsed: TimeInterval) {
-        guard let activity else { return }
-        push(activity, RunvealActivityAttributes.ContentState(
-            distanceText: distanceText,
-            paceText: paceText,
-            timer: .running(since: Date(timeIntervalSinceNow: -elapsed)),
-            accessory: nil
-        ))
-    }
-
     func end() {
         guard let activity else { return }
         self.activity = nil
         lastPushedAt = nil
         lastDistanceMeters = nil
-        lastPaceSecondsPerKm = nil
+        lastIsPaused = false
         Task { await activity.end(nil, dismissalPolicy: .immediate) }
     }
 
     // MARK: - 내부
 
-    private func shouldPush(distanceMeters: Double, paceSecondsPerKm: Double) -> Bool {
-        if let lastPushedAt, Date().timeIntervalSince(lastPushedAt) < Self.minimumInterval { return false }
-        let movedEnough = abs(distanceMeters - (lastDistanceMeters ?? 0)) >= Self.distanceStepMeters
-        let paceChangedEnough = abs(paceSecondsPerKm - (lastPaceSecondsPerKm ?? 0)) >= Self.paceStepSecondsPerKm
-        return movedEnough || paceChangedEnough
+    private func shouldRefresh(distanceMeters: Double) -> Bool {
+        guard let lastPushedAt else { return true }
+        let waited = Date().timeIntervalSince(lastPushedAt)
+        if waited >= Self.refreshInterval { return true }
+        guard waited >= Self.minimumInterval else { return false }
+        return abs(distanceMeters - (lastDistanceMeters ?? 0)) >= Self.distanceStepMeters
     }
 
     private func push(_ activity: Activity<RunvealActivityAttributes>, _ state: RunvealActivityAttributes.ContentState) {

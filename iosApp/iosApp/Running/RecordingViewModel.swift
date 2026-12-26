@@ -81,6 +81,8 @@ final class RecordingViewModel: MviViewModel<RecordingIntent, RecordingScreenSta
             // 기록이 **저장될 때만** 그 코스를 달린 것으로 적는다 — 100m·1분을 못 채워 버려지는
             // 러닝까지 세면 "달렸다"는 표시가 실제 기록과 어긋난다.
             if saveRecord { markSelectedCourseRun() }
+            // 저장하든 버리든 실시간 현황은 내린다(설계서: 종료/저장 시 꺼짐).
+            RunvealLiveActivityController.shared.end()
             sendEffect(.stopTracking(saveRecord: saveRecord))
         }
     }
@@ -169,13 +171,34 @@ final class RecordingViewModel: MviViewModel<RecordingIntent, RecordingScreenSta
                     GpsSignalHolder.shared.evaluate(nowEpochMs: Self.nowEpochMs)
                     let elapsedMs = RunvealRecorder.shared.elapsedMs(nowEpochMs: Self.nowEpochMs)
                     let distanceMeters = RunvealRecorder.shared.totalDistanceMeters()
+                    let elapsedLabel = RunFormat.elapsed(elapsedMs)
+                    let distanceLabel = RunFormat.kilometers(distanceMeters)
+                    let paceLabel = RunFormat.pace(elapsedMs: elapsedMs, distanceMeters: distanceMeters)
                     self.setState { state in
                         var next = state
-                        next.elapsedLabel = RunFormat.elapsed(elapsedMs)
-                        next.distanceLabel = RunFormat.kilometers(distanceMeters)
-                        next.paceLabel = RunFormat.pace(elapsedMs: elapsedMs, distanceMeters: distanceMeters)
+                        next.elapsedLabel = elapsedLabel
+                        next.distanceLabel = distanceLabel
+                        next.paceLabel = paceLabel
                         return next
                     }
+                    // 잠금화면·다이내믹 아일랜드를 같은 값으로 맞춘다 — **포맷된 문자열을 그대로 넘긴다.**
+                    // 위젯은 별도 타깃이라 `RunFormat`을 쓸 수 없어서, 양쪽에서 포맷하면 앱과 잠금화면의
+                    // 숫자가 달라질 수 있다(`RunvealActivityAttributes` 주석).
+                    //
+                    // 띄울지·보낼지 판단은 전부 컨트롤러가 한다 — 여기서 `if`로 가르지 않는다.
+                    RunvealLiveActivityController.shared.sync(
+                        courseRun: self.state.selectedCoursePath != nil,
+                        isPaused: self.state.phase == .paused,
+                        distanceMeters: distanceMeters,
+                        distanceText: distanceLabel,
+                        paceText: paceLabel,
+                        elapsed: TimeInterval(elapsedMs) / 1000,
+                        elapsedText: elapsedLabel
+                    )
+                } else {
+                    // 기록이 끝났는데 위젯이 남아 있으면 내린다 — 종료 인텐트를 거치지 않는 경로
+                    // (앱 복귀 후 이미 끝나 있던 경우 등)까지 여기서 받는다.
+                    RunvealLiveActivityController.shared.end()
                 }
                 try? await Task.sleep(for: Self.tickerInterval)
             }
