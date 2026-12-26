@@ -80,6 +80,15 @@ class RoadSegmentLocator(
 
     fun samplePoints(segmentId: Long): List<LatLon> = samplePointsByLine(segmentId).flatten()
 
+    /**
+     * [segmentId]의 **원본 좌표** — MultiLineString 조각 구조 그대로다. 샘플([samplePointsByLine])과
+     * 달리 5m로 다시 뜨지 않은 서버 좌표 그대로라, 이걸로 선을 그리면 서버 `matchedPath`와 같은
+     * 해상도가 된다(둘 다 같은 구간을 이어 붙인 것이다 — `docs/2026-12-26/러닝중-도로매칭-로컬화-검토.md` §0).
+     *
+     * 디코딩 캐시를 [locate]와 공유한다 — 러닝 중 같은 구간을 수십 번 다시 풀지 않게.
+     */
+    fun rawLines(segmentId: Long): List<List<LatLon>> = linesFor(segmentId)
+
     private fun linesFor(segmentId: Long): List<List<LatLon>> = decodedLines.getOrPut(segmentId) {
         val row = database.roadSegmentIndexQueries.selectById(segmentId).executeAsOneOrNull()
         if (row == null) emptyList() else RoadSegmentParser.decodeLines(row.coordinates)
