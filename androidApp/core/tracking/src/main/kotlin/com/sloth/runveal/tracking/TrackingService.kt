@@ -31,7 +31,9 @@ import com.sloth.runveal.data.local.TrackLocalStore
 import com.sloth.runveal.data.local.TrackStoreVersion
 import com.sloth.runveal.map.GeoMath
 import com.sloth.runveal.map.LatLon
+import com.sloth.runveal.dong.DongCoverageCalculator
 import com.sloth.runveal.match.ChunkedMatcher
+import com.sloth.runveal.match.LocalRoadSnapper
 import com.sloth.runveal.match.MatchedPathFilter
 import com.sloth.runveal.match.ServerRoadMatcher
 import com.sloth.runveal.network.match.MatchPurpose
@@ -65,7 +67,23 @@ private const val MATCH_STATE_FAILED = "FAILED"
 
 /** 러닝 중 도로 매칭 재요청 간격 — `/meta`의 분당 30회 제한(§5.6)에 여유 있게 걸리고, §3.6.1의
  * "10초 간격으로 줄인 것" 전처리 단위와도 맞춘다. */
-private val LIVE_MATCH_INTERVAL_MS = TimeUnit.SECONDS.toMillis(10)
+/**
+ * 러닝 중 선을 다시 까는 주기 — **GPS 수신 간격과 같은 5초**다.
+ *
+ * 서버 매칭이던 시절엔 10초였다(호출 비용 때문에 띄워 놨다). 지금은 로컬이고 [LocalRoadSnapper]가
+ * **새 점만** 처리하므로 자주 돈다고 일이 늘지 않는다 — 총 작업량은 점 수로 고정이다. 그래서 GPS가
+ * 들어오는 주기에 맞췄다. 더 짧게 잡아 봐야 새 점이 없어 헛돈다.
+ */
+private val LIVE_SNAP_INTERVAL_MS = TimeUnit.SECONDS.toMillis(5)
+
+/**
+ * 도로에 연속 이만큼 못 붙으면 "이 구 인덱스가 없나" 의심하고 적재를 한 번 확인한다.
+ * 구 경계를 넘어 달린 경우를 **수요 기반으로** 잡는다 — 평소엔 좌표→구 판정을 아예 안 돌린다.
+ */
+private const val UNSNAPPED_STREAK_BEFORE_IMPORT = 3
+
+/** 인덱스 적재를 다시 확인하기까지 최소 간격 — 서버에 그 구 파일이 아예 없을 때 매 틱 확인하지 않게. */
+private val INDEX_RECHECK_INTERVAL_MS = TimeUnit.SECONDS.toMillis(30)
 
 /**
  * 위치 수신 Foreground Service — `docs/running/recording-lifecycle.md` §3/§4.1/§5. 화면이 꺼져도
@@ -75,9 +93,12 @@ private val LIVE_MATCH_INTERVAL_MS = TimeUnit.SECONDS.toMillis(10)
  * GPS 요청 간격은 **5초**(문서 원안의 1초에서 조정 — 배터리/데이터량 고려). [TrackFilter]의 정확도/
  * 속도/거리 기준은 별개라 바뀌지 않는다.
  *
- * 녹화 중엔 [LIVE_MATCH_INTERVAL_MS](10초)마다 그때까지의 점을 통째로 `/match`(LIVE)에 다시 보내
- * [LiveMatchHolder]를 갈아 끼운다 — 러닝 종료 후 최종 매칭([matchAndRecord])과 같은 호출을 여러 번
- * 반복하는 것뿐, 별도 "실시간" 전용 엔드포인트는 없다.
+ * 녹화 중엔 [LIVE_SNAP_INTERVAL_MS]마다 **로컬로** 선을 깔아 [LiveMatchHolder]를 갈아 끼운다
+ * ([LocalRoadSnapper]). 러닝 종료 시 최종 매칭([matchAndRecord])만 서버를 탄다.
+ *
+ * **예전엔 10초마다 `/match`(LIVE)에 누적 점 전부를 다시 보냈다.** 30분 러닝에 180회·32,580점이고
+ * 업로드가 길이의 제곱으로 늘었다 — 서버가 같은 구간을 매번 처음부터 다시 매칭했다. 2026-12-26에
+ * 로컬로 옮겨 **러닝 중 동적 매칭이 0회**가 됐다(`docs/2026-12-26/러닝중-도로매칭-로컬화-검토.md`).
  *
  * ## 기록을 잃지 않기 위한 두 가지
  * 포그라운드 서비스도 OEM 절전(삼성 "앱 절전" 등)이 프로세스째 재우면 같이 죽는다. 그래서
@@ -92,6 +113,18 @@ class TrackingService : Service() {
     private var fileStore: FileStore? = null
     private var trackLocalStore: TrackLocalStore? = null
     private var liveMatchJob: Job? = null
+    private var indexImportJob: Job? = null
+
+    /** 이번 러닝에서 적재를 이미 요청한 구 — 같은 구를 두 번 받지 않는다. */
+    private val requestedSigunguCodes = mutableSetOf<String>()
+    private var lastIndexCheckMs = 0L
+
+    /** 인덱스가 도착했으니 처음부터 다시 깔아야 한다 — **스냅 루프가** 처리한다(아래 주석). */
+    @Volatile
+    private var needsResnap = false
+
+    /** 번들 에셋이라 네트워크가 없어도 읽힌다. 252개 폴리곤이라 한 번만 읽어 둔다. */
+    private val sigunguBoundaries by lazy { DongAssetRepository(this).loadSigunguBoundaries() }
     private var wakeLock: PowerManager.WakeLock? = null
 
     /** 종료 처리가 이미 시작됐는지. 알림의 "종료"와 화면의 "종료하기"가 거의 동시에 눌리면
@@ -195,32 +228,72 @@ class TrackingService : Service() {
         )
         acquireWakeLock()
         requestLocationUpdates()
-        startLiveMatchLoop()
+        startLiveSnapLoop()
     }
 
-    /** 녹화 중 주기적으로 지금까지의 필터링된 점을 그대로 `/match`(LIVE)에 보내 도로에 맞춘 선을
-     * [LiveMatchHolder]에 publish한다 — §3.6과 같은 호출이지만 러닝이 끝나기 전에 여러 번 부른다.
-     * 일시정지 중엔 새 점이 없어 다시 보낼 이유가 없어 건너뛴다. 실패해도 큐/재시도 없이 다음 주기에
-     * 다시 시도 — 화면은 마지막 성공 결과를 그대로 보여준다. */
-    private fun startLiveMatchLoop() {
+    /**
+     * 녹화 중 주기적으로 GPS 점을 **로컬 도로 인덱스에 붙여** [LiveMatchHolder]에 publish한다 —
+     * 예전의 `/match`(LIVE) 호출을 대신한다. 일시정지 중엔 새 점이 없어 건너뛴다.
+     *
+     * **스냅퍼를 이 코루틴 안에서만 건드린다.** [ensureRoadIndex]가 띄우는 적재 작업은 끝나도
+     * 스냅퍼를 직접 만지지 않고 [needsResnap] 깃발만 올린다 — 두 코루틴이 같은 상태를 동시에
+     * 고치면 선이 뒤섞인다.
+     *
+     * 네트워크를 안 타므로 **실패할 자리가 없다.** 지하·산길·서버 다운에서도 선이 끊기지 않는다
+     * (예전엔 `/match`가 실패하면 로그만 남기고 선이 그대로 멈췄다).
+     */
+    private fun startLiveSnapLoop() {
         liveMatchJob?.cancel()
+        requestedSigunguCodes.clear()
+        lastIndexCheckMs = 0L
+        needsResnap = false
         liveMatchJob = serviceScope.launch {
+            val snapper = LocalRoadSnapper(LocalRoadSnapper.DatabaseRoads(RunvealDatabaseProvider.database))
             while (true) {
-                delay(LIVE_MATCH_INTERVAL_MS)
+                delay(LIVE_SNAP_INTERVAL_MS)
                 if (TrackRecorder.state.value !is RecordingState.Recording) continue
                 val points = TrackRecorder.currentFilteredPoints().map { LatLon(lat = it.lat, lon = it.lon) }
                 if (points.size < 2) continue
-                try {
-                    val mapVersion = resolveMapVersion()
-                    val matcher = ServerRoadMatcher(mapVersion = mapVersion, purpose = MatchPurpose.LIVE)
-                    val result = ChunkedMatcher.matchInChunks(matcher, points)
-                    // 서버는 도로 데이터가 없는 구간을 도로망을 따라 메워서 돌려준다 — 그대로 그리면
-                    // 가지도 않은 길이 "오늘 달린 길"로 보인다. 실제 GPS와 떨어진 부분은 잘라낸다.
-                    LiveMatchHolder.publish(MatchedPathFilter.keepNearRecordedPoints(result.path, points))
-                } catch (e: Exception) {
-                    android.util.Log.w("ServerMatchDebug", "실시간 매칭 실패 points=${points.size}", e)
+                ensureRoadIndex(points.last(), snapper)
+                val paths = if (needsResnap) {
+                    needsResnap = false
+                    snapper.snapAll(points)
+                } else {
+                    snapper.snap(points)
                 }
+                LiveMatchHolder.publish(paths)
             }
+        }
+    }
+
+    /**
+     * 이 자리의 구 도로 인덱스가 없으면 **러닝 중에** 받아 둔다 — 스냅할 대상이 없으면 폴백이 GPS
+     * 원본선이고, 그게 **건물 위에 선이 그려지는** 바로 그 문제다(2026-12-26 사용자 지적).
+     *
+     * 예전엔 러닝이 **끝난 뒤** `/match` 응답의 `sigunguCodes`로 받았다 — 닭과 달걀이었다. 좌표에서
+     * 구 코드를 로컬로 알 수 있으므로(번들 `korea_sigungu.geojson`, `adm_cd2`가 5자리 구 코드)
+     * 서버 응답을 기다릴 이유가 없다.
+     *
+     * **러닝 시작을 막지 않는다** — 따로 띄워 두고 끝나면 [needsResnap]만 올린다. 그래야 받기 전
+     * 구간이 영영 원본 선으로 남지 않는다(다시 까는 건 점 수백 개라 한 번이면 끝난다).
+     *
+     * **평소엔 좌표→구 판정을 아예 안 돌린다.** 스냅이 잘 되고 있으면 인덱스가 있다는 뜻이다.
+     * 연속 실패할 때만 확인하므로 구 경계를 넘어 달린 경우도 같은 길로 잡힌다.
+     */
+    private fun ensureRoadIndex(point: LatLon, snapper: LocalRoadSnapper) {
+        if (snapper.hasSnapped && snapper.unsnappedStreak < UNSNAPPED_STREAK_BEFORE_IMPORT) return
+        if (indexImportJob?.isActive == true) return
+        val now = System.currentTimeMillis()
+        if (now - lastIndexCheckMs < INDEX_RECHECK_INTERVAL_MS) return
+        lastIndexCheckMs = now
+        val store = trackLocalStore ?: return
+        val sigunguCode = DongCoverageCalculator.findDong(sigunguBoundaries, point) ?: return
+        if (!requestedSigunguCodes.add(sigunguCode)) return
+        indexImportJob = serviceScope.launch {
+            val imported = RoadSegmentIndexImporter(this@TrackingService, store.database)
+                .importIfNeeded(listOf(sigunguCode))
+            // 실패하면(오프라인이고 캐시도 없음) 다음 확인 때 다시 시도한다 — 그동안은 원본 선이다.
+            if (imported) needsResnap = true else requestedSigunguCodes.remove(sigunguCode)
         }
     }
 
