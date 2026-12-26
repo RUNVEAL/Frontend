@@ -2,6 +2,7 @@ package com.sloth.runveal.match
 
 import com.sloth.runveal.data.local.RoadSegmentLocator
 import com.sloth.runveal.db.RunvealDatabase
+import com.sloth.runveal.dong.SegmentCoverageMatcher
 import com.sloth.runveal.map.GeoMath
 import com.sloth.runveal.map.LatLon
 import kotlin.math.ceil
@@ -62,6 +63,12 @@ class LocalRoadSnapper(private val roads: Roads) {
 
         /** [point] 바로 근처에 바운딩 박스가 걸치는 구간 ID — 이웃 후보를 추리는 용도다. */
         fun segmentIdsNear(point: LatLon): List<Long>
+
+        /**
+         * [point]를 **지정한 구간 위에** 붙인다. 그 구간에서 멀면(스냅 거리 밖) null.
+         * [locate]와 달리 "가장 가까운 구간"을 새로 고르지 않는다 — sticky 판정용이다.
+         */
+        fun snapOnto(segmentId: Long, point: LatLon): Hit?
     }
 
     data class Hit(val segmentId: Long, val snapped: LatLon)
@@ -123,7 +130,18 @@ class LocalRoadSnapper(private val roads: Roads) {
         (finished + listOf(current.toList())).filter { it.size >= 2 }
 
     private fun append(raw: LatLon) {
-        val hit = roads.locate(raw)
+        // **직전 구간에 붙어 있기(sticky).** 새 점이 직전 구간에서도 스냅 거리 안이면 구간을 바꾸지
+        // 않는다 — 교차로에서 "가장 가까운 구간 하나"만 보면 직각 도로가 더 가까울 수 있고, 그러면
+        // 달린 적 없는 골목이 선으로 남는다(2026-12-26 실기에서 25m짜리 유령 골목을 봤다).
+        //
+        // 진짜 회전은 막지 않는다 — 꺾고 나서 한두 점은 아직 옛 구간 15m 안이라 붙잡히지만, 멀어지면
+        // 놓고 그 공백은 [walk]가 메운다. 지연이 한 점이고 없애는 건 유령 골목이다.
+        //
+        // ⚠ **대신 나란한 도로에서는 첫 스냅이 러닝 전체를 결정한다.** 대로와 이면도로가 10m 간격이면
+        // 둘 다 계속 스냅 거리 안이라 놓을 일이 없어, 틀린 쪽을 잡으면 끝까지 거기 박힌다.
+        // **지그재그보다 일관된 오류가 낫다고 보고 고른 트레이드오프지 공짜가 아니다** — sticky가
+        // 없으면 두 도로를 왔다 갔다 해서 더 눈에 띈다. 적립은 이 선을 안 쓰므로 영향이 없다.
+        val hit = lastHit?.let { roads.snapOnto(it.segmentId, raw) } ?: roads.locate(raw)
         if (hit == null) {
             onUnsnapped(raw)
             return
@@ -264,11 +282,21 @@ class LocalRoadSnapper(private val roads: Roads) {
     class DatabaseRoads(
         private val database: RunvealDatabase,
         private val locator: RoadSegmentLocator = RoadSegmentLocator(database),
+        private val matchDistanceM: Double = RoadSegmentLocator.DEFAULT_MATCH_DISTANCE_M,
     ) : Roads {
         override fun locate(point: LatLon): Hit? {
             val hit = locator.locate(point) ?: return null
             val snapped = locator.samplePoints(hit.segmentId).getOrNull(hit.sampleIndex) ?: return null
             return Hit(hit.segmentId, snapped)
+        }
+
+        override fun snapOnto(segmentId: Long, point: LatLon): Hit? {
+            val lines = locator.rawLines(segmentId)
+            if (lines.isEmpty()) return null
+            if (SegmentCoverageMatcher.distanceToPathsMeters(point, lines) > matchDistanceM) return null
+            val samples = locator.samplePoints(segmentId)
+            val snapped = samples.minByOrNull { GeoMath.distanceMeters(point, it) } ?: return null
+            return Hit(segmentId, snapped)
         }
 
         override fun lines(segmentId: Long): List<List<LatLon>> = locator.rawLines(segmentId)

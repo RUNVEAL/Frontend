@@ -62,6 +62,14 @@ class LocalRoadSnapperTest {
 
         override fun lines(segmentId: Long): List<List<LatLon>> = segments[segmentId].orEmpty()
 
+        override fun snapOnto(segmentId: Long, point: LatLon): LocalRoadSnapper.Hit? {
+            val snapped = segments[segmentId].orEmpty()
+                .map { nearestOnLine(point, it) }
+                .minByOrNull { GeoMath.distanceMeters(point, it) } ?: return null
+            if (GeoMath.distanceMeters(point, snapped) > matchDistanceM) return null
+            return LocalRoadSnapper.Hit(segmentId, snapped)
+        }
+
         // 가짜라 전부 돌려준다 — 좌표 완전 일치 판정은 스냅퍼가 한다.
         override fun segmentIdsNear(point: LatLon): List<Long> = segments.keys.toList()
 
@@ -186,6 +194,35 @@ class LocalRoadSnapperTest {
         }
         val atOnce = snapper(chain(count = 4)).snap(points)
         assertEquals(atOnce, incremental, "증분 결과가 한 번에 깐 것과 다르다")
+    }
+
+    @Test
+    fun `교차로에서 직각 도로가 더 가까워도 달리던 길에 남는다`() {
+        // sticky가 없으면 여기서 **달린 적 없는 골목**이 선에 남는다(2026-12-26 실기에서 본 25m 갈고리).
+        val crossing = chain(count = 2) + mapOf(
+            9L to listOf(listOf(at(30.0, 0.0), at(30.0, 60.0))), // 30m 지점에서 북쪽으로 갈라지는 길
+        )
+        // 두 번째 점은 북쪽 길에서 1m, 달리던 동서 길에서 8m — 가까운 쪽만 보면 북쪽 길로 꺾인다.
+        val paths = snapper(crossing).snap(listOf(at(10.0, 0.0), at(31.0, 8.0), at(50.0, 0.0)))
+        val line = paths.single()
+        line.forEach {
+            val northMeters = GeoMath.distanceMeters(LatLon(lat0, it.lon), it)
+            assertTrue(northMeters < 1.0, "북쪽 골목으로 꺾였다: ${northMeters}m")
+        }
+    }
+
+    @Test
+    fun `정말로 꺾으면 sticky가 놓아 준다`() {
+        // 북쪽 길로 실제로 올라간다 — 멀어지면 옛 구간 15m 밖이라 sticky가 붙잡지 못한다.
+        val crossing = chain(count = 2) + mapOf(
+            9L to listOf(listOf(at(30.0, 0.0), at(30.0, 60.0))),
+        )
+        val paths = snapper(crossing).snap(
+            listOf(at(10.0, 0.0), at(30.0, 20.0), at(30.0, 40.0), at(30.0, 55.0)),
+        )
+        val line = paths.single()
+        val lastNorth = GeoMath.distanceMeters(LatLon(lat0, line.last().lon), line.last())
+        assertTrue(lastNorth > 40.0, "북쪽 길로 안 올라갔다: ${lastNorth}m")
     }
 
     @Test
