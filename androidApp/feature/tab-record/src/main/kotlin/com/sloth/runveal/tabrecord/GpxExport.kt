@@ -43,6 +43,13 @@ internal object GpxExport {
     /**
      * debug 빌드인가 — 보정 전 GPX를 같이 보낼지 가른다. `BuildConfig.DEBUG`를 안 쓰는 건 이 모듈이
      * 라이브러리라 BuildConfig를 만들지 않기 때문이다(켜자고 모듈 설정을 늘리는 것보다 이 한 줄이 싸다).
+     *
+     * ## ⚠ 테스터가 Firebase로 받는 빌드는 **Release다**
+     * `.github/workflows/build-debug.yml`은 이름과 달리 `assembleRelease`를 돌려 `app-release.apk`를
+     * 배포한다. 즉 이 경로는 **우리가 직접 뽑아 건넨 debug APK에서만** 열린다 — QA가 평소 받는
+     * 빌드에서 이상을 발견하면 그때도 raw를 못 꺼낸다(이 기능을 만든 동기가 바로 그 상황이었다).
+     * 그 경우 debug 빌드를 다시 건네야 한다. 플래그를 `BuildConfig.DEBUG`로 바꿔도 같다 — 가르는
+     * 기준이 아니라 **배포하는 빌드 타입**이 문제다.
      */
     fun isDebugBuild(context: Context): Boolean =
         (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
