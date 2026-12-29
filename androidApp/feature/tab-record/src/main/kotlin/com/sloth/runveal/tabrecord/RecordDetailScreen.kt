@@ -70,8 +70,6 @@ import com.sloth.runveal.tabrecord.contract.RecordDetailIntent
 import com.sloth.runveal.tabrecord.contract.RecordDetailSplit
 import com.sloth.runveal.tabrecord.contract.RecordDetailState
 import com.sloth.runveal.ui.mvi.CollectEffect
-import com.sloth.runveal.ui.toast.NotReadyToastHost
-import com.sloth.runveal.ui.toast.rememberNotReadyToastState
 import kotlinx.coroutines.delay
 
 /** 시안의 지도 영역 높이. */
@@ -148,7 +146,6 @@ fun RecordDetailScreen(
     }
 
     val readyState = state as? RecordDetailState.Ready
-    val notReadyToast = rememberNotReadyToastState()
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -211,8 +208,6 @@ fun RecordDetailScreen(
                 }
             }
         }
-
-        NotReadyToastHost(notReadyToast)
 
         if (isExportFailedToastVisible) {
             RunvealToast(
