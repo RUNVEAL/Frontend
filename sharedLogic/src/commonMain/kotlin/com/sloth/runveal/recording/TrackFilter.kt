@@ -25,7 +25,10 @@ object TrackFilter {
     /** `null`이면 통과(filtered에 추가), 아니면 버려진 이유. */
     fun evaluate(point: TrackPoint, lastKept: TrackPoint?): DropReason? {
         if (point.accuracyMeters > MAX_ACCURACY_METERS) return DropReason.ACCURACY
-        if (point.speedMps > MAX_SPEED_MPS) return DropReason.SPEED
+        // 속도를 모르는 점은 **속도로 버리지 않는다** — 모른다는 건 빠르다는 뜻이 아니다.
+        // 정확도 쪽이 앞에서 이미 걸러 주므로(모름은 임계 초과로 들어온다) 여기서 또 버릴 이유가 없다.
+        val speed = point.speedMps
+        if (speed != null && speed > MAX_SPEED_MPS) return DropReason.SPEED
         if (lastKept != null) {
             val distance = GeoMath.distanceMeters(LatLon(lastKept.lat, lastKept.lon), LatLon(point.lat, point.lon))
             if (distance < MIN_DISTANCE_METERS) return DropReason.DISTANCE

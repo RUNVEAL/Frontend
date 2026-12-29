@@ -27,6 +27,9 @@ final class RunvealRunTracker: NSObject, ObservableObject, CLLocationManagerDele
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyBest
         manager.activityType = .fitness
+        // ⚠ **켜지 마라 — 자동 일시정지 판정이 이 설정에 의존한다.** 켜면 OS가 "멈춘 것 같다"고
+        // 판단해 수신을 먼저 끊어 버려서, 우리 판정기가 볼 점이 없어진다(멈춤도 재개도 못 잡는다).
+        // 배터리를 아끼려고 켜고 싶어지는 자리인데, 그 순간 기능이 **조용히** 망가진다.
         manager.pausesLocationUpdatesAutomatically = false
     }
 
@@ -38,6 +41,23 @@ final class RunvealRunTracker: NSObject, ObservableObject, CLLocationManagerDele
         startLocationUpdates()
     }
 
+    /**
+     기록을 멈추고 **위치 수신을 끊는다.**
+
+     ⚠ **자동 일시정지는 이 경로를 타지 않는다 — 수신 유지를 위한 인자를 다시 만들지 마라.**
+     공용 `AutoPauseController.applyPause`가 `TrackRecorder.pause`를 **직접** 부르고, iOS가 할 일은
+     "수신을 끄지 않는 것"뿐이라 **능동적으로 부를 게 없다**(아무것도 안 하면 계속 들어온다).
+     그래서 여기서 수신을 끊는 건 **수동** 일시정지뿐이다.
+
+     수동 일시정지에서 수신을 켜 둘 이유도 없다. `AutoPauseController.onRawPoint`가 수동으로 멈춘
+     러닝은 점이 들어와도 쳐다보지 않게 돼 있어서(`!isAutoPaused && state !is Recording → return`)
+     **켜 둬 봐야 재개가 안 걸리고 배터리만 쓴다.** 바꾸려면 `commonMain`을 고쳐야 하고 그러면
+     Android 동작도 같이 바뀐다 — 한쪽 플랫폼이 정할 자리가 아니다.
+
+     (한때 `keepingLocationUpdates:` 인자가 있었다. 자동이 그걸 쓸 거라 보고 넣었는데 **호출부가
+     영영 생기지 않는다**는 게 배선에서 확정돼 지웠다 — 설명 없는 분기로 남으면 누가 `true`로 불러
+     수동 일시정지가 조용히 수신을 유지하게 된다.)
+     */
     func pause() {
         manager.stopUpdatingLocation()
         session?.pause(nowEpochMs: Self.nowEpochMs)
@@ -105,11 +125,15 @@ final class RunvealRunTracker: NSObject, ObservableObject, CLLocationManagerDele
             guard time - lastAcceptedAt >= Self.minUpdateInterval else { continue }
             lastAcceptedAt = time
 
+            // ⚠ 음수를 `max(_, 0)`으로 접지 마라 — CoreLocation은 **못 재는 값을 음수로** 주고,
+            // 0으로 접으면 `horizontalAccuracy`는 "오차 0m—완벽한 좌표"가, `speed`는 "정지해 있다"가
+            // 된다. 둘 다 필터와 자동 일시정지 판정을 정반대로 속인다. 음수는 그대로 넘기고,
+            // "모른다"를 어떤 값으로 적을지는 `IosTrackPointIntake`가 한군데서 정한다.
             session.addLocation(
                 lat: location.coordinate.latitude,
                 lon: location.coordinate.longitude,
-                accuracyMeters: Float(max(location.horizontalAccuracy, 0)),
-                speedMps: Float(max(location.speed, 0)),
+                accuracyMeters: Float(location.horizontalAccuracy),
+                speedMps: Float(location.speed),
                 timeEpochMs: Int64(time * 1000)
             )
         }

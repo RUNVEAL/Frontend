@@ -14,6 +14,8 @@ import com.sloth.runveal.network.meta.MetaApi
 import com.sloth.runveal.network.meta.MetaHolder
 import com.sloth.runveal.recording.TrackPoint
 import com.sloth.runveal.recording.TrackRecorder
+import com.sloth.runveal.recording.RecordingJournal
+import com.sloth.runveal.recording.autopause.AutoPauseController
 import com.sloth.runveal.result.DongRateChange
 import com.sloth.runveal.result.DongRateChanges
 import com.sloth.runveal.result.LiveMatchHolder
@@ -75,16 +77,32 @@ class IosRunSession(
         // 같은 이유 — 새 러닝은 "새로 탐험한 길 0.00km"부터 시작해야 한다.
         LiveNewRoadHolder.clear()
 
+        // **첫 점보다 앞에서** 설정을 꽂고 읽는다 — 점이 들어온 뒤면 그 점이 기본값으로 판정된다
+        // (Android도 `requestLocationUpdates()` 앞에서 꽂는다).
+        AutoPauseController.settings = IosAutoPauseSettings
+        IosAutoPauseSettings.refresh()
+        AutoPauseController.start(startedAtEpochMs = nowEpochMs)
+        IosTrackPointIntake.reset()
+
         TrackRecorder.start(id = NSUUID().UUIDString, startedAtEpochMs = nowEpochMs)
         startLiveMatchLoop()
     }
 
     /** 위치 수신을 멈추는 건 Swift 쪽 — 여기서는 기록 상태만 바꾼다. */
+    /**
+     * **수동** 일시정지다. 판정기에도 알려야 한다 — [AutoPauseController.onRawPoint]가 "수동으로 멈춘
+     * 러닝은 쳐다보지 않는다"로 동작하려면 그 상태를 누군가 세워 줘야 한다.
+     *
+     * 자동 일시정지는 **이 함수를 거치지 않는다.** Controller가 `applyPause`에서 `TrackRecorder.pause`를
+     * 직접 부르므로 여기서 또 부르면 두 번 멈추는 셈이 된다.
+     */
     fun pause(nowEpochMs: Long) {
+        AutoPauseController.onManualPause()
         TrackRecorder.pause(nowEpochMs)
     }
 
     fun resume(nowEpochMs: Long) {
+        AutoPauseController.onManualResume()
         TrackRecorder.resume(nowEpochMs)
     }
 
@@ -94,6 +112,17 @@ class IosRunSession(
      * 결과 화면으로 넘어가지 않으니 기다리는 쪽이 없다.
      */
     fun stop(nowEpochMs: Long, saveRecord: Boolean) {
+        // 다음 러닝이 지난 윈도우를 물려받지 않게 비운다.
+        AutoPauseController.clear()
+        IosTrackPointIntake.logSummary()
+        // iOS는 점을 저널에 안 적는다(복구가 Android 전용이다). 그런데 자동 일시정지는 commonMain에서
+        // `P,`/`R,`를 적으므로, 안 지우면 **`S`도 `L`도 없는 반쪽 저널**이 러닝마다 자라고 아무도 안 읽는다.
+        // iOS `FileStore.append`가 파일을 통째로 다시 쓰는 구현이라 쌓일수록 비싸지기도 한다.
+        //
+        // ⚠ **나중에 iOS에 복구를 붙이면 이 줄의 위치를 다시 봐라** — 저장이 끝난 뒤여야 한다
+        //   (먼저 지우면 저장 중에 죽었을 때 복구할 게 없어진다. `RecordingJournal.clear` KDoc).
+        RecordingJournal.clear()
+
         liveMatchJob?.cancel()
         liveMatchJob = null
         LiveMatchHolder.clear()
@@ -114,14 +143,12 @@ class IosRunSession(
         speedMps: Float,
         timeEpochMs: Long,
     ) {
-        TrackRecorder.addRawPoint(
-            TrackPoint(
-                lat = lat,
-                lon = lon,
-                accuracyMeters = accuracyMeters,
-                speedMps = speedMps,
-                timeEpochMs = timeEpochMs,
-            ),
+        IosTrackPointIntake.intake(
+            lat = lat,
+            lon = lon,
+            rawAccuracyMeters = accuracyMeters,
+            rawSpeedMps = speedMps,
+            timeEpochMs = timeEpochMs,
         )
     }
 
@@ -322,7 +349,10 @@ class IosRunSession(
             val date = NSDate.dateWithTimeIntervalSince1970(point.timeEpochMs / 1000.0)
             append("      <trkpt lat=\"${point.lat}\" lon=\"${point.lon}\">")
             append("<time>${formatter.stringFromDate(date)}</time>")
-            append("<speed>${point.speedMps}</speed>")
+            // 속도를 모르면 **태그를 안 쓴다** — `HealthConnectImporter.buildGpx`가 외부
+            // 기록에 쓰는 방식과 같다(같은 파서를 탄다). `<speed>`는 GPX 1.1 표준에 없는 1.0
+            // 유물이라 생략이 규격상으로도 맞고, 우리는 이 태그를 되읽지 않는다.
+            point.speedMps?.let { append("<speed>$it</speed>") }
             append("</trkpt>\n")
         }
         append("    </trkseg>\n  </trk>\n</gpx>\n")
