@@ -82,17 +82,29 @@ final class RecordDetailViewModel: MviViewModel<RecordDetailIntent, RecordDetail
     /// 그런 경우인데, 아무 일도 안 일어나면 메뉴가 고장 난 것처럼 보인다.
     private func exportGpx() async {
         guard let trackId else { return }
+        // 디버그 빌드에서만 원본 좌표(raw)를 같이 내보낸다 — 설정 토글을 만들지 않기로 했다.
+        // 빌드 종류를 아는 건 Swift뿐이라(Kotlin 쪽엔 그 깃발이 없다) 판단이 여기 있다.
+        #if DEBUG
+        let includeRaw = true
+        #else
+        let includeRaw = false
+        #endif
         do {
-            let files = try await IosRecordDetail.shared.gpxFiles(trackId: trackId)
+            let files = try await IosRecordDetail.shared.gpxFiles(trackId: trackId, includeRaw: includeRaw)
+            guard !files.isEmpty else {
+                sendEffect(.showToast(message: TabRecordStrings.exportGpxEmpty))
+                return
+            }
+            // 파일은 있는데 복사가 실패한 경우다 — "없다"와 섞지 않는다.
             let urls = RecordGpxExport.makeFileURLs(files)
             guard !urls.isEmpty else {
-                sendEffect(.showToast(message: TabRecordStrings.exportGpxEmpty))
+                sendEffect(.showToast(message: TabRecordStrings.exportGpxFailed))
                 return
             }
             sendEffect(.shareGpx(urls: urls))
         } catch {
             print("[RecordDetail] GPX 내보내기 실패: \(error)")
-            sendEffect(.showToast(message: TabRecordStrings.exportGpxEmpty))
+            sendEffect(.showToast(message: TabRecordStrings.exportGpxFailed))
         }
     }
 

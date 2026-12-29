@@ -32,6 +32,18 @@ struct RecordDetailScreen: View {
     var body: some View {
         ZStack {
             RunvealTheme.colors.bg.canvas.ignoresSafeArea()
+                // 공유 시트를 **여기**에 단다 — 이름 수정 시트가 이미 화면 루트에 붙어 있어서다.
+                // `.sheet` 둘을 같은 체인에 쌓으면 한쪽이 안 뜨는 일이 있다. 배경 레이어는 화면이
+                // 떠 있는 내내 살아 있어서(메뉴 오버레이와 달리 사라지지 않는다) 시트를 매달기 좋다.
+                //
+                // 띄우는 자리만 화면이 맡는다 — 파일을 만드는 건 ViewModel 쪽이다. 닫히면 URL을
+                // 비워 둔다(같은 기록을 다시 내보내면 새로 만든다).
+                .sheet(isPresented: Binding(
+                    get: { !shareURLs.isEmpty },
+                    set: { if !$0 { shareURLs = [] } }
+                )) {
+                    ShareSheet(items: shareURLs)
+                }
 
             // 맨 뒤에 깔리는 배경 글로우 — 안전 영역을 무시해 상태 바 밑까지 그대로 번진다.
             //
@@ -114,14 +126,6 @@ struct RecordDetailScreen: View {
             guard toastMessage != nil else { return }
             try? await Task.sleep(for: .seconds(3))
             toastMessage = nil
-        }
-        // 공유 시트는 띄우는 자리만 화면이 맡는다 — 파일을 만드는 건 ViewModel 쪽이다.
-        // 닫히면 URL을 비워 둔다(같은 기록을 다시 내보낼 때 새로 만든다).
-        .sheet(isPresented: Binding(
-            get: { !shareURLs.isEmpty },
-            set: { if !$0 { shareURLs = [] } }
-        )) {
-            ShareSheet(items: shareURLs)
         }
         .sheet(isPresented: Binding(
             get: { viewModel.state.ready?.isRenameSheetVisible == true },

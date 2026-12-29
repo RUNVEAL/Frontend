@@ -151,22 +151,31 @@ object IosRecordDetail {
      * 다시 만들지 않는다. 읽어서 사람이 읽는 이름을 붙이는 게 전부다(`id`가 UUID라 그대로 내보내면
      * 받는 쪽에 암호 같은 이름이 보인다).
      *
-     * **목록으로 돌려주는 이유**: 디버그 빌드에서는 raw GPX도 같이 내보낸다. 2026-12-29 로컬 매칭이
-     * 끊긴 걸 쫓을 때 팀원 기기에서 raw를 꺼낼 길이 없어 원인을 확정하지 못했다 — 그 통로를 여는 게
-     * 이 기능의 목적 절반이다. 릴리스에서는 filtered 하나만 나간다.
+     * [includeRaw]면 원본 좌표 GPX도 한 벌 더 넣는다 — **디버그 빌드에서만 켠다**(그 판단은 Swift
+     * `#if DEBUG`가 한다. 여기서 빌드 종류를 보지 않는 건, Kotlin 쪽엔 그걸 가를 깃발이 없고
+     * 설정 토글도 만들지 않기로 했기 때문이다). 2026-12-29 로컬 매칭이 끊긴 걸 쫓을 때 팀원 기기에서
+     * raw를 꺼낼 길이 없어 원인을 확정하지 못했다 — 필터된 GPX만으로는 "필터가 버린 건지 매칭이
+     * 끊은 건지"를 가를 수 없다. 그 통로를 여는 게 이 기능의 목적 절반이다.
      *
-     * ⚠ **raw는 아직 안 붙었다 — `TrackLocalStore`에 raw 접근자가 없다**(`gpx_raw_path` 컬럼은
-     * 저장소 전체에서 쓰기만 하고 아무도 안 읽는다). Android가 `rawGpx(trackId)`를 commonMain에
-     * 먼저 넣기로 했고(양쪽이 각자 만들면 `dev`에서 갈린다), 그 커밋이 들어오면 여기에 붙일 것은
-     * `includeRaw`를 받아 `store.rawGpx(trackId)`를 같은 모양으로 한 벌 더 넣는 것뿐이다.
-     * Swift 쪽은 `#if DEBUG`로 그 인자만 넘긴다.
+     * 파일 이름은 **Android와 한 글자까지 같아야 한다** — 받는 사람이 두 앱에서 다른 걸 보면 안 된다.
+     * 같은 분에 시작한 러닝 둘은 이름이 겹치지만(`HHmm`까지만 쓴다) 실제로 생기지 않고, 한 번에 두
+     * 벌을 내보내는 디버그 빌드에서도 `_raw`가 붙어 서로 섞이지 않는다.
      */
     @Throws(Exception::class)
-    suspend fun gpxFiles(trackId: String): List<RecordGpxFile> = withContext(Dispatchers.IO) {
+    suspend fun gpxFiles(trackId: String, includeRaw: Boolean): List<RecordGpxFile> = withContext(Dispatchers.IO) {
         val track = store.trackSummary(trackId) ?: return@withContext emptyList()
         val filtered = store.filteredGpx(trackId) ?: return@withContext emptyList()
         val stamp = IosDateFormat.fileStamp(track.startedAtEpochMs)
-        listOf(RecordGpxFile(fileName = "runveal_$stamp.gpx", gpx = filtered))
+
+        val files = mutableListOf(RecordGpxFile(fileName = "runveal_$stamp.gpx", gpx = filtered))
+        // raw는 없어도 내보내기를 멈추지 않는다 — filtered만 나간다. 원본은 디버깅용 덤이라
+        // 그것 때문에 사용자가 쓰는 기능이 막히면 거꾸로다.
+        if (includeRaw) {
+            store.rawGpx(trackId)?.let { raw ->
+                files += RecordGpxFile(fileName = "runveal_${stamp}_raw.gpx", gpx = raw)
+            }
+        }
+        files
     }
 
     /**

@@ -51,7 +51,9 @@ enum TabRecordStrings {
 
     /// 내보낼 GPX 파일이 없을 때. 사용자가 할 수 있는 게 없어서 방법을 적지 않았다 — 러닝은
     /// 저장될 때 GPX를 같이 쓰므로, 없다는 건 그 파일이 나중에 사라졌다는 뜻이다.
-    static let exportGpxEmpty = "내보낼 기록 파일이 없습니다"
+    static let exportGpxEmpty = "내보낼 기록 파일이 없어요"
+    /// 파일은 있는데 읽거나 복사하다 실패했을 때 — "없다"와 섞지 않는다. 다시 누르면 될 수도 있다.
+    static let exportGpxFailed = "기록을 내보내지 못했어요. 잠시 후 다시 시도해 주세요"
 }
 
 /// "기록" 탭 — Android `RecordScreen` + `RecordViewModel`에 해당한다.
