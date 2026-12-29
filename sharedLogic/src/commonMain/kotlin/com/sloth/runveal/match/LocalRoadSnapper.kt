@@ -149,7 +149,7 @@ class LocalRoadSnapper(private val roads: Roads) {
         unsnappedStreak = 0
         hasSnapped = true
         // 도로 밖을 달리다 돌아왔다 — 원본 조각을 닫고 스냅 조각을 새로 연다.
-        if (pendingRaw.size >= UNSNAPPED_RUN_THRESHOLD) closeCurrent()
+        if (pendingRaw.size >= UNSNAPPED_RUN_THRESHOLD) closeCurrent(carryBoundary = true)
         pendingRaw.clear()
 
         val previous = lastHit
@@ -196,7 +196,7 @@ class LocalRoadSnapper(private val roads: Roads) {
             // 임계를 넘는 순간 "도로 밖"으로 확정하고, 그때까지 스냅해 둔 선을 끊는다 — 스냅된 선과
             // 원본 선을 한 조각에 섞으면 그 이음매가 도로를 가로지른다.
             pendingRaw.size == UNSNAPPED_RUN_THRESHOLD -> {
-                closeCurrent()
+                closeCurrent(carryBoundary = true)
                 current.addAll(pendingRaw)
                 lastHit = null
             }
@@ -205,9 +205,28 @@ class LocalRoadSnapper(private val roads: Roads) {
         }
     }
 
-    private fun closeCurrent() {
+    /**
+     * 지금 조각을 닫는다. [carryBoundary]면 **마지막 점을 다음 조각의 첫 점으로 넘긴다.**
+     *
+     * ## 왜 넘기나 — 안 넘기면 전환마다 한 샘플이 빈다
+     * 스냅 조각은 점 N에서 끝나고 원본 조각은 점 N+1부터 시작한다. 그 사이가 **그려지지 않는다.**
+     * 러닝 줌에서 한 샘플은 조깅 14m(화면 55px) · 걷기 5m(20px)이고, 선 폭이 16px이라 **선 굵기만
+     * 한 구멍**으로 보인다. 도로 밖 구간 하나마다 들어갈 때·나올 때 **둘씩** 생긴다.
+     *
+     * 점 하나짜리 조각이 [paths]의 `size >= 2`에 걸려 **통째로 사라지던 것**도 같이 풀린다 —
+     * 그 점이 다음 조각의 첫 점으로 살아남는다.
+     *
+     * **새 규칙이 아니다.** `LiveRoadClassifier`가 흰색/금색을 가를 때 같은 문제를 같은 방법으로
+     * 풀어 뒀다("색이 바뀌는 지점을 양쪽 구간이 공유해야 선이 안 끊겨 보인다").
+     *
+     * ⚠ **못 닿아서 끊는 자리에서는 넘기지 않는다.** 거기는 "어떻게 지나갔는지 모른다"라서 비워
+     * 두는 것이고, 이어 붙이면 블록을 가로지르는 직선이 된다 — 없애려던 그 선이다.
+     */
+    private fun closeCurrent(carryBoundary: Boolean = false) {
+        val boundary = current.lastOrNull()
         if (current.size >= 2) finished += current.toList()
         current = mutableListOf()
+        if (carryBoundary && boundary != null) current += boundary
     }
 
     /**

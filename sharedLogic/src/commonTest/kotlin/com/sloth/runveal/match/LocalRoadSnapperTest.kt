@@ -186,6 +186,38 @@ class LocalRoadSnapperTest {
     }
 
     @Test
+    fun `도로 밖으로 들어갈 때 두 조각이 경계 점을 공유한다`() {
+        // 안 공유하면 전환마다 한 샘플이 비어 **선 굵기만 한 구멍**이 보인다(2026-12-30 QA).
+        val offRoad = listOf(at(40.0, 60.0), at(50.0, 70.0), at(60.0, 80.0))
+        val paths = snapper(chain(count = 2)).snap(listOf(at(5.0, 0.0), at(15.0, 0.0)) + offRoad)
+        assertTrue(paths.size >= 2, "조각이 안 갈렸다: $paths")
+        val snapped = paths[0]
+        val raw = paths[1]
+        assertEquals(snapped.last(), raw.first(), "경계 점을 공유하지 않는다")
+    }
+
+    @Test
+    fun `도로 밖에서 돌아올 때도 경계 점을 공유한다`() {
+        val offRoad = listOf(at(40.0, 60.0), at(50.0, 70.0), at(60.0, 80.0))
+        val paths = snapper(chain(count = 3))
+            .snap(listOf(at(5.0, 0.0), at(15.0, 0.0)) + offRoad + listOf(at(70.0, 0.0), at(80.0, 0.0)))
+        assertTrue(paths.size >= 3, "조각이 셋으로 안 갈렸다: $paths")
+        assertEquals(paths[1].last(), paths[2].first(), "복귀 자리에서 경계 점을 공유하지 않는다")
+    }
+
+    @Test
+    fun `스냅 점이 하나뿐이어도 사라지지 않는다`() {
+        // 점 하나짜리 조각은 `size >= 2` 에 걸려 버려진다 — 경계 공유가 그 점을 다음 조각으로 살린다.
+        val offRoad = listOf(at(40.0, 60.0), at(50.0, 70.0), at(60.0, 80.0))
+        val paths = snapper(chain(count = 2)).snap(listOf(at(5.0, 0.0)) + offRoad)
+        val drawn = paths.flatten()
+        assertTrue(
+            drawn.any { kotlin.math.abs(it.lat - lat0) < north(0.5) },
+            "유일한 스냅 점이 사라졌다: $paths",
+        )
+    }
+
+    @Test
     fun `새 점만 처리해도 한 번에 넣은 것과 같은 선이 나온다`() {
         val points = (0..6).map { at(it * 12.0, if (it % 2 == 0) 2.0 else -2.0) }
         val incremental = snapper(chain(count = 4)).let { snapper ->
