@@ -290,6 +290,22 @@ class TrackLocalStore(
     }
 
     /**
+     * 기록의 **보정 전** GPX 원문 — 필터가 버린 점까지 그대로 들어 있다. 파일이 없으면 null.
+     *
+     * 저장할 때부터 같이 쓰고 있었지만([saveTrack]) **읽는 쪽이 여태 없었다.** 디버그 빌드의 GPX
+     * 공유가 첫 독자다 — 2026-12-29에 로컬 맵 매칭의 선 끊김을 확인하려다, 그 러닝을 돌린 사람이
+     * 팀원이라 기기에서 원본 좌표를 꺼낼 길이 없어 막혔다. 필터된 GPX만으로는 "필터가 버린 건지
+     * 매칭이 끊은 건지"를 가를 수 없다.
+     *
+     * 경로를 [filteredGpx]처럼 **DB 컬럼에서 읽는다** — 호출부가 `tracks/<id>_raw.gpx`를 문자열로
+     * 베끼면 [saveTrack]의 규칙이 바뀌는 날 조용히 빈 파일이 나간다.
+     */
+    fun rawGpx(trackId: String): String? {
+        val path = database.trackQueries.selectById(trackId).executeAsOneOrNull()?.gpx_raw_path ?: return null
+        return fileStore.read(path)
+    }
+
+    /**
      * 기록 이름을 사용자가 지은 이름으로 바꾼다(`place_name`). `place_lookup_attempted`가 같이 켜져
      * 역지오코딩이 나중에 덮어쓰지 않는다 — 직접 지은 이름이 더 세다.
      */
