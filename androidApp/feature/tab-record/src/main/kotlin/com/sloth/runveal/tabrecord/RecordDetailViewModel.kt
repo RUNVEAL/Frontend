@@ -124,7 +124,16 @@ class RecordDetailViewModel(
         sendEffect(RecordDetailEffect.ShareGpx(fileNames))
     }
 
-    /** 복사한 파일 이름들 — 하나도 못 만들었으면 빈 목록이다. */
+    /**
+     * 복사한 파일 이름들 — 하나도 못 만들었으면 빈 목록이다.
+     *
+     * **debug 빌드에서는 보정 전 GPX(`_raw`)도 같이 보낸다.** 2026-12-29에 로컬 맵 매칭의 선 끊김을
+     * 확인하려는데, 그 러닝을 돌린 사람이 팀원이라 기기에서 원본 좌표를 꺼낼 길이 없어 막혔다 —
+     * 필터된 GPX만으로는 "필터가 버린 건지 매칭이 끊은 건지"를 가를 수 없다. 켜고 끄는 UI는 두지
+     * 않는다(release에는 아예 안 들어가고, 디버그 빌드를 받은 사람은 테스터뿐이다).
+     *
+     * raw가 없어도 filtered만 보낸다 — 진단용 덤이 없다고 내보내기를 막을 이유가 없다.
+     */
     private fun copyGpxToCache(id: String, startedAtEpochMs: Long): List<String> {
         val gpx = store.filteredGpx(id)
         if (gpx == null) {
@@ -132,7 +141,15 @@ class RecordDetailViewModel(
             return emptyList()
         }
         val fileName = GpxExport.fileName(startedAtEpochMs, zoneId)
-        return if (writeToCache(fileName, gpx)) listOf(fileName) else emptyList()
+        if (!writeToCache(fileName, gpx)) return emptyList()
+
+        val context = AndroidAppContextHolder.context
+        if (!GpxExport.isDebugBuild(context)) return listOf(fileName)
+        val rawGpx = store.rawGpx(id) ?: return listOf(fileName).also {
+            Log.w(TAG, "GPX 내보내기: 보정 전 GPX가 없다 trackId=$id")
+        }
+        val rawFileName = GpxExport.rawFileName(startedAtEpochMs, zoneId)
+        return if (writeToCache(rawFileName, rawGpx)) listOf(fileName, rawFileName) else listOf(fileName)
     }
 
     /** 캐시에 덮어쓴다 — 같은 기록을 두 번 내보내도 파일이 쌓이지 않는다. 실패하면 false. */

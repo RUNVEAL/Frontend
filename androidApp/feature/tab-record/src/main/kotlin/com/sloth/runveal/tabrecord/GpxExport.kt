@@ -2,6 +2,7 @@ package com.sloth.runveal.tabrecord
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.util.Log
 import androidx.core.content.FileProvider
 import java.io.File
@@ -33,6 +34,18 @@ internal object GpxExport {
      * 포맷을 타고, 파일명에 못 쓰는 문자가 섞여 들어온다). */
     fun fileName(startedAtEpochMs: Long, zoneId: ZoneId): String =
         "runveal_${stamp(startedAtEpochMs, zoneId)}.gpx"
+
+    /** 보정 전 GPX의 이름 — 접미사가 내부 저장 경로(`tracks/<trackId>_raw.gpx`)와 **같은 규칙**이다.
+     * [fileName]과 반드시 달라야 한다(둘을 한 번에 보내는데 이름이 같으면 하나가 덮인다). */
+    fun rawFileName(startedAtEpochMs: Long, zoneId: ZoneId): String =
+        "runveal_${stamp(startedAtEpochMs, zoneId)}_raw.gpx"
+
+    /**
+     * debug 빌드인가 — 보정 전 GPX를 같이 보낼지 가른다. `BuildConfig.DEBUG`를 안 쓰는 건 이 모듈이
+     * 라이브러리라 BuildConfig를 만들지 않기 때문이다(켜자고 모듈 설정을 늘리는 것보다 이 한 줄이 싸다).
+     */
+    fun isDebugBuild(context: Context): Boolean =
+        (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     fun cacheDir(context: Context): File = File(context.cacheDir, CACHE_DIR_NAME)
 
