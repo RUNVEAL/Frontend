@@ -31,6 +31,16 @@ data class RecordDetailSplitRow(
     val isFastest: Boolean,
 )
 
+/**
+ * 내보낼 GPX 한 벌 — 파일 이름과 내용. 이름을 Kotlin이 정해서 내려보내는 건 러닝 시각을
+ * ([TrackSummary.startedAtEpochMs]) 여기서만 알기 때문이다.
+ */
+data class RecordGpxFile(
+    /** 확장자까지 포함한 이름 — 받는 쪽에 **그대로 보인다**. `runveal_20261229_1026.gpx` */
+    val fileName: String,
+    val gpx: String,
+)
+
 /** "탐험률 변화" 한 줄 — 이 러닝 직전과 직후의 동네 탐험률(%). */
 data class RecordDetailDongRow(
     val name: String,
@@ -123,9 +133,41 @@ object IosRecordDetail {
         withContext(Dispatchers.IO) { store.deleteTrack(trackId, IosDateFormat.nowEpochMs()) }
     }
 
-    /** GPX 내보내기에 쓰는 원본 — 없으면 null. */
+    /**
+     * 기록의 필터된 GPX 원문 — 없으면 null.
+     *
+     * **GPX 내보내기는 이걸 쓰지 않는다**([gpxFiles]가 파일 이름까지 붙여서 내려보낸다). 한때
+     * 내보내기용으로 뚫어 둔 자리였는데 쓰이기 전에 용도가 갈렸다. Swift 호출부를 못 찾았지만
+     * (grep 기준) **grep 0건은 지울 근거가 못 된다** — 이 저장소에서 Swift는 Kotlin 타입 이름을
+     * 그대로 안 적는 경우가 있고, Mac이 없어 로컬 컴파일로 확인할 수도 없다.
+     */
     @Throws(Exception::class)
     suspend fun gpx(trackId: String): String? = withContext(Dispatchers.IO) { store.filteredGpx(trackId) }
+
+    /**
+     * 내보낼 GPX 파일들 — 없으면 빈 목록(호출부가 안내를 띄운다. **조용히 넘어가지 않는다**).
+     *
+     * 파일은 러닝을 저장할 때 이미 디스크에 쓰여 있다([TrackLocalStore.saveTrack]) — 여기서 GPX를
+     * 다시 만들지 않는다. 읽어서 사람이 읽는 이름을 붙이는 게 전부다(`id`가 UUID라 그대로 내보내면
+     * 받는 쪽에 암호 같은 이름이 보인다).
+     *
+     * **목록으로 돌려주는 이유**: 디버그 빌드에서는 raw GPX도 같이 내보낸다. 2026-12-29 로컬 매칭이
+     * 끊긴 걸 쫓을 때 팀원 기기에서 raw를 꺼낼 길이 없어 원인을 확정하지 못했다 — 그 통로를 여는 게
+     * 이 기능의 목적 절반이다. 릴리스에서는 filtered 하나만 나간다.
+     *
+     * ⚠ **raw는 아직 안 붙었다 — `TrackLocalStore`에 raw 접근자가 없다**(`gpx_raw_path` 컬럼은
+     * 저장소 전체에서 쓰기만 하고 아무도 안 읽는다). Android가 `rawGpx(trackId)`를 commonMain에
+     * 먼저 넣기로 했고(양쪽이 각자 만들면 `dev`에서 갈린다), 그 커밋이 들어오면 여기에 붙일 것은
+     * `includeRaw`를 받아 `store.rawGpx(trackId)`를 같은 모양으로 한 벌 더 넣는 것뿐이다.
+     * Swift 쪽은 `#if DEBUG`로 그 인자만 넘긴다.
+     */
+    @Throws(Exception::class)
+    suspend fun gpxFiles(trackId: String): List<RecordGpxFile> = withContext(Dispatchers.IO) {
+        val track = store.trackSummary(trackId) ?: return@withContext emptyList()
+        val filtered = store.filteredGpx(trackId) ?: return@withContext emptyList()
+        val stamp = IosDateFormat.fileStamp(track.startedAtEpochMs)
+        listOf(RecordGpxFile(fileName = "runveal_$stamp.gpx", gpx = filtered))
+    }
 
     /**
      * 1km 구간별 페이스. 저장해 둔 GPX를 읽어([IosGpxPoints]) 공용 계산([RunSplits])에 넘긴다 —

@@ -25,6 +25,9 @@ final class RecordDetailViewModel: MviViewModel<RecordDetailIntent, RecordDetail
         case .renameConfirmed(let name):
             await rename(name)
 
+        case .exportGpxClicked:
+            await exportGpx()
+
         case .deleteClicked:
             updateReady { $0.isDeleteDialogVisible = true }
         case .deleteDismissed:
@@ -67,6 +70,29 @@ final class RecordDetailViewModel: MviViewModel<RecordDetailIntent, RecordDetail
             }
         } catch {
             print("[RecordDetail] 이름 수정 실패: \(error)")
+        }
+    }
+
+    /// 저장돼 있는 GPX를 공유 시트로 넘긴다. **GPX를 다시 만들지 않는다** — 러닝을 저장할 때 이미
+    /// 디스크에 쓰여 있고([TrackLocalStore.saveTrack]), 여기서는 읽어서 사람이 읽는 이름으로
+    /// `tmp/`에 복사할 뿐이다.
+    ///
+    /// 성공했을 때 앱 안에 안내를 띄우지 않는 건 와이어프레임 명시다. 반대로 **내보낼 게 없으면
+    /// 반드시 말한다** — 파일이 사라진 기록(앱 데이터가 지워졌거나 옛 빌드에서 넘어온 기록)이
+    /// 그런 경우인데, 아무 일도 안 일어나면 메뉴가 고장 난 것처럼 보인다.
+    private func exportGpx() async {
+        guard let trackId else { return }
+        do {
+            let files = try await IosRecordDetail.shared.gpxFiles(trackId: trackId)
+            let urls = RecordGpxExport.makeFileURLs(files)
+            guard !urls.isEmpty else {
+                sendEffect(.showToast(message: TabRecordStrings.exportGpxEmpty))
+                return
+            }
+            sendEffect(.shareGpx(urls: urls))
+        } catch {
+            print("[RecordDetail] GPX 내보내기 실패: \(error)")
+            sendEffect(.showToast(message: TabRecordStrings.exportGpxEmpty))
         }
     }
 

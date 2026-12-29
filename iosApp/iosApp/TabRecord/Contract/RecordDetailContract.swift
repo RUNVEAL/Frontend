@@ -11,6 +11,9 @@ enum RecordDetailIntent: UiIntent {
     case renameConfirmed(name: String)
     case renameDismissed
 
+    /// 더보기 메뉴에서 "GPX 내보내기"를 골랐다 — 저장돼 있는 파일을 읽어 OS 공유 시트로 넘긴다.
+    case exportGpxClicked
+
     /// 더보기 메뉴에서 "삭제"를 골랐다 — 되돌릴 수 없는 일이라 바로 지우지 않고 한 번 더 묻는다.
     case deleteClicked
     case deleteConfirmed
@@ -20,6 +23,14 @@ enum RecordDetailIntent: UiIntent {
 enum RecordDetailEffect: UiEffect {
     /// 기록을 지웠거나 읽을 기록이 없다 — 보여줄 게 없으니 목록으로 돌아간다.
     case navigateBack
+
+    /// OS 기본 공유 시트를 띄운다. 앱 안에 따로 "저장 완료" 안내를 두지 않는 건 와이어프레임 명시다 —
+    /// 어디로 보냈는지는 공유 시트가 말해 준다.
+    case shareGpx(urls: [URL])
+
+    /// 내보낼 게 없을 때처럼, 한 줄 안내만 띄우면 되는 경우. **실패를 조용히 넘기지 않으려고 둔다** —
+    /// 눌렀는데 아무 일도 안 일어나면 사용자는 버그로 읽는다.
+    case showToast(message: String)
 }
 
 /// 전부 화면에 그대로 찍히는 라벨이다(포맷은 Kotlin `IosRecordDetail`이 끝낸다).

@@ -17,7 +17,10 @@ struct RecordDetailScreen: View {
     private static let newRoadStatWidth: CGFloat = 80
 
     @StateObject private var viewModel = RecordDetailViewModel()
-    @State private var isNotReadyToastVisible = false
+    /// 떠 있는 토스트 문구. nil이면 안 떠 있다.
+    @State private var toastMessage: String?
+    /// 공유 시트에 넘길 파일 URL들. 비어 있지 않으면 시트가 떠 있다.
+    @State private var shareURLs: [URL] = []
     /// 떠 있는 더보기 메뉴가 차지할 자리. nil이면 안 떠 있다.
     @State private var moreMenuAnchor: CGRect?
 
@@ -83,12 +86,12 @@ struct RecordDetailScreen: View {
                 }
             }
 
-            if isNotReadyToastVisible {
+            if let toastMessage {
                 // 시안은 토스트를 **하단**에 둔다(`Overlay/Toast`: "하단 GNB(또는 하단 버튼) 위 8").
                 // 전체 화면이라 탭바가 없다 — 추가로 띄울 높이가 없다.
                 VStack {
                     Spacer()
-                    RunvealToast(message: TabRecordStrings.notReady)
+                    RunvealToast(message: toastMessage)
                         .padding(.horizontal, RunvealLayout.marginScreen)
                         .padding(.bottom, RunvealSpacing.space8)
                 }
@@ -102,13 +105,23 @@ struct RecordDetailScreen: View {
         .collectEffect(viewModel.effects) { effect in
             switch effect {
             case .navigateBack: onBack()
+            case .shareGpx(let urls): shareURLs = urls
+            case .showToast(let message): toastMessage = message
             }
         }
         // 토스트는 타이머를 모르는 순수 컴포넌트라 사라지는 건 여기서 재운다(홈 셸과 같은 규칙).
-        .task(id: isNotReadyToastVisible) {
-            guard isNotReadyToastVisible else { return }
+        .task(id: toastMessage) {
+            guard toastMessage != nil else { return }
             try? await Task.sleep(for: .seconds(3))
-            isNotReadyToastVisible = false
+            toastMessage = nil
+        }
+        // 공유 시트는 띄우는 자리만 화면이 맡는다 — 파일을 만드는 건 ViewModel 쪽이다.
+        // 닫히면 URL을 비워 둔다(같은 기록을 다시 내보낼 때 새로 만든다).
+        .sheet(isPresented: Binding(
+            get: { !shareURLs.isEmpty },
+            set: { if !$0 { shareURLs = [] } }
+        )) {
+            ShareSheet(items: shareURLs)
         }
         .sheet(isPresented: Binding(
             get: { viewModel.state.ready?.isRenameSheetVisible == true },
@@ -162,11 +175,9 @@ struct RecordDetailScreen: View {
                         moreMenuAnchor = nil
                         viewModel.onIntent(.renameClicked)
                     },
-                    // TODO: GPX 파일은 이미 저장돼 있다(`IosRecordDetail.gpx`) — 공유 시트로
-                    //  내보내는 길만 붙이면 된다. 그때까지는 "개발 중" 안내만 띄운다.
                     onExportGpxClick: {
                         moreMenuAnchor = nil
-                        isNotReadyToastVisible = true
+                        viewModel.onIntent(.exportGpxClicked)
                     },
                     onDeleteClick: {
                         moreMenuAnchor = nil

@@ -153,6 +153,19 @@ internal object IosDateFormat {
             " " + pad2(parts.hour) + ":" + pad2(parts.minute)
     }
 
+    /**
+     * "20261229_1026" — 내보내는 GPX 파일 이름에 넣는 날짜·시각.
+     *
+     * [dateTimeLabel]을 쓰면 안 된다 — 그건 **화면에 찍는 라벨**이라 점과 공백이 들어가고, 나중에
+     * 로케일이나 시안이 바뀌면 같이 바뀐다. 파일 이름은 받는 쪽(메일·메신저·파일 앱)에 그대로
+     * 보이는 값이라 영향을 받으면 안 되고, 이름순 정렬이 곧 시간순이어야 한다.
+     */
+    fun fileStamp(epochMs: Long): String {
+        val parts = components(epochMs)
+        return "${parts.year}" + pad2(parts.month) + pad2(parts.day) +
+            "_" + pad2(parts.hour) + pad2(parts.minute)
+    }
+
     /** 지금 epoch ms — 이름 수정·삭제가 기록에 남기는 시각. */
     fun nowEpochMs(): Long = (NSDate().timeIntervalSince1970 * 1000).toLong()
 

@@ -49,8 +49,9 @@ enum TabRecordStrings {
     static let deleteDialogConfirm = "삭제"
     static let deleteDialogCancel = "취소"
 
-    /// 아직 기능이 안 붙은 버튼을 눌렀을 때 — 붙는 대로 해당 호출부에서 제거한다.
-    static let notReady = "아직 개발 중입니다"
+    /// 내보낼 GPX 파일이 없을 때. 사용자가 할 수 있는 게 없어서 방법을 적지 않았다 — 러닝은
+    /// 저장될 때 GPX를 같이 쓰므로, 없다는 건 그 파일이 나중에 사라졌다는 뜻이다.
+    static let exportGpxEmpty = "내보낼 기록 파일이 없습니다"
 }
 
 /// "기록" 탭 — Android `RecordScreen` + `RecordViewModel`에 해당한다.
