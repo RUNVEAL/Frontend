@@ -31,6 +31,39 @@ class RecordingJournalTest {
     }
 
     @Test
+    fun readsEmptySpeedFieldAsUnknown() {
+        // 속도를 모르는 점은 빈 칸으로 적힌다 — **점이 버려지면 안 된다**. 예전엔 여기서
+        // `?: continue` 가 통째로 버려서 복구된 러닝이 조용히 짧아졌다.
+        val text = "H,run-1,$startedAt\n" + "L,37.5665,126.9780,5.0,,$startedAt\n"
+
+        val recovered = RecordingJournal.parse(text)
+
+        assertEquals(1, recovered?.rawPoints?.size)
+        assertNull(recovered?.rawPoints?.first()?.speedMps)
+    }
+
+    @Test
+    fun stillReadsOldJournalsWithNumericSpeed() {
+        // 앱을 올리기 전에 적힌 저널 — 필드 수가 같아서 같은 파서가 읽는다.
+        val text = "H,run-1,$startedAt\n" + line(37.5665, 126.9780, 0, speed = 2.5f)
+
+        val recovered = RecordingJournal.parse(text)
+
+        assertEquals(2.5f, recovered?.rawPoints?.first()?.speedMps)
+    }
+
+    @Test
+    fun keepsPointWhenSpeedFieldIsCorrupt() {
+        // 의도한 거래다 — 손상된 speed 필드는 점 손실이 아니라 **속도 손실**로 처리한다.
+        val text = "H,run-1,$startedAt\n" + "L,37.5665,126.9780,5.0,abc,$startedAt\n"
+
+        val recovered = RecordingJournal.parse(text)
+
+        assertEquals(1, recovered?.rawPoints?.size)
+        assertNull(recovered?.rawPoints?.first()?.speedMps)
+    }
+
+    @Test
     fun dropsTruncatedLastLine() {
         // 프로세스가 쓰는 중에 죽으면 마지막 줄이 잘린 채 남는다 — 이 파일의 정상적인 모습이다.
         val text = "H,run-1,$startedAt\n" + line(37.5665, 126.9780, 0) + "L,37.5675,126.97"
