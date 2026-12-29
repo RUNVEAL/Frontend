@@ -58,7 +58,13 @@ object RecordingJournal {
         fileStore.append(
             PATH,
             points.joinToString(separator = "") { point ->
-                "L,${point.lat},${point.lon},${point.accuracyMeters},${point.speedMps},${point.timeEpochMs}\n"
+                // 속도를 모르면 **빈 칸**으로 적는다(`L,lat,lon,acc,,time`) — 필드 수가 6으로
+                // 유지돼서 옛 줄과 새 줄을 같은 파서가 읽는다.
+                //
+                // 7번째 필드로 "모름" 플래그를 두는 안도 봤다(옛 코드가 읽어도 점을 안 버리게).
+                // **접었다** — 이 저장소는 이미 롤백이 지원되지 않고(SQLDelight 다운그레이드로 앱이
+                // 죽는다) 저널 점 몇 개보다 그게 먼저 터진다. 그걸 막자고 포맷을 비틀 값이 없다.
+                "L,${point.lat},${point.lon},${point.accuracyMeters},${point.speedMps ?: ""},${point.timeEpochMs}\n"
             },
         )
     }
@@ -108,7 +114,12 @@ object RecordingJournal {
                     val lat = parts[1].toDoubleOrNull() ?: continue
                     val lon = parts[2].toDoubleOrNull() ?: continue
                     val accuracy = parts[3].toFloatOrNull() ?: continue
-                    val speed = parts[4].toFloatOrNull() ?: continue
+                    // **`?: continue`가 없다.** 빈 칸이면 null = "속도 모름"이고, 그건 점을 버릴
+                    // 이유가 아니다 — 예전엔 여기서 통째로 버려져 복구가 조용히 짧아졌다.
+                    //
+                    // 거래 하나: speed 필드가 **손상된** 줄도 이제 "모름"으로 읽힌다. 점 손실보다
+                    // 속도 손실이 낫다고 보고 고른 것이다.
+                    val speed = parts[4].toFloatOrNull()
                     val timeEpochMs = parts[5].toLongOrNull() ?: continue
                     points += TrackPoint(
                         lat = lat,
