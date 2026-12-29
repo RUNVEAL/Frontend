@@ -46,6 +46,7 @@ import com.sloth.runveal.designsystem.theme.RunvealTheme
 import com.sloth.runveal.feature.tabmypage.R
 import com.sloth.runveal.permission.openAppSettings
 import com.sloth.runveal.permission.rememberLocationPermissionState
+import com.sloth.runveal.tabmypage.component.AutoPauseSettingItem
 import com.sloth.runveal.tabmypage.component.ProfileSummaryCard
 import com.sloth.runveal.tabmypage.contract.MyEffect
 import com.sloth.runveal.tabmypage.contract.MyIntent
@@ -271,6 +272,8 @@ private fun SettingsSection(
                     .padding(end = RunvealTheme.spacing.space12),
             )
         }
+        // 러닝 중 자동 일시정지(프로토타입) — 값은 이 줄이 직접 읽고 쓴다([AutoPauseSettingItem]).
+        AutoPauseSettingItem()
     }
 }
 
