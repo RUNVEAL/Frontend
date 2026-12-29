@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  GPX 내보내기가 공유 시트에 넘길 파일이 놓이는 자리 — **캐시 안의 한 폴더만** 연다.
+
+  원본(`filesDir/tracks/*.gpx`)을 직접 열지 않는 이유 둘이다. ① 파일 이름이 `<trackId>.gpx`라
+  받는 쪽에 UUID가 그대로 보인다 — 사람이 읽을 이름으로 복사한다. ② `files-path`로 `tracks/`를
+  열면 받는 앱이 그 폴더의 **다른 기록까지** 집어갈 수 있는 길이 열린다(URI를 하나만 줘도 경로
+  규칙이 뻔하다). 캐시에 복사본을 두면 OS가 알아서 치우기도 한다.
+-->
+<paths>
+    <cache-path name="gpx-export" path="gpx-export/" />
+</paths>

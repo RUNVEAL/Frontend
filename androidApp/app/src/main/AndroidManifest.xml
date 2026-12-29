@@ -108,6 +108,25 @@
                     android:scheme="kakao${kakaoNativeAppKey}" />
             </intent-filter>
         </activity>
+
+        <!--
+          GPX 내보내기용 FileProvider. 기록 상세의 "GPX 내보내기"가 공유 시트에 `content://` URI로
+          파일을 넘긴다 — `file://`은 Android 7부터 다른 앱에 넘기면 FileUriExposedException으로
+          앱이 죽는다.
+
+          권한(`grantUriPermissions`)은 Intent에 FLAG_GRANT_READ_URI_PERMISSION을 실어 **고른 앱
+          하나에게만, 그 번만** 간다. 여는 범위는 @xml/gpx_export_paths 주석 참고.
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/gpx_export_paths" />
+        </provider>
+
     </application>
 
 </manifest>

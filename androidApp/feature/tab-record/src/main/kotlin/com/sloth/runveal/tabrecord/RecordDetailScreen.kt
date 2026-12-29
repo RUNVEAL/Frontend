@@ -30,6 +30,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -38,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -51,6 +55,8 @@ import com.sloth.runveal.designsystem.component.navigation.RunvealTopAppBar
 import com.sloth.runveal.designsystem.component.navigation.RunvealTopAppBarLeading
 import com.sloth.runveal.designsystem.component.overlay.RunvealDialog
 import com.sloth.runveal.designsystem.component.overlay.RunvealDialogType
+import com.sloth.runveal.designsystem.component.overlay.RunvealToast
+import com.sloth.runveal.designsystem.component.overlay.RunvealToastType
 import com.sloth.runveal.designsystem.component.stat.RunvealStat
 import com.sloth.runveal.designsystem.component.stat.RunvealStatType
 import com.sloth.runveal.designsystem.theme.RunvealTheme
@@ -66,6 +72,7 @@ import com.sloth.runveal.tabrecord.contract.RecordDetailState
 import com.sloth.runveal.ui.mvi.CollectEffect
 import com.sloth.runveal.ui.toast.NotReadyToastHost
 import com.sloth.runveal.ui.toast.rememberNotReadyToastState
+import kotlinx.coroutines.delay
 
 /** 시안의 지도 영역 높이. */
 private val MAP_HEIGHT = 291.dp
@@ -83,6 +90,9 @@ private val SPLIT_GLOW_OUTER_HEIGHT = 20.dp
 private val SPLIT_GLOW_OUTER_BLUR = 10.dp
 private val SPLIT_GLOW_INNER_HEIGHT = 12.dp
 private val SPLIT_GLOW_INNER_BLUR = 5.dp
+/** 앱 안 다른 토스트와 같은 값(`NotReadyToast`의 상수와 짝이다 — 그쪽은 internal이라 못 가져온다). */
+private const val EXPORT_TOAST_DURATION_MILLIS = 3000L
+
 private const val SPLIT_GLOW_ALPHA = 0.45f
 
 /** 범례 선 스와치 — `ResultScreen`/`RecordingScreen`의 같은 모양. */
@@ -114,10 +124,27 @@ fun RecordDetailScreen(
     // 목록으로 돌려보낸다.
     LaunchedEffect(state) { if (state is RecordDetailState.NotFound) onBack() }
 
+    // 공유 시트를 띄우려면 Activity 컨텍스트가 필요해 ViewModel이 아니라 여기서 띄운다 — ViewModel은
+    // 캐시에 파일만 만들어 두고 이름을 넘긴다.
+    val context = LocalContext.current
+    var isExportFailedToastVisible by remember { mutableStateOf(false) }
+
     CollectEffect(viewModel.effect) { effect ->
         when (effect) {
             RecordDetailEffect.NavigateBack -> onBack()
+            // 공유할 앱이 하나도 없어 시트조차 못 뜨는 경우도 같은 안내로 받는다.
+            is RecordDetailEffect.ShareGpx ->
+                if (!GpxExport.share(context, effect.cachedFileNames)) isExportFailedToastVisible = true
+            RecordDetailEffect.ExportGpxFailed -> isExportFailedToastVisible = true
         }
+    }
+
+    // 3초 뒤 스스로 내린다 — RunvealToast는 모양만 그리는 순수 컴포넌트라 타이머는 띄우는 쪽 몫이다
+    // (NotReadyToastHost와 같은 구조인데, 그쪽은 문구가 "개발 중"으로 박혀 있어 못 쓴다).
+    LaunchedEffect(isExportFailedToastVisible) {
+        if (!isExportFailedToastVisible) return@LaunchedEffect
+        delay(EXPORT_TOAST_DURATION_MILLIS)
+        isExportFailedToastVisible = false
     }
 
     val readyState = state as? RecordDetailState.Ready
@@ -155,9 +182,7 @@ fun RecordDetailScreen(
                     {
                         RecordMoreMenuIcon(
                             onRenameClick = { viewModel.onIntent(RecordDetailIntent.RenameClicked) },
-                            // TODO: GPX 파일은 이미 저장돼 있다(track.gpx_filtered_path) — 공유 시트로
-                            //  내보내는 길만 붙이면 된다. 그때까지는 "개발 중" 안내만 띄운다.
-                            onExportGpxClick = notReadyToast::show,
+                            onExportGpxClick = { viewModel.onIntent(RecordDetailIntent.ExportGpxClicked) },
                             onDeleteClick = { viewModel.onIntent(RecordDetailIntent.DeleteClicked) },
                         )
                     }
@@ -188,6 +213,21 @@ fun RecordDetailScreen(
         }
 
         NotReadyToastHost(notReadyToast)
+
+        if (isExportFailedToastVisible) {
+            RunvealToast(
+                message = stringResource(R.string.record_export_gpx_failed),
+                type = RunvealToastType.Error,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                    .padding(
+                        start = RunvealTheme.layout.marginScreen,
+                        end = RunvealTheme.layout.marginScreen,
+                        bottom = RunvealTheme.spacing.space8,
+                    ),
+            )
+        }
 
         if (readyState?.isRenameSheetVisible == true) {
             RecordRenameModalSheet(

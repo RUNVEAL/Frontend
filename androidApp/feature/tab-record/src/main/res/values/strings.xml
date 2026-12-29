@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 내보낼 GPX가 없을 때(저장에 실패한 러닝·옛 기록) 띄운다. "저장 완료" 안내는 시안이 없앴지만
+         실패는 알려야 한다 — 눌렀는데 아무 일도 안 일어나면 메뉴가 고장 난 것으로 보인다. -->
+    <string name="record_export_gpx_failed">내보낼 경로 파일이 없어요</string>
     <string name="record_delete_dialog_title">러닝을 기록을 삭제할까요?</string>
     <string name="record_delete_dialog_description">삭제하면 해당 러닝이 목록에서 사라져요.</string>
     <string name="record_delete_dialog_confirm">삭제</string>

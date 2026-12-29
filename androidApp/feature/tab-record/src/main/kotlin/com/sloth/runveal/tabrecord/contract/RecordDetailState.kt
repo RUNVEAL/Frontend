@@ -23,11 +23,30 @@ sealed interface RecordDetailIntent : UiIntent {
     data object DeleteConfirmed : RecordDetailIntent
 
     data object DeleteDismissed : RecordDetailIntent
+
+    /** 더보기 메뉴에서 "GPX 내보내기"를 골랐다 — 저장해 둔 GPX를 공유 시트로 넘긴다. */
+    data object ExportGpxClicked : RecordDetailIntent
 }
 
 sealed interface RecordDetailEffect : UiEffect {
     /** 기록을 지웠다 — 보여줄 게 없으니 목록으로 돌아간다. */
     data object NavigateBack : RecordDetailEffect
+
+    /**
+     * 내보낼 GPX를 캐시에 복사해 뒀으니 공유 시트를 띄워라. [cachedFileNames]는
+     * `@xml/gpx_export_paths`가 연 `gpx-export/` 폴더 **안의 파일 이름**이다 — 절대 경로를 넘기지
+     * 않는 건 `content://` URI를 만드는 쪽(화면)이 FileProvider의 루트를 이미 알기 때문이다.
+     *
+     * 파일이 둘일 수 있다(debug 빌드의 보정 전 GPX). 그래서 List다.
+     */
+    data class ShareGpx(val cachedFileNames: List<String>) : RecordDetailEffect
+
+    /**
+     * 내보낼 GPX가 없거나 복사에 실패했다 — **조용히 넘어가지 않는다.** 눌렀는데 아무 일도 안
+     * 일어나면 메뉴가 고장 난 것으로 보인다. 와이어프레임이 없앤 건 "저장 완료" 팝업이지 실패
+     * 안내가 아니다.
+     */
+    data object ExportGpxFailed : RecordDetailEffect
 }
 
 /**

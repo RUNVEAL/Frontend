@@ -17,6 +17,7 @@ import com.sloth.runveal.tabrecord.contract.RecordDetailIntent
 import com.sloth.runveal.tabrecord.contract.RecordDetailSplit
 import com.sloth.runveal.tabrecord.contract.RecordDetailState
 import com.sloth.runveal.ui.mvi.MviViewModel
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -56,6 +57,10 @@ class RecordDetailViewModel(
     /** 지금 보고 있는 기록 — 삭제할 때 다시 쓴다(상태는 화면에 찍을 라벨만 들고 있다). */
     private var trackId: String? = null
 
+    /** 내보낼 파일 이름을 짓는 데 쓴다 — 상태에는 포맷된 [RecordDetailState.Ready.dateTimeLabel]만
+     * 있어서 거기서 되돌릴 수 없다(그리고 되돌려선 안 된다, [GpxExport.fileName] 주석 참고). */
+    private var startedAtEpochMs: Long? = null
+
     override suspend fun handleIntent(intent: RecordDetailIntent) {
         when (intent) {
             is RecordDetailIntent.Load -> load(intent.trackId)
@@ -69,6 +74,7 @@ class RecordDetailViewModel(
             RecordDetailIntent.DeleteDismissed ->
                 setState { (this as? RecordDetailState.Ready)?.copy(isDeleteDialogVisible = false) ?: this }
             RecordDetailIntent.DeleteConfirmed -> deleteTrack()
+            RecordDetailIntent.ExportGpxClicked -> exportGpx()
         }
     }
 
@@ -96,6 +102,50 @@ class RecordDetailViewModel(
         sendEffect(RecordDetailEffect.NavigateBack)
     }
 
+    /**
+     * 저장해 둔 GPX를 공유 시트로 넘긴다 — **다시 만들지 않는다.** 러닝을 끝낼 때 이미
+     * `tracks/<trackId>.gpx`로 써 뒀고, 그걸 사람이 읽을 이름으로 캐시에 복사할 뿐이다.
+     *
+     * 파일이 없을 수 있다(저장에 실패한 러닝, GPX를 안 남기던 시절의 옛 기록). 그때는
+     * [RecordDetailEffect.ExportGpxFailed]로 안내한다 — 조용히 넘어가지 않는다.
+     */
+    private suspend fun exportGpx() {
+        val id = trackId
+        val startedAt = startedAtEpochMs
+        if (id == null || startedAt == null) {
+            sendEffect(RecordDetailEffect.ExportGpxFailed)
+            return
+        }
+        val fileNames = withContext(Dispatchers.IO) { copyGpxToCache(id, startedAt) }
+        if (fileNames.isEmpty()) {
+            sendEffect(RecordDetailEffect.ExportGpxFailed)
+            return
+        }
+        sendEffect(RecordDetailEffect.ShareGpx(fileNames))
+    }
+
+    /** 복사한 파일 이름들 — 하나도 못 만들었으면 빈 목록이다. */
+    private fun copyGpxToCache(id: String, startedAtEpochMs: Long): List<String> {
+        val gpx = store.filteredGpx(id)
+        if (gpx == null) {
+            Log.w(TAG, "GPX 내보내기: 필터된 GPX가 없다 trackId=$id")
+            return emptyList()
+        }
+        val fileName = GpxExport.fileName(startedAtEpochMs, zoneId)
+        return if (writeToCache(fileName, gpx)) listOf(fileName) else emptyList()
+    }
+
+    /** 캐시에 덮어쓴다 — 같은 기록을 두 번 내보내도 파일이 쌓이지 않는다. 실패하면 false. */
+    private fun writeToCache(fileName: String, content: String): Boolean = runCatching {
+        val dir = GpxExport.cacheDir(AndroidAppContextHolder.context)
+        dir.mkdirs()
+        File(dir, fileName).writeText(content)
+        true
+    }.getOrElse { error ->
+        Log.w(TAG, "GPX 내보내기: 캐시 복사 실패 $fileName", error)
+        false
+    }
+
     private suspend fun load(trackId: String) {
         this.trackId = trackId
         val track = withContext(Dispatchers.IO) { store.trackSummary(trackId) }
@@ -112,6 +162,7 @@ class RecordDetailViewModel(
         val dongStats = withContext(Dispatchers.IO) { loadDongStats(trackId) }
         val splits = withContext(Dispatchers.IO) { loadSplits(trackId) }
 
+        this.startedAtEpochMs = track.startedAtEpochMs
         val startedAt = Instant.ofEpochMilli(track.startedAtEpochMs).atZone(zoneId)
         setState {
             RecordDetailState.Ready(
