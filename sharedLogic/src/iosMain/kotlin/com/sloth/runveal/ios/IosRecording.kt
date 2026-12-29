@@ -101,8 +101,8 @@ object RunvealRecorder {
         TrackPoint(
             lat = lat,
             lon = lon,
-            accuracyMeters = accuracyMeters,
-            speedMps = speedMps,
+            accuracyMeters = accuracyMeters.takeIf { it >= 0f } ?: TrackPoint.ACCURACY_UNKNOWN,
+            speedMps = speedMps.takeIf { it >= 0f },
             timeEpochMs = timeEpochMs,
         ),
     )?.name

@@ -118,8 +118,8 @@ class IosRunSession(
             TrackPoint(
                 lat = lat,
                 lon = lon,
-                accuracyMeters = accuracyMeters,
-                speedMps = speedMps,
+                accuracyMeters = accuracyMeters.takeIf { it >= 0f } ?: TrackPoint.ACCURACY_UNKNOWN,
+                speedMps = speedMps.takeIf { it >= 0f },
                 timeEpochMs = timeEpochMs,
             ),
         )
@@ -322,7 +322,10 @@ class IosRunSession(
             val date = NSDate.dateWithTimeIntervalSince1970(point.timeEpochMs / 1000.0)
             append("      <trkpt lat=\"${point.lat}\" lon=\"${point.lon}\">")
             append("<time>${formatter.stringFromDate(date)}</time>")
-            append("<speed>${point.speedMps}</speed>")
+            // 속도를 모르면 **태그를 안 쓴다** — `HealthConnectImporter.buildGpx`가 외부
+            // 기록에 쓰는 방식과 같다(같은 파서를 탄다). `<speed>`는 GPX 1.1 표준에 없는 1.0
+            // 유물이라 생략이 규격상으로도 맞고, 우리는 이 태그를 되읽지 않는다.
+            point.speedMps?.let { append("<speed>$it</speed>") }
             append("</trkpt>\n")
         }
         append("    </trkseg>\n  </trk>\n</gpx>\n")

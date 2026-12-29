@@ -97,6 +97,11 @@ class TrackingService : Service() {
     /** 종료 처리가 이미 시작됐는지. 알림의 "종료"와 화면의 "종료하기"가 거의 동시에 눌리면
      * ACTION_STOP이 두 번 들어오는데, 두 번째가 저장이 끝나기 전에 스냅샷을 지우고 서비스를
      * 내려 버린다. */
+    /** 정확도를 모르는 점이 몇 개였는지 — 러닝 끝에 **0이 아닐 때만** 한 줄 찍는다. 이 경로가
+     * 실제로 얼마나 밟히는지 아무도 모른다. 흔하면 점이 대량으로 버려지는 거라 보여야 한다. */
+    private var invalidAccuracyPoints = 0
+    private var totalReceivedPoints = 0
+
     private var isFinishing = false
 
     private val locationCallback = object : LocationCallback() {
@@ -109,15 +114,28 @@ class TrackingService : Service() {
             // 녹화 중이 아니면 [TrackRecorder]가 어차피 버리는 점이다. 여기서 같이 걸러 내야
             // 스냅샷에도 안 들어간다 — 한쪽에만 들어가면 복구한 기록이 원래 기록과 달라진다.
             if (TrackRecorder.state.value !is RecordingState.Recording) return
+            // **"모른다"를 "0이다"로 적지 않는다.** `Location.getSpeed()`/`getAccuracy()`는
+            // `has...()`가 false여도 **0.0을 돌려준다** — 그대로 기록하면 "속도 0 = 멈춰 있다",
+            // "정확도 0m = 완벽한 점"이 된다. 하필 속도를 못 재는 때가 GPS가 나쁠 때라, 측위가
+            // 나빠질 때마다 멈춘 것으로 읽히고 그 나쁜 점이 필터도 통과한다.
+            //
+            // 속도는 `null`(타입으로 구분), 정확도는 임계보다 큰 값으로 넣는다 — 왜 다르게
+            // 다루는지는 [TrackPoint.speedMps]/[TrackPoint.accuracyMeters] KDoc에 있다.
+            // **iOS도 결과가 같은 값이 되게 맞춰 뒀다**(그쪽은 음수가 "모름"이라 부호로 가른다).
+            var unknownAccuracyCount = 0
             val points = result.locations.map { location ->
+                val hasAccuracy = location.hasAccuracy()
+                if (!hasAccuracy) unknownAccuracyCount++
                 TrackPoint(
                     lat = location.latitude,
                     lon = location.longitude,
-                    accuracyMeters = location.accuracy,
-                    speedMps = if (location.hasSpeed()) location.speed else 0f,
+                    accuracyMeters = if (hasAccuracy) location.accuracy else TrackPoint.ACCURACY_UNKNOWN,
+                    speedMps = if (location.hasSpeed()) location.speed else null,
                     timeEpochMs = location.time,
                 )
             }
+            invalidAccuracyPoints += unknownAccuracyCount
+            totalReceivedPoints += points.size
             points.forEach { TrackRecorder.addRawPoint(it) }
             // 메모리와 파일 둘 다에 넣는다 — 파일은 프로세스가 죽었을 때만 읽힌다.
             RecordingJournal.appendPoints(points)
@@ -275,6 +293,14 @@ class TrackingService : Service() {
         liveMatchJob = null
         LiveMatchHolder.clear()
         LiveNewRoadHolder.clear()
+        // 정확도를 모르는 점이 **있었을 때만** 한 줄 남긴다 — 매번 `0/360`을 찍으면 금방 무시하게
+        // 된다. iOS도 세션 종료에서 같은 줄을 찍는다(한쪽에만 있으면 "iOS에서만 생기는 문제"로
+        // 오해한다). FLP에서는 거의 안 밟힐 것으로 보는데, 흔하면 점이 대량으로 버려지는 거다.
+        if (invalidAccuracyPoints > 0) {
+            android.util.Log.w(TAG, "정확도 모름 $invalidAccuracyPoints/$totalReceivedPoints")
+        }
+        invalidAccuracyPoints = 0
+        totalReceivedPoints = 0
         val finished = TrackRecorder.finish(finishedAtEpochMs = System.currentTimeMillis())
         TrackRecorder.reset()
 
@@ -579,7 +605,10 @@ class TrackingService : Service() {
             val instant = java.time.Instant.ofEpochMilli(point.timeEpochMs)
             append("      <trkpt lat=\"${point.lat}\" lon=\"${point.lon}\">")
             append("<time>$instant</time>")
-            append("<speed>${point.speedMps}</speed>")
+            // 속도를 모르면 **태그를 안 쓴다** — `HealthConnectImporter.buildGpx`가 외부
+            // 기록에 쓰는 방식과 같다(같은 파서를 탄다). `<speed>`는 GPX 1.1 표준에 없는 1.0
+            // 유물이라 생략이 규격상으로도 맞고, 우리는 이 태그를 되읽지 않는다.
+            point.speedMps?.let { append("<speed>$it</speed>") }
             append("</trkpt>\n")
         }
         append("    </trkseg>\n  </trk>\n</gpx>\n")

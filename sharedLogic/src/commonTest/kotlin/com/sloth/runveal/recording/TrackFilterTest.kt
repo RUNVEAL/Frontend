@@ -6,7 +6,7 @@ import kotlin.test.assertNull
 
 class TrackFilterTest {
 
-    private fun point(lat: Double, lon: Double, accuracy: Float = 5f, speed: Float = 2f, time: Long = 0L) =
+    private fun point(lat: Double, lon: Double, accuracy: Float = 5f, speed: Float? = 2f, time: Long = 0L) =
         TrackPoint(lat = lat, lon = lon, accuracyMeters = accuracy, speedMps = speed, timeEpochMs = time)
 
     @Test
