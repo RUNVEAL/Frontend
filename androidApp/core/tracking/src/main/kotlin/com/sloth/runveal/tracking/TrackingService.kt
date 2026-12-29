@@ -51,6 +51,8 @@ import com.sloth.runveal.result.LiveNewRoadHolder
 import com.sloth.runveal.analytics.RunvealAnalyticsLogger
 import com.sloth.runveal.result.TrackResult
 import com.sloth.runveal.result.TrackResultHolder
+import com.sloth.runveal.recording.autopause.AutoPauseController
+import com.sloth.runveal.tracking.autopause.AutoPauseSettings
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -92,6 +94,11 @@ class TrackingService : Service() {
     private var fileStore: FileStore? = null
     private var trackLocalStore: TrackLocalStore? = null
     private var liveMatchJob: Job? = null
+
+    /** 정확도를 모르는 점이 몇 개였는지 — 러닝 끝에 **0이 아닐 때만** 한 줄 찍는다(아래 [finishService]).
+     * 이 경로가 실제로 얼마나 밟히는지 아무도 모른다. 흔하면 점이 대량으로 버려지는 거라 보여야 한다. */
+    private var invalidAccuracyPoints = 0
+    private var totalReceivedPoints = 0
     private var wakeLock: PowerManager.WakeLock? = null
 
     /** 종료 처리가 이미 시작됐는지. 알림의 "종료"와 화면의 "종료하기"가 거의 동시에 눌리면
@@ -108,20 +115,42 @@ class TrackingService : Service() {
             if (result.locations.isEmpty()) return
             // 녹화 중이 아니면 [TrackRecorder]가 어차피 버리는 점이다. 여기서 같이 걸러 내야
             // 스냅샷에도 안 들어간다 — 한쪽에만 들어가면 복구한 기록이 원래 기록과 달라진다.
-            if (TrackRecorder.state.value !is RecordingState.Recording) return
+            //
+            // **자동 일시정지 중에는 예외로 점을 계속 받는다**([AutoPauseController]) — "다시 뛴다"를
+            // GPS로 알아야 재개할 수 있다. 그 점은 판정에만 쓰고 기록·저널에는 넣지 않는다.
+            val isRecording = TrackRecorder.state.value is RecordingState.Recording
+            if (!isRecording && !AutoPauseController.isAutoPaused.value) return
+            // **"모른다"를 "0이다"로 적지 않는다.** `Location.getSpeed()`/`getAccuracy()`는
+            // `has...()`가 false여도 **0.0을 돌려준다** — 예전엔 그대로 기록해서 "속도 0 = 멈춤",
+            // "정확도 0m = 완벽한 점"이 됐다. 하필 속도를 못 재는 때가 GPS가 나쁠 때라, 측위가
+            // 나빠질 때마다 멈추고 그 나쁜 점이 필터도 통과하는 상태였다(2026-12-28).
+            //
+            // 속도는 `null`(타입으로 구분), 정확도는 임계보다 큰 값으로 넣는다 — 왜 다르게
+            // 다루는지는 [TrackPoint.speedMps]/[TrackPoint.accuracyMeters] KDoc에 있다.
+            // **iOS도 결과가 같은 값이 되게 맞춰 뒀다**(그쪽은 음수가 "모름"이라 부호로 가른다).
+            var unknownAccuracyCount = 0
             val points = result.locations.map { location ->
+                val hasAccuracy = location.hasAccuracy()
+                if (!hasAccuracy) unknownAccuracyCount++
                 TrackPoint(
                     lat = location.latitude,
                     lon = location.longitude,
-                    accuracyMeters = location.accuracy,
-                    speedMps = if (location.hasSpeed()) location.speed else 0f,
+                    accuracyMeters = if (hasAccuracy) location.accuracy else TrackPoint.ACCURACY_UNKNOWN,
+                    speedMps = if (location.hasSpeed()) location.speed else null,
                     timeEpochMs = location.time,
                 )
             }
-            points.forEach { TrackRecorder.addRawPoint(it) }
-            // 메모리와 파일 둘 다에 넣는다 — 파일은 프로세스가 죽었을 때만 읽힌다.
-            RecordingJournal.appendPoints(points)
-            updateNotification()
+            invalidAccuracyPoints += unknownAccuracyCount
+            totalReceivedPoints += points.size
+            if (isRecording) {
+                points.forEach { TrackRecorder.addRawPoint(it) }
+                // 메모리와 파일 둘 다에 넣는다 — 파일은 프로세스가 죽었을 때만 읽힌다.
+                RecordingJournal.appendPoints(points)
+                updateNotification()
+            }
+            // 기록에 넣은 **뒤에** 판정한다 — 묶음으로 온 점은 이번 묶음까지 기록에 들어가고 다음
+            // 묶음부터 멈춘 것으로 본다(제자리 점은 TrackFilter의 3m 기준에서 대부분 버려진다).
+            points.forEach { AutoPauseController.onRawPoint(it) }
         }
     }
 
@@ -185,6 +214,10 @@ class TrackingService : Service() {
         // 첫 점이 들어오기 전에 헤더를 적어 둔다 — 시작 직후 죽어도 "러닝이 있었다"는 건 남는다
         // (점이 없으면 복구가 그냥 버린다).
         RecordingJournal.begin(id = id, startedAtEpochMs = startedAtEpochMs)
+        // 공용 판정기에 **이 플랫폼의 설정 저장소**를 꽂는다 — 안 꽂으면 "항상 켜짐"으로 돌아
+        // 사용자의 토글이 안 먹는다([com.sloth.runveal.recording.autopause.AutoPauseSettingsSource]).
+        AutoPauseController.settings = AutoPauseSettings
+        AutoPauseController.start(startedAtEpochMs)
         startForegroundWith(
             buildNotification(
                 title = getString(R.string.tracking_notification_title),
@@ -275,6 +308,16 @@ class TrackingService : Service() {
         liveMatchJob = null
         LiveMatchHolder.clear()
         LiveNewRoadHolder.clear()
+        AutoPauseController.clear()
+        // 정확도를 모르는 점이 **있었을 때만** 한 줄 남긴다 — 매번 `0/360`을 찍으면 금방 무시하게
+        // 된다. iOS도 세션 종료에서 같은 줄을 찍는다(한쪽에만 있으면 "iOS에서만 생기는 문제"로
+        // 오해한다). FLP에서는 거의 안 밟힐 것으로 보는데, 흔하면 점이 대량으로 버려지는 거라
+        // 보여야 한다.
+        if (invalidAccuracyPoints > 0) {
+            android.util.Log.w(TAG, "정확도 모름 $invalidAccuracyPoints/$totalReceivedPoints")
+        }
+        invalidAccuracyPoints = 0
+        totalReceivedPoints = 0
         val finished = TrackRecorder.finish(finishedAtEpochMs = System.currentTimeMillis())
         TrackRecorder.reset()
 
@@ -395,6 +438,7 @@ class TrackingService : Service() {
         val now = System.currentTimeMillis()
         RecordingJournal.markPaused(now)
         TrackRecorder.pause(nowEpochMs = now)
+        AutoPauseController.onManualPause()
     }
 
     @SuppressLint("MissingPermission") // startTracking()과 동일한 전제.
@@ -403,6 +447,7 @@ class TrackingService : Service() {
         val now = System.currentTimeMillis()
         RecordingJournal.markResumed(now)
         TrackRecorder.resume(nowEpochMs = now)
+        AutoPauseController.onManualResume()
         acquireWakeLock()
         requestLocationUpdates()
     }
@@ -579,7 +624,10 @@ class TrackingService : Service() {
             val instant = java.time.Instant.ofEpochMilli(point.timeEpochMs)
             append("      <trkpt lat=\"${point.lat}\" lon=\"${point.lon}\">")
             append("<time>$instant</time>")
-            append("<speed>${point.speedMps}</speed>")
+            // 속도를 모르면 **태그를 안 쓴다** — `HealthConnectImporter.buildGpx`가 외부
+            // 기록에 쓰는 방식과 같다(같은 파서를 탄다). `<speed>`는 GPX 1.1 표준에 없는 1.0
+            // 유물이라 생략이 규격상으로도 맞고, 우리는 이 태그를 되읽지 않는다.
+            point.speedMps?.let { append("<speed>$it</speed>") }
             append("</trkpt>\n")
         }
         append("    </trkseg>\n  </trk>\n</gpx>\n")

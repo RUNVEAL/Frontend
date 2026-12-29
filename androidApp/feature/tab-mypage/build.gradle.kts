@@ -22,6 +22,8 @@ dependencies {
     implementation(project(":androidApp:core:map"))
     implementation(project(":androidApp:core:navigation"))
     implementation(project(":androidApp:core:permission"))
+    // 설정의 "자동 일시정지" 토글이 읽고 쓰는 값(AutoPauseSettings)이 여기 있다.
+    implementation(project(":androidApp:core:tracking"))
     implementation(project(":sharedLogic"))
 
     implementation(libs.androidx.navigation.compose)

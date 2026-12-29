@@ -90,22 +90,32 @@ object RunvealRecorder {
 
     fun reset() = TrackRecorder.reset()
 
-    /** 필터에 걸려 버려졌으면 그 이유 이름(`DropReason`), 통과했거나 녹화 중이 아니면 null. */
+    /**
+     * 점 하나를 기록과 자동 일시정지 판정기에 넣는다 — 변환·순서는 [IosTrackPointIntake]가 정한다.
+     *
+     * ⚠ **Swift 호출부를 찾지 못했다(grep 기준). 지우려면 Swift 컴파일로 확인부터 해라** —
+     * 이 저장소에서 Swift는 Kotlin 타입 이름을 그대로 안 적는 경우가 있어 **grep 0건은 근거가
+     * 못 된다**(프로토콜·반환 타입·타입 추론으로 흘러가면 문자열이 안 남는다). Mac이 없어 로컬
+     * 컴파일이 안 되니, 지우는 쪽보다 **더하는 쪽이 안전하다**는 비대칭이 기본 규칙이다.
+     *
+     * 한때 이 입구는 변환을 따로 적고 판정기를 **아예 안 불렀다.** 지금은 [IosTrackPointIntake]를
+     * 거치므로 [IosRunSession.addLocation]과 같은 값·같은 순서가 보장된다.
+     *
+     * @return 필터에 걸려 버려졌으면 그 이유 이름(`DropReason`), 통과했거나 녹화 중이 아니면 null.
+     */
     fun addRawPoint(
         lat: Double,
         lon: Double,
         accuracyMeters: Float,
         speedMps: Float,
         timeEpochMs: Long,
-    ): String? = TrackRecorder.addRawPoint(
-        TrackPoint(
-            lat = lat,
-            lon = lon,
-            accuracyMeters = accuracyMeters,
-            speedMps = speedMps,
-            timeEpochMs = timeEpochMs,
-        ),
-    )?.name
+    ): String? = IosTrackPointIntake.intake(
+        lat = lat,
+        lon = lon,
+        rawAccuracyMeters = accuracyMeters,
+        rawSpeedMps = speedMps,
+        timeEpochMs = timeEpochMs,
+    )
 
     fun elapsedMs(nowEpochMs: Long): Long = TrackRecorder.elapsedMs(nowEpochMs)
 
